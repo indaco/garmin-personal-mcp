@@ -22,6 +22,7 @@ import {
   AutoRefresh,
   cronLine,
   cronOf,
+  cronOwner,
   type Job,
   lastRunTime,
   localTime,
@@ -29,11 +30,13 @@ import {
   parseCron,
   type Plan,
   plist,
+  plistOwner,
   realEntry,
   refreshPages,
   registerSchedule,
   run,
   type Run,
+  scriptOwner,
   type Status,
   taskXml,
   windowsScript,
@@ -215,6 +218,48 @@ describe("cron", () => {
     expect(withCronLine(`${other}\n${mine}\n`, undefined)).toBe(`${other}\n`);
   });
 
+  it("keeps a commented-out line of ours, and a line with trailing spaces is ours", () => {
+    const mine = "0 7 * * * x # garmin-personal-mcp refresh";
+    const commented = `#${mine}`;
+    expect(
+      withCronLine(
+        `${commented}\n  # ${mine}\n${mine}  \n`,
+        "1 8 * * * y # garmin-personal-mcp refresh",
+      ),
+    ).toBe(`${commented}\n  # ${mine}\n1 8 * * * y # garmin-personal-mcp refresh\n`);
+  });
+
+  describe("the data folder of an installed job", () => {
+    const folder = `/tmp/a&b <c> "d" 'e' 100%`;
+    const owned = { ...job, env: { ...job.env, GARMIN_DATA_DIR: folder } };
+    const c = parseCron("0 7 * * *");
+
+    it("is read back from the plist, the crontab line and the Windows script", () => {
+      expect(plistOwner(plist(owned, c))).toBe(folder);
+      expect(cronOwner(`15 3 * * * backup.sh\n${cronLine(owned, c)}\n`)).toBe(folder);
+      expect(scriptOwner(windowsScript(owned))).toBe(folder);
+    });
+
+    it("is unknown without the key, and for a path that is not absolute", () => {
+      const without = { ...job, env: { PATH: "/bin" } };
+      expect(plistOwner(plist(without, c))).toBeUndefined();
+      expect(cronOwner(cronLine(without, c))).toBeUndefined();
+      expect(scriptOwner(windowsScript(without))).toBeUndefined();
+      const relative = { ...job, env: { ...job.env, GARMIN_DATA_DIR: "data/garmin" } };
+      expect(plistOwner(plist(relative, c))).toBeUndefined();
+      expect(cronOwner(cronLine(relative, c))).toBeUndefined();
+      expect(scriptOwner(windowsScript(relative))).toBeUndefined();
+    });
+
+    it("ignores a commented-out crontab line and a line of another job", () => {
+      expect(cronOwner(`#${cronLine(owned, c)}\n`)).toBeUndefined();
+      expect(cronOwner(`  # ${cronLine(owned, c)}\n`)).toBeUndefined();
+      expect(cronOwner(`0 7 * * * GARMIN_DATA_DIR='/other' x\n`)).toBeUndefined();
+      // our active line wins over a commented one before it
+      expect(cronOwner(`#${cronLine(job, c)}\n${cronLine(owned, c)}\n`)).toBe(folder);
+    });
+  });
+
   it("writes Task Scheduler triggers for each time, and runs a missed time", () => {
     const week = taskXml("C:\\d\\a.cmd", parseCron("0 7,19 * * 1,5"));
     expect(week.match(/<CalendarTrigger>/g)).toHaveLength(2);
@@ -384,6 +429,8 @@ const nov = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, h
 const iso = (day: number, hour: number) => nov(day, hour).toISOString();
 const ranAt = (day: number, hour: number) => ({ last: { at: iso(day, hour), failed: [] } });
 
+const stateFileOf = (c: Config) => join(c.dataDir, "auto-refresh.json");
+
 const onPosix = it.skipIf(process.platform === "win32");
 
 describe("AutoRefresh", () => {
@@ -422,6 +469,12 @@ describe("AutoRefresh", () => {
       unlock: () => chmodSync(ro, 0o700),
     };
   };
+  const as = (c: Config, platform: NodeJS.Platform) => {
+    const bin = nodeBin();
+    writeFileSync(join(bin, "npx.cmd"), "");
+    return new AutoRefresh(c, platform, home(), exec, bin, NPX_ENTRY);
+  };
+  const home = () => join(dir, "home");
   const stateOf = () => JSON.parse(readFileSync(join(config.dataDir, "auto-refresh.json"), "utf8"));
 
   beforeEach(() => {
@@ -837,6 +890,166 @@ describe("AutoRefresh", () => {
     });
   });
 
+  describe("one job for each computer user, for one data folder", () => {
+    let other: Config;
+    let aText: string;
+    const PLIST = "Library/LaunchAgents/com.indaco.garmin-personal-mcp.refresh.plist";
+    beforeEach(() => {
+      other = { ...config, dataDir: join(dir, "other") };
+      mkdirSync(other.dataDir);
+      writeFileSync(join(other.dataDir, "garmin-dashboard.html"), "page");
+    });
+    /** The text of the installed job, "" when there is none. */
+    const jobText = (platform: NodeJS.Platform) => {
+      if (platform === "linux") return crontab;
+      const file = platform === "darwin" ? PLIST : ".config/garmin-mcp/auto-refresh.cmd";
+      return existsSync(join(home(), file)) ? readFileSync(join(home(), file), "utf8") : "";
+    };
+    /** The job of A, then the job of `other`, with the state file of A kept. */
+    const takenOver = async (platform: NodeJS.Platform) => {
+      await as(config, platform).set({});
+      aText = readFileSync(stateFileOf(config), "utf8");
+      rmSync(stateFileOf(config));
+      await as(other, platform).set({});
+      writeFileSync(stateFileOf(config), aText);
+    };
+
+    describe.each(["darwin", "linux", "win32"] as const)("on %s", (platform) => {
+      const test = platform === "win32" ? it : onPosix;
+
+      test("refuses to replace the job of another data folder that has a schedule", async () => {
+        await as(config, platform).set({});
+        const before = jobText(platform);
+        await expect(as(other, platform).set({})).rejects.toThrow(
+          `${config.dataDir}. A computer user has one schedule: run "schedule off" with GARMIN_DATA_DIR set to that folder first`,
+        );
+        await expect(as(other, platform).plan({})).rejects.toThrow(config.dataDir);
+        expect(jobText(platform)).toBe(before);
+        expect(existsSync(stateFileOf(other))).toBe(false);
+      });
+
+      test("replaces the job of a folder that has no schedule any more", async () => {
+        await as(config, platform).set({});
+        rmSync(stateFileOf(config));
+        await as(other, platform).set({});
+        expect(jobText(platform)).toContain(other.dataDir);
+        expect(jobText(platform)).not.toContain(config.dataDir);
+      });
+
+      test("says that another folder has the job, and does not remove it", async () => {
+        await takenOver(platform);
+        expect(await as(config, platform).status()).toMatchObject({
+          scheduled: true,
+          installed: false,
+          otherFolder: other.dataDir,
+        });
+        expect(await as(other, platform).status()).toMatchObject({ installed: true });
+        expect(await as(other, platform).status()).not.toHaveProperty("otherFolder");
+        expect(await as(config, platform).off()).toEqual({ scheduled: false });
+        expect(existsSync(stateFileOf(config))).toBe(false);
+        expect(jobText(platform)).toContain(other.dataDir);
+      });
+
+      test("removes the job of this folder when its state file is gone", async () => {
+        await as(config, platform).set({});
+        rmSync(stateFileOf(config));
+        expect(await as(config, platform).off()).toEqual({ scheduled: false });
+        expect(jobText(platform)).not.toContain(config.dataDir);
+        expect(jobText(platform).trim()).toBe("");
+      });
+
+      test("leaves the job of another folder when the state file is gone", async () => {
+        await as(config, platform).set({});
+        rmSync(stateFileOf(config));
+        await as(other, platform).set({});
+        expect(await as(config, platform).off()).toEqual({ scheduled: false });
+        expect(jobText(platform)).toContain(other.dataDir);
+      });
+
+      test("leaves a job of unknown owner when the state file is gone", async () => {
+        if (platform === "darwin") {
+          mkdirSync(join(home(), "Library/LaunchAgents"), { recursive: true });
+          writeFileSync(join(home(), PLIST), "<plist>old</plist>");
+        } else if (platform === "linux") {
+          crontab = "0 7 * * * x # garmin-personal-mcp refresh\n";
+        }
+        calls = [];
+        expect(await as(config, platform).off()).toEqual({ scheduled: false });
+        expect(calls.filter((c) => ["bootout", "-", "/Delete"].includes(c.args[0]))).toEqual([]);
+        if (platform === "darwin") expect(existsSync(join(home(), PLIST))).toBe(true);
+        if (platform === "linux") expect(crontab).toContain("garmin-personal-mcp refresh");
+      });
+
+      test("leaves the job of another folder when the state file is damaged", async () => {
+        await takenOver(platform);
+        writeFileSync(stateFileOf(config), "{");
+        expect(await as(config, platform).off()).toEqual({ scheduled: false });
+        expect(existsSync(stateFileOf(config))).toBe(false);
+        expect(jobText(platform)).toContain(other.dataDir);
+      });
+
+      test("removes its own job when the state file is damaged", async () => {
+        await as(config, platform).set({});
+        writeFileSync(stateFileOf(config), "{");
+        expect(await as(config, platform).off()).toEqual({ scheduled: false });
+        expect(jobText(platform).trim()).toBe("");
+      });
+
+      test("replaces a job of unknown owner, and shows it as its own", async () => {
+        if (platform === "darwin") {
+          mkdirSync(join(home(), "Library/LaunchAgents"), { recursive: true });
+          writeFileSync(join(home(), PLIST), "<plist>old</plist>");
+        } else if (platform === "linux") {
+          crontab = "0 7 * * * x # garmin-personal-mcp refresh\n";
+        }
+        const a = as(config, platform);
+        await a.set({});
+        expect(jobText(platform)).toContain(config.dataDir);
+        expect(await a.status()).toMatchObject({ installed: true });
+        expect(await a.status()).not.toHaveProperty("otherFolder");
+      });
+    });
+
+    it("does not count a commented-out crontab line", async () => {
+      const mine = "0 7 * * * x # garmin-personal-mcp refresh";
+      crontab = `15 3 * * * backup.sh\n#${mine}\n`;
+      const a = as(config, "linux");
+      writeFileSync(
+        stateFileOf(config),
+        JSON.stringify({
+          cron: "0 7 * * *",
+          pages: [join(config.dataDir, "garmin-dashboard.html")],
+        }),
+      );
+      expect(await a.status()).toMatchObject({ installed: false });
+      expect(await a.status()).not.toHaveProperty("otherFolder");
+      await a.set({});
+      expect(crontab).toMatch(
+        /^15 3 \* \* \* backup\.sh\n#0 7 \* \* \* x # garmin-personal-mcp refresh\n0 7 .*# garmin-personal-mcp refresh\n$/,
+      );
+      expect((await a.status()).installed).toBe(true);
+      await a.off();
+      expect(crontab).toBe(`15 3 * * * backup.sh\n#${mine}\n`);
+    });
+
+    onPosix("shows a folder name with control characters on one line in the refusal", async () => {
+      const odd = { ...config, dataDir: join(dir, "a\tb\u2028c") };
+      mkdirSync(odd.dataDir);
+      writeFileSync(join(odd.dataDir, "garmin-dashboard.html"), "page");
+      await as(odd, "linux").set({});
+      const e = await as(other, "linux")
+        .set({})
+        .catch((x: Error) => x);
+      expect((e as Error).message).toContain("the pages of " + join(dir, "a b c") + ".");
+    });
+
+    it("compares folders after resolving them", async () => {
+      await as(config, "linux").set({});
+      const same = { ...config, dataDir: `${config.dataDir}/../data/` };
+      expect(await as(same, "linux").status()).toMatchObject({ installed: true });
+    });
+  });
+
   it("refuses a bad cron before it changes anything", async () => {
     await expect(auto("linux").set({ cron: "*/15 * * * *" })).rejects.toThrow(/1 hour apart/);
     expect(calls).toEqual([]);
@@ -881,7 +1094,8 @@ describe("AutoRefresh", () => {
     });
     expect(existsSync(join(config.dataDir, "auto-refresh.json"))).toBe(false);
     expect(readFileSync(main, "utf8")).toBe("page");
-    expect(calls).toEqual([]);
+    // the read of the crontab (owner of the job) is the only call
+    expect(calls.filter((c) => c.args[0] !== "-l")).toEqual([]);
 
     await auto("linux").set({ cron: "0 7 * * 1" });
     const before = {

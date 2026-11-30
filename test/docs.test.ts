@@ -182,6 +182,9 @@ describe("guide", () => {
     );
     expect(flat("guide/tools.md")).not.toContain("| `auto-refresh.cmd`");
     expect(flat("guide/tools.md")).toContain(
+      "A computer user has one schedule, for one data folder. To use another data folder, run `schedule off` first, with `GARMIN_DATA_DIR` set to the folder that has the schedule.",
+    );
+    expect(flat("guide/tools.md")).toContain(
       "| `dashboard-cache.json` | the dashboard data of the last calls, and the days that `getYearReview` fetched: an update or a later fetch can drop them |",
     );
     expect(flat("guide/dashboard.md")).toContain(

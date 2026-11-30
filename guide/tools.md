@@ -67,3 +67,5 @@ Its job is outside the data folder: `~/Library/LaunchAgents/com.indaco.garmin-pe
 on macOS, a line that ends with `# garmin-personal-mcp refresh` in your crontab on Linux, and the
 task `garmin-personal-mcp refresh` in Task Scheduler on Windows.
 On Windows, the job's `auto-refresh.cmd` and `auto-refresh-task.xml` are in `~/.config/garmin-mcp`.
+A computer user has one schedule, for one data folder. To use another data folder, run
+`schedule off` first, with `GARMIN_DATA_DIR` set to the folder that has the schedule.
