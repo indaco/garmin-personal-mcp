@@ -653,6 +653,12 @@ export class AutoRefresh {
     if (!existsSync(page)) {
       throw new Error(`${page} does not exist: make it first with the training-dashboard prompt`);
     }
+    const { program } = this.#job();
+    if (!existsSync(program)) {
+      throw new Error(
+        `${program} does not exist, so the scheduled job could not start: start the server with a Node.js that comes with npm`,
+      );
+    }
     const old = await this.#state();
     const cron = parseCron(o.cron ?? old?.cron ?? DEFAULT_CRON);
     const pages = [...new Set([...(old?.pages ?? []), page])];
