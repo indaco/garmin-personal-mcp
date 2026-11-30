@@ -475,6 +475,16 @@ describe("site sections", () => {
 });
 
 describe("site demo", () => {
+  it("has its own title, description and canonical link", async () => {
+    const html = readFileSync(join(ROOT, "demo/index.html"), "utf8");
+    expect(html).toContain("<title>Demo dashboard - garmin-personal-mcp</title>");
+    expect(html).toMatch(/<meta name="description" content="A demo of the training dashboard/);
+    expect(html).toMatch(/<link rel="canonical" href="https:\/\/[^"]+\/demo\/" \/>/);
+    const { page, errors } = await site();
+    await page.goto(`${base}demo/index.html`, { waitUntil: "load" });
+    expect(errors).toEqual([]);
+  });
+
   it("shows a page updated for a year: the workout trend has every session, with its form", async () => {
     const { page, errors } = await site();
     await page.goto(`${base}demo/index.html#running`, { waitUntil: "load" });
