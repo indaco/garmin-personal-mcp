@@ -65,6 +65,11 @@ const noStderr: Run = async (cmd, args) =>
 /** A crontab -l that fails for another reason, with its message on stdout only. */
 const onStdout: Run = async () => ({ code: 2, stdout: "crontab: spool busy\n", stderr: "" });
 
+/** Wraps a runner so that `schtasks /Create` fails. */
+const noCreate =
+  (base: Run): Run =>
+  async (cmd, args, input) =>
+    args[0] === "/Create" ? { code: 1, stdout: "", stderr: "denied" } : base(cmd, args, input);
 const failing: Run = async () => ({ code: 5, stdout: "", stderr: "Bootstrap failed: 5" });
 
 describe("cron", () => {
@@ -395,6 +400,9 @@ describe("AutoRefresh", () => {
   };
   const auto = (platform: NodeJS.Platform) =>
     new AutoRefresh(config, platform, join(dir, "home"), exec, "/opt/node/bin", NPX_ENTRY);
+  /** A Windows job whose `schtasks /Create` fails. */
+  const failingAuto = () =>
+    new AutoRefresh(config, "win32", join(dir, "home"), noCreate(exec), "/opt/node/bin", NPX_ENTRY);
   /** A node folder that exists, with node and npx in it. */
   const nodeBin = () => {
     const bin = join(dir, "node/bin");
@@ -750,7 +758,7 @@ describe("AutoRefresh", () => {
     const installed = "C:\\npm\\node_modules\\pkg\\dist\\index.js";
     const node = "C:\\Users\\José\\node";
     await new AutoRefresh(config, "win32", join(dir, "home"), exec, node, installed).set({});
-    const bytes = readFileSync(join(config.dataDir, "auto-refresh.cmd"));
+    const bytes = readFileSync(join(dir, "home/.config/garmin-mcp/auto-refresh.cmd"));
     const script = bytes.toString("utf8");
     expect(script).toContain(`\r\n"${join(node, "node.exe")}" "${installed}" "refresh" "--auto"`);
     expect(script).not.toContain("call ");
@@ -767,17 +775,21 @@ describe("AutoRefresh", () => {
   it("writes a script and a UTF-16 task file for the Windows task", async () => {
     const a = auto("win32");
     await a.set({ cron: "0 20 * * 5" });
-    const script = readFileSync(join(config.dataDir, "auto-refresh.cmd"), "utf8");
+    const jobDir = join(dir, "home/.config/garmin-mcp");
+    const script = readFileSync(join(jobDir, "auto-refresh.cmd"), "utf8");
     expect(script).toContain('set "PATH=/opt/node/bin;%PATH%"');
     expect(script).toContain("npx.cmd");
     // no byte order mark: it would break the @echo off line
-    expect(
-      readFileSync(join(config.dataDir, "auto-refresh.cmd")).subarray(0, 3).toString("hex"),
-    ).not.toBe("efbbbf");
-    const taskFile = join(config.dataDir, "auto-refresh-task.xml");
+    expect(readFileSync(join(jobDir, "auto-refresh.cmd")).subarray(0, 3).toString("hex")).not.toBe(
+      "efbbbf",
+    );
+    const taskFile = join(jobDir, "auto-refresh-task.xml");
     const task = readFileSync(taskFile, "utf16le");
     expect(task.startsWith("\ufeff<?xml")).toBe(true);
     expect(task).toContain("<Friday />");
+    expect(task).toContain(`<Command>${join(jobDir, "auto-refresh.cmd")}</Command>`);
+    expect(existsSync(join(config.dataDir, "auto-refresh.cmd"))).toBe(false);
+    expect(existsSync(join(config.dataDir, "auto-refresh-task.xml"))).toBe(false);
     expect(calls.find((c) => c.args[0] === "/Create")?.args).toEqual([
       "/Create",
       "/F",
@@ -788,6 +800,41 @@ describe("AutoRefresh", () => {
     ]);
     await a.off();
     expect(existsSync(taskFile)).toBe(false);
+    expect(existsSync(join(jobDir, "auto-refresh.cmd"))).toBe(false);
+  });
+
+  describe("Windows job files of an earlier version", () => {
+    const OLD = ["auto-refresh.cmd", "auto-refresh-task.xml"];
+    const oldFiles = () => OLD.map((f) => join(config.dataDir, f));
+    beforeEach(() => {
+      for (const f of oldFiles()) writeFileSync(f, "old");
+    });
+
+    it("removes them after a successful set", async () => {
+      await auto("win32").set({});
+      for (const f of oldFiles()) expect(existsSync(f)).toBe(false);
+    });
+
+    it("keeps them when the task cannot be created and the old job stays", async () => {
+      await auto("win32").set({ cron: "0 20 * * 5" });
+      for (const f of oldFiles()) writeFileSync(f, "old");
+      await expect(failingAuto().set({ cron: "0 6 * * 1" })).rejects.toThrow(/schtasks failed/);
+      for (const f of oldFiles()) expect(existsSync(f)).toBe(true);
+    });
+
+    it("leaves no file in the profile folder after a failed first install", async () => {
+      await expect(failingAuto().set({})).rejects.toThrow(/schtasks failed/);
+      for (const f of OLD) expect(existsSync(join(dir, "home/.config/garmin-mcp", f))).toBe(false);
+    });
+
+    it("removes them, and the new files, on off", async () => {
+      const a = auto("win32");
+      await a.set({});
+      for (const f of oldFiles()) writeFileSync(f, "old");
+      await a.off();
+      for (const f of oldFiles()) expect(existsSync(f)).toBe(false);
+      for (const f of OLD) expect(existsSync(join(dir, "home/.config/garmin-mcp", f))).toBe(false);
+    });
   });
 
   it("refuses a bad cron before it changes anything", async () => {
@@ -808,7 +855,7 @@ describe("AutoRefresh", () => {
         join(dir, "home/Library/LaunchAgents/com.indaco.garmin-personal-mcp.refresh.plist"),
         "utf8",
       ),
-      readFileSync(join(config.dataDir, "auto-refresh.cmd"), "utf8"),
+      readFileSync(join(dir, "home/.config/garmin-mcp/auto-refresh.cmd"), "utf8"),
       JSON.stringify(calls),
     ].join("\n");
     expect(written).not.toMatch(/secret/);

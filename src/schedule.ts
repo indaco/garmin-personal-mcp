@@ -482,6 +482,8 @@ ${triggers.join("\n")}
 `;
 }
 
+const OLD_JOB_FILES = ["auto-refresh.cmd", "auto-refresh-task.xml"];
+
 export class AutoRefresh {
   constructor(
     private readonly config: Config,
@@ -499,11 +501,19 @@ export class AutoRefresh {
   get #plist() {
     return join(this.home, "Library/LaunchAgents", `${LABEL}.plist`);
   }
+  /** The Windows job files are in the profile: a data folder that others can write cannot change them. */
+  get #jobDir() {
+    return join(this.home, ".config/garmin-mcp");
+  }
   get #script() {
-    return join(this.config.dataDir, "auto-refresh.cmd");
+    return join(this.#jobDir, "auto-refresh.cmd");
   }
   get #taskFile() {
-    return join(this.config.dataDir, "auto-refresh-task.xml");
+    return join(this.#jobDir, "auto-refresh-task.xml");
+  }
+  /** The job files of earlier versions were in the data folder. */
+  async #rmOldFiles() {
+    for (const f of OLD_JOB_FILES) await rm(join(this.config.dataDir, f), { force: true });
   }
   get #log() {
     return join(this.home, LOG_DIR, "refresh.log");
@@ -706,10 +716,12 @@ export class AutoRefresh {
     } else if (this.platform === "linux") {
       await this.#must("crontab", ["-"], withCronLine(await this.#crontab(), cronLine(job, c)));
     } else {
+      await mkdir(this.#jobDir, { recursive: true });
       await writeFile(this.#script, windowsScript(job));
       // schtasks reads the task XML as UTF-16 with a byte order mark
       await writeFile(this.#taskFile, Buffer.from(`\ufeff${taskXml(this.#script, c)}`, "utf16le"));
       await this.#must("schtasks", ["/Create", "/F", "/TN", TASK, "/XML", this.#taskFile]);
+      await this.#rmOldFiles();
     }
   }
 
@@ -723,6 +735,7 @@ export class AutoRefresh {
       await this.exec("schtasks", ["/Delete", "/F", "/TN", TASK]);
       await rm(this.#script, { force: true });
       await rm(this.#taskFile, { force: true });
+      await this.#rmOldFiles();
     }
   }
 
