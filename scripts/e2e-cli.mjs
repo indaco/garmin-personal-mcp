@@ -504,7 +504,8 @@ if (WINDOWS && process.env.E2E_SCHEDULE) {
   /** Runs the job file through cmd.exe as Task Scheduler does. Async: the fake Garmin lives in this process. */
   const viaCmd = (script) =>
     new Promise((done, fail) => {
-      const p = spawn("cmd.exe", ["/d", "/s", "/c", `"${script}"`], {
+      // Two pairs of quotes: /s strips the outer pair, the inner pair keeps a path with spaces whole.
+      const p = spawn("cmd.exe", ["/d", "/s", "/c", `""${script}""`], {
         env: bare,
         windowsVerbatimArguments: true,
       });
