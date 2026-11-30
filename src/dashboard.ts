@@ -57,6 +57,8 @@ const REFRESH_DAYS = 14;
 const SUMMARY = 3;
 /** The most search requests of one fillActivities call. */
 export const FILL_CAP = 20;
+/** The fewest cached days that give a session rate for other days: fewer can be a new cache or a pause. */
+const RATE_DAYS = 28;
 
 /** What one getDashboardData call counts. */
 interface Sync {
@@ -707,9 +709,9 @@ interface FillPlan {
 /**
  * A fill of [from, to] that keeps the earlier cached days when that needs at most FILL_CAP requests: it
  * starts at the first of them. A sync drops all rows of an outdated cache, and the cache covers one range,
- * so a start at `from` can lose them. The estimate takes the sessions of each cached day, and at least 1
- * a day for the other days: the cached days can be few (an injury, a new cache). The days of a gap count
- * at least 1 a day too, also the cached ones.
+ * so a start at `from` can lose them. The estimate takes the sessions of each cached day. The other days
+ * count at that rate when the cache holds RATE_DAYS days or more, else at least 1 a day: a short cache
+ * can be a new one or a pause. The days of a gap count at least 1 a day too, also the cached ones.
  * The estimate can be too low: without `tryKeep`, it does not keep them when a start at `from` can drop them.
  */
 function fillPlan(cache: Json, from: string, to: string, tryKeep: boolean): FillPlan {
@@ -729,12 +731,15 @@ function fillPlan(cache: Json, from: string, to: string, tryKeep: boolean): Fill
     drops,
   });
   const floor = Math.max(1, rate);
-  if (!held || held.from >= from) return plan(from, null, rate, floor);
+  // a short cache can be a new one or a pause: its rate says nothing about other days
+  const other = held && daysIn(held.from, held.to) >= RATE_DAYS ? rate : floor;
+  if (!held || held.from >= from) return plan(from, null, rate, other);
   const gap = addDays(held.to, 1) < from;
   const inside = gap ? floor : rate;
-  const keep = plan(held.from, null, inside, floor);
+  const outside = gap ? floor : other;
+  const keep = plan(held.from, null, inside, outside);
   if ((tryKeep && keep.requests <= FILL_CAP) || (!old && !gap)) return keep;
-  return plan(from, { from: held.from, to: gap ? held.to : addDays(from, -1) }, inside, floor);
+  return plan(from, { from: held.from, to: gap ? held.to : addDays(from, -1) }, inside, outside);
 }
 
 /** The plan of the next fill: a mark of other days, or a wrong one, does not count. */

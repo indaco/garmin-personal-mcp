@@ -2692,26 +2692,26 @@ describe("readCached", () => {
       hrv: { from: "2026-09-01", to: "2026-10-20" },
       rhr: null,
     });
-    // 1 session in 50 days: the next sync drops the rows and asks for all days: 50 days at 1 session in 50
-    // and 249 other days at 1 a day are 250 sessions, 3 requests
-    expect(out.fillRequests).toBe(3);
+    // 1 session in 50 days: the next sync drops the rows and asks for all 299 days in 1 request, at 1
+    // session in 50 days: about 6 sessions
+    expect(out.fillRequests).toBe(1);
   });
 
   it("gives no activity coverage when another server wrote a row: it has no sport", async () => {
     save({ activities: byId([row(1, "2026-10-01", { sport: undefined })]) });
     const out = await readRange();
     expect(out.coverage.activities).toBeNull();
-    // all days in one range: 50 cached days at 1 session in 50 and 249 other days at 1 a day are 250
-    // sessions, 3 requests
-    expect(out.fillRequests).toBe(3);
+    // all days in 1 request, not 1 for the gap and 1 for the tail: 299 days at 1 session in 50 days
+    expect(out.fillRequests).toBe(1);
   });
 
   it("keeps the coverage of a row whose sport the FIT profile does not know", async () => {
     save({ activities: byId([row(1, "2026-10-01", { sport: "" })]) });
     const out = await readRange();
     expect(out.coverage.activities).toEqual({ from: "2026-09-01", to: "2026-10-20" });
-    // 1 session in 50 days: the 243 days before them count 1 a day, 3 requests, plus 1 for the tail
-    expect(out.fillRequests).toBe(4);
+    // 1 session in 50 days: the 243 days before them count at that rate (5 sessions): 1 request, plus 1
+    // for the tail
+    expect(out.fillRequests).toBe(2);
   });
 
   it.each([
@@ -2758,8 +2758,9 @@ describe("readCached", () => {
     await dashboard.getDashboardData(2);
     const out = await dashboard.readCached("2025-01-01", "2026-10-26");
     expect(out.coverage.activities).toEqual({ from: "2026-09-21", to: "2026-10-26" });
-    // no cached session: the 628 days before count 1 a day, 7 requests, plus 1 for the last days
-    expect([out.fillStart, out.fillRequests]).toEqual(["2025-01-01", 8]);
+    // 36 cached days with no session: the 628 days before count at that rate, 1 request, plus 1 for the
+    // last days
+    expect([out.fillStart, out.fillRequests]).toEqual(["2025-01-01", 2]);
     expect(out.fillDrops).toBeNull();
   });
 
@@ -2822,6 +2823,31 @@ describe("readCached", () => {
     expect([out.fillStart, out.fillRequests]).toEqual(["2019-01-01", 30]);
   });
 
+  it.each([
+    // 265 days before the cache at 0 a day: 1 request, plus 1 for the last days
+    ["28 days", "2026-09-23", 2],
+    // 266 days before the cache at 1 a day: 3 requests, plus 1 for the last days
+    ["27 days", "2026-09-24", 4],
+  ])(
+    "counts the days before a cache of %s by its rate only from 28 days",
+    async (_n, from, requests) => {
+      save({ activitiesFrom: from, activitiesTo: "2026-10-20", activities: {} });
+      const out = await readRange();
+      expect([out.fillStart, out.fillRequests]).toEqual(["2026-01-01", requests]);
+    },
+  );
+
+  it("keeps the low rate of a long cache for the days before it", async () => {
+    // 146 sessions in 365 days: 0.4 a day
+    const activities = byId(
+      Array.from({ length: 146 }, (_, i) => row(i, addDays("2025-10-21", Math.floor(i * 2.5)))),
+    );
+    save({ activitiesFrom: "2025-10-21", activitiesTo: "2026-10-20", activities });
+    const out = await dashboard.readCached("2020-01-01", "2026-10-26");
+    // 2020-01-01 to 2025-10-20 is 2120 days: 848 sessions, 9 requests, plus 1 for the last days
+    expect([out.fillStart, out.fillRequests]).toEqual(["2020-01-01", 10]);
+  });
+
   it("counts a rate above 1 for the days before the cached days", async () => {
     const activities = byId(Array.from({ length: 70 }, (_, i) => row(i, "2026-10-07")));
     save({ activitiesFrom: "2026-10-07", activitiesTo: "2026-10-20", activities });
@@ -2868,8 +2894,9 @@ describe("readCached", () => {
 
   it("does not count a row without a type as a row from before the sport field", async () => {
     save({ activities: byId([row(1, "2026-10-01", { type: undefined, sport: undefined })]) });
-    // 1 session in 50 days: the 243 days before them count 1 a day, 3 requests, plus 1 for the tail
-    expect((await readRange()).fillRequests).toBe(4);
+    // 1 session in 50 days: the 243 days before them count at that rate (5 sessions): 1 request, plus 1
+    // for the tail
+    expect((await readRange()).fillRequests).toBe(2);
   });
 
   it("counts the fill from the cached sessions of the covered days only", async () => {
@@ -3143,13 +3170,13 @@ describe("fillActivities", () => {
   });
 
   describe("with a plan that the cache no longer gives", () => {
-    const shown = { fillStart: "2026-01-01", fillRequests: 2, fillDrops: null };
+    const shown = { fillStart: "2026-01-01", fillRequests: 4, fillDrops: null };
     const drops = { from: "2025-01-01", to: "2025-12-31" };
 
     it.each([
-      ["first day", { ...shown, fillRequests: 4, fillStart: "2026-01-02" }],
+      ["first day", { ...shown, fillRequests: 2, fillStart: "2026-01-02" }],
       ["requests", shown],
-      ["days to drop", { ...shown, fillRequests: 4, fillDrops: drops }],
+      ["days to drop", { ...shown, fillRequests: 2, fillDrops: drops }],
     ])("makes no request and saves nothing: other %s", async (_what, plan) => {
       save();
       const before = readFileSync(cacheFile(), "utf8");
@@ -3160,7 +3187,7 @@ describe("fillActivities", () => {
 
     it("fetches with the plan of the cache", async () => {
       save();
-      expect(await fillShown({ ...shown, fillRequests: 4 })).toEqual({ garminCalls: 2 });
+      expect(await fillShown({ ...shown, fillRequests: 2 })).toEqual({ garminCalls: 2 });
     });
 
     it.each([
