@@ -23,11 +23,11 @@ const zoomOf = (page: Page) =>
       }),
   );
 
-/** The weeks of the zoom chip under the week window, or null while it is hidden. */
+/** The weeks of the zoom chip under the week window, or null while it is out of sight. */
 const chip = (page: Page) =>
   page.evaluate(() => {
     const el = document.querySelector<HTMLElement>(".window .zoom")!;
-    return el.offsetParent === null ? null : el.querySelector("span")!.textContent;
+    return el.getBoundingClientRect().height > 1 ? el.querySelector("span")!.textContent : null;
   });
 
 /** The page coordinates of x fractions of a chart's plot area, at its middle height. */
@@ -207,6 +207,29 @@ describe("chart zoom", () => {
     expect(await page.evaluate(() => document.activeElement?.closest(".window") !== null)).toBe(
       true,
     );
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps the live region of the zoom on the page before the first zoom, empty and out of sight", async () => {
+    const { page, errors } = await open(browser, pageFile(), { hash: CLOSED });
+    const region = () =>
+      page.$eval(".window .zoom [role=status]", (el) => ({
+        text: el.textContent,
+        // in the accessibility tree: not hidden, not display: none
+        rendered: el.checkVisibility() && !el.closest("[hidden]"),
+        height: el.closest(".zoom")!.getBoundingClientRect().height,
+        reset: (el.nextElementSibling as HTMLElement).hidden,
+      }));
+    const before = await region();
+    expect(before).toMatchObject({ text: "", rendered: true, reset: true });
+    expect(before.height).toBeLessThanOrEqual(1);
+    await drag(page, "weeklyVolume", 0.3, 0.7);
+    const zoomed = await region();
+    expect(zoomed).toMatchObject({ rendered: true, reset: false });
+    expect(zoomed.text).toMatch(/\(\d+ weeks\)$/);
+    expect(zoomed.height).toBeGreaterThan(1);
+    await page.click(".window .zoom button");
+    expect(await region()).toMatchObject({ text: "", rendered: true, reset: true });
     expect(errors).toEqual([]);
   });
 
