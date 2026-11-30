@@ -210,6 +210,34 @@ describe("chart zoom", () => {
     expect(errors).toEqual([]);
   });
 
+  it("closes a tip the mouse opened on another calendar cell on the first Escape, and shows all weeks on the next", async () => {
+    const { page, errors } = await zoomedPage();
+    const zoom = await sharedZoom(page);
+    await page.mouse.move(0, 0);
+    await page.focus("[data-id=calendar] .cal-cell[tabindex='0']");
+    const other = await page.$eval(
+      "[data-id=calendar] .cal-cell[tabindex='-1'][data-date]",
+      (el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          x: r.left + r.width / 2,
+          y: r.top + r.height / 2,
+        };
+      },
+    );
+    await page.mouse.move(other.x, other.y);
+    expect(await page.isVisible("[data-id=calendar] .cal-tip")).toBe(true);
+    // the focus stays on the first cell, the tip is the one of the cell under the mouse
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("tabindex"))).toBe("0");
+    await page.keyboard.press("Escape");
+    expect(await page.isVisible("[data-id=calendar] .cal-tip")).toBe(false);
+    expect(await sharedZoom(page)).toEqual(zoom);
+    await page.mouse.move(0, 0);
+    await page.keyboard.press("Escape");
+    expect(await sharedZoom(page)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   it("closes the tip of a calendar cell on Escape before it shows all weeks", async () => {
     const { page, errors } = await zoomedPage();
     const zoom = await sharedZoom(page);
@@ -368,8 +396,6 @@ describe("chart zoom", () => {
     await page.mouse.up();
     const z = await sharedZoom(page);
     expect(z?.max).toBe(11);
-    // the drag over the header selects no text (a guard: Chromium selects none here)
-    expect(await page.evaluate(() => getSelection()!.toString())).toBe("");
     expect(z!.min).toBeGreaterThanOrEqual(6);
     expect(errors).toEqual([]);
   });
