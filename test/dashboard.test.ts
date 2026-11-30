@@ -2551,6 +2551,19 @@ describe("searchRequests", () => {
   it("counts only the last days when nothing before them is missing", () => {
     expect(searchRequests(held, 0.5, "2026-10-27", "2026-11-05")).toBe(1);
   });
+
+  it("counts the days outside the known range at 1 a day when the known days have no session", () => {
+    // 2019-01-01 to 2026-11-09 is 2870 days: 29 requests, plus 1 for the last 14 known days
+    const quiet = { from: "2026-11-10", to: "2026-11-25" };
+    expect(searchRequests(quiet, 0, "2019-01-01", "2026-11-25", { other: 1 })).toBe(30);
+  });
+
+  it("counts the known days at their rate also when the held range is null", () => {
+    // 200 days: the first 100 are known at 0 a day, the other 100 count 1 a day: 100 sessions
+    const known = { from: "2026-01-01", to: "2026-04-10" };
+    expect(searchRequests(null, 0, "2026-01-01", "2026-07-19", { other: 1, known })).toBe(1);
+    expect(searchRequests(null, 0, "2026-01-01", "2026-07-20", { other: 1, known })).toBe(2);
+  });
 });
 
 describe("readCached", () => {
@@ -2679,23 +2692,26 @@ describe("readCached", () => {
       hrv: { from: "2026-09-01", to: "2026-10-20" },
       rhr: null,
     });
-    // 1 session in 50 days: the next sync drops the rows and asks for all days in 1 request
-    expect(out.fillRequests).toBe(1);
+    // 1 session in 50 days: the next sync drops the rows and asks for all days: 50 days at 1 session in 50
+    // and 249 other days at 1 a day are 250 sessions, 3 requests
+    expect(out.fillRequests).toBe(3);
   });
 
   it("gives no activity coverage when another server wrote a row: it has no sport", async () => {
     save({ activities: byId([row(1, "2026-10-01", { sport: undefined })]) });
     const out = await readRange();
     expect(out.coverage.activities).toBeNull();
-    // all days in 1 request, not 1 for the gap and 1 for the tail
-    expect(out.fillRequests).toBe(1);
+    // all days in one range: 50 cached days at 1 session in 50 and 249 other days at 1 a day are 250
+    // sessions, 3 requests
+    expect(out.fillRequests).toBe(3);
   });
 
   it("keeps the coverage of a row whose sport the FIT profile does not know", async () => {
     save({ activities: byId([row(1, "2026-10-01", { sport: "" })]) });
     const out = await readRange();
     expect(out.coverage.activities).toEqual({ from: "2026-09-01", to: "2026-10-20" });
-    expect(out.fillRequests).toBe(2);
+    // 1 session in 50 days: the 243 days before them count 1 a day, 3 requests, plus 1 for the tail
+    expect(out.fillRequests).toBe(4);
   });
 
   it.each([
@@ -2742,8 +2758,8 @@ describe("readCached", () => {
     await dashboard.getDashboardData(2);
     const out = await dashboard.readCached("2025-01-01", "2026-10-26");
     expect(out.coverage.activities).toEqual({ from: "2026-09-21", to: "2026-10-26" });
-    // no cached session: 1 request for the days before, 1 for the last days
-    expect([out.fillStart, out.fillRequests]).toEqual(["2025-01-01", 2]);
+    // no cached session: the 628 days before count 1 a day, 7 requests, plus 1 for the last days
+    expect([out.fillStart, out.fillRequests]).toEqual(["2025-01-01", 8]);
     expect(out.fillDrops).toBeNull();
   });
 
@@ -2799,6 +2815,21 @@ describe("readCached", () => {
     expect(out.fillDrops).toBeNull();
   });
 
+  it("counts 1 session a day for the days before cached days that have no session", async () => {
+    save({ activitiesFrom: "2026-10-10", activitiesTo: "2026-10-20", activities: {} });
+    const out = await dashboard.readCached("2019-01-01", "2026-10-26");
+    // 2019-01-01 to 2026-10-09 is 2839 days: 29 requests, plus 1 for the last days
+    expect([out.fillStart, out.fillRequests]).toEqual(["2019-01-01", 30]);
+  });
+
+  it("counts a rate above 1 for the days before the cached days", async () => {
+    const activities = byId(Array.from({ length: 70 }, (_, i) => row(i, "2026-10-07")));
+    save({ activitiesFrom: "2026-10-07", activitiesTo: "2026-10-20", activities });
+    const out = await readRange();
+    // 5 a day: the 279 days before count 5 a day, 1395 sessions, 14 requests, plus 1 for the last days
+    expect([out.fillStart, out.fillRequests]).toEqual(["2026-01-01", 15]);
+  });
+
   it("drops one earlier day", async () => {
     // 3 sessions on the one cached day: the gap is far over the cap, the year alone is 9 requests
     save({
@@ -2837,8 +2868,8 @@ describe("readCached", () => {
 
   it("does not count a row without a type as a row from before the sport field", async () => {
     save({ activities: byId([row(1, "2026-10-01", { type: undefined, sport: undefined })]) });
-    // 1 session in 50 days: 1 for the gap and 1 for the tail
-    expect((await readRange()).fillRequests).toBe(2);
+    // 1 session in 50 days: the 243 days before them count 1 a day, 3 requests, plus 1 for the tail
+    expect((await readRange()).fillRequests).toBe(4);
   });
 
   it("counts the fill from the cached sessions of the covered days only", async () => {
@@ -3112,13 +3143,13 @@ describe("fillActivities", () => {
   });
 
   describe("with a plan that the cache no longer gives", () => {
-    const shown = { fillStart: "2026-01-01", fillRequests: 4, fillDrops: null };
+    const shown = { fillStart: "2026-01-01", fillRequests: 2, fillDrops: null };
     const drops = { from: "2025-01-01", to: "2025-12-31" };
 
     it.each([
-      ["first day", { ...shown, fillRequests: 2, fillStart: "2026-01-02" }],
+      ["first day", { ...shown, fillRequests: 4, fillStart: "2026-01-02" }],
       ["requests", shown],
-      ["days to drop", { ...shown, fillRequests: 2, fillDrops: drops }],
+      ["days to drop", { ...shown, fillRequests: 4, fillDrops: drops }],
     ])("makes no request and saves nothing: other %s", async (_what, plan) => {
       save();
       const before = readFileSync(cacheFile(), "utf8");
@@ -3129,7 +3160,7 @@ describe("fillActivities", () => {
 
     it("fetches with the plan of the cache", async () => {
       save();
-      expect(await fillShown({ ...shown, fillRequests: 2 })).toEqual({ garminCalls: 2 });
+      expect(await fillShown({ ...shown, fillRequests: 4 })).toEqual({ garminCalls: 2 });
     });
 
     it.each([

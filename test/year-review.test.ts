@@ -794,7 +794,8 @@ describe("getYearReview", () => {
     save();
     garmin = [activity(7, "2025-05-05")];
     const { reply } = await review({ year: 2025 }, YES);
-    expect(reply.fill).toEqual({ asked: "yes", estimate: 2, garminCalls: 2 });
+    // rate 0 in the cache: the 365 days of 2025 count 1 a day, 4 requests, plus 1 for the last days
+    expect(reply.fill).toEqual({ asked: "yes", estimate: 5, garminCalls: 2 });
     const ranges = api.getJson.mock.calls.map(([, q]) => [q.startDate, q.endDate]);
     expect(ranges).toEqual([
       ["2025-01-01", "2025-12-31"],
