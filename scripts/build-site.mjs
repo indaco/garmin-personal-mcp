@@ -357,6 +357,7 @@ function main() {
     );
   }
   copyFileSync("assets/dashboard.gif", `${OUT}/dashboard.gif`);
+  copyFileSync("assets/dashboard.webp", `${OUT}/dashboard.webp`);
   copyFileSync("assets/dashboard-chat.webp", `${OUT}/dashboard-chat.webp`);
   if (!existsSync("dist/dashboard.html"))
     throw new Error("the demo needs the dashboard template: run pnpm build first");

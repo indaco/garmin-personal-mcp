@@ -214,7 +214,7 @@ describe("site facts", () => {
   const f = facts();
 
   it("has demo images recorded from the current page and demo data", () => {
-    // the README and the website show assets/dashboard.gif, the website also assets/dashboard-chat.webp:
+    // the README and the website show assets/dashboard.gif, the website also assets/dashboard.webp and assets/dashboard-chat.webp:
     // after a change to their inputs, run pnpm demo
     expect(gifIsCurrent(), `the demo images are stale: run pnpm demo (${STAMP_FILE})`).toBe(true);
   });
@@ -302,6 +302,12 @@ describe("site page", () => {
     // the footer: the version of package.json, linked to its release notes
     const release = `<a\\s+href="${f.repository}/releases/tag/v${f.pkg.version}"[^>]*>\\s*v${f.pkg.version}<span class="sr-only"> release notes \\(opens in a new tab\\)</span></a`;
     expect(page).toMatch(new RegExp(release.replace(/\./g, "\\.")));
+  });
+
+  it("shows a still image with reduced motion, and loads the GIF late", () => {
+    expect(page).toMatch(
+      /<picture>\s*<source\s+media="\(prefers-reduced-motion: reduce\)"\s+srcset="dashboard\.webp"\s+type="image\/webp"\s*\/?>\s*<img\s+src="dashboard\.gif"[^>]*\sloading="lazy"/,
+    );
   });
 
   it("is a whole document, and the preview is the head content and the body", () => {
