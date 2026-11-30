@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve, win32 } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { name } from "../package.json";
@@ -397,12 +397,14 @@ ${when.join("\n")}
 
 const sh = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
-/** The crontab line; % is a newline for cron, so it is escaped. */
+/**
+ * The crontab line; % is a newline for cron, so it is escaped. The command starts with `mkdir -p`
+ * for the log folder: without it the shell cannot open the log and does not run the command.
+ */
 export function cronLine(job: Job, c: Cron): string {
   const env = Object.entries(job.env).map(([k, v]) => `${k}=${sh(v)}`);
-  const command = [...env, sh(job.program), ...job.args.map(sh), ">>", sh(job.log), "2>&1"].join(
-    " ",
-  );
+  const body = [...env, sh(job.program), ...job.args.map(sh), ">>", sh(job.log), "2>&1"].join(" ");
+  const command = `mkdir -p ${sh(dirname(job.log))}; ${body}`;
   return `${c.text} ${command.replaceAll("%", "\\%")} ${MARK}`;
 }
 
@@ -450,9 +452,15 @@ export function windowsScript(job: Job): string {
     k === "PATH" ? `set "PATH=${bat(v)};%PATH%"` : `set "${k}=${bat(v)}"`,
   );
   const command = [job.program, ...job.args].map((a) => `"${bat(a)}"`).join(" ");
-  return ["@echo off", "chcp 65001 >nul", ...env, `${command} >> "${bat(job.log)}" 2>&1`, ""].join(
-    "\r\n",
-  );
+  const folder = bat(win32.dirname(job.log));
+  return [
+    "@echo off",
+    "chcp 65001 >nul",
+    ...env,
+    `if not exist "${folder}" mkdir "${folder}"`,
+    `${command} >> "${bat(job.log)}" 2>&1`,
+    "",
+  ].join("\r\n");
 }
 
 const tags = (names: string[]) => names.map((n) => `<${n} />`).join("");

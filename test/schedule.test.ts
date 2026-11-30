@@ -9,6 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
@@ -162,8 +163,37 @@ describe("cron", () => {
 
   it("writes cron lines with the user's paths quoted and % escaped", () => {
     expect(cronLine(job, parseCron("30 6 * * 1-5"))).toMatch(
-      /^30 6 \* \* 1-5 GARMIN_DATA_DIR='\/data\/it'\\''s 100\\%' .*>> '.*refresh\.log' 2>&1 # garmin-personal-mcp refresh$/,
+      /^30 6 \* \* 1-5 mkdir -p '\/home\/u\/\.cache\/garmin-personal-mcp'; GARMIN_DATA_DIR='\/data\/it'\\''s 100\\%' .*>> '.*refresh\.log' 2>&1 # garmin-personal-mcp refresh$/,
     );
+  });
+
+  it("makes the log folder first in a cron line, with a space, a quote and % escaped", () => {
+    const odd = { ...job, log: "/home/it's a/100%/.cache/refresh.log" };
+    expect(cronLine(odd, parseCron("30 6 * * 1-5"))).toMatch(
+      /^30 6 \* \* 1-5 mkdir -p '\/home\/it'\\''s a\/100\\%\/\.cache'; GARMIN_DATA_DIR=/,
+    );
+  });
+
+  onPosix("runs a cron command when the log folder is gone", () => {
+    const root = mkdtempSync(join(tmpdir(), "garmin-cron-"));
+    try {
+      const logFile = join(root, "it's 100%", "cache", "refresh.log");
+      const line = cronLine(
+        { program: "/bin/echo", args: ["hello"], env: {}, log: logFile },
+        parseCron("30 6 * * 1-5"),
+      );
+      const command = line
+        .split(" ")
+        .slice(5)
+        .join(" ")
+        .replace(/ # garmin-personal-mcp refresh$/, "")
+        .replaceAll("\\%", "%");
+      const result = spawnSync("sh", ["-c", command]);
+      expect(result.status).toBe(0);
+      expect(readFileSync(logFile, "utf8")).toBe("hello\n");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("writes a Windows script that reads UTF-8 and keeps a percent sign", () => {
@@ -178,6 +208,7 @@ describe("cron", () => {
       "chcp 65001 >nul",
       'set "GARMIN_DATA_DIR=C:\\Users\\José\\garmin 100%%"',
       'set "PATH=C:\\Users\\José\\node;%PATH%"',
+      'if not exist "C:\\Users\\José\\.cache\\garmin-personal-mcp" mkdir "C:\\Users\\José\\.cache\\garmin-personal-mcp"',
       '"C:\\Users\\José\\node\\node.exe" "C:\\Users\\José\\100%%\\dist\\index.js" "refresh" "--auto" >> "C:\\Users\\José\\.cache\\garmin-personal-mcp\\refresh.log" 2>&1',
       "",
     ]);
@@ -203,6 +234,7 @@ describe("cron", () => {
       'set "GARMIN_BASE_URL=https://example.test"',
       // the % of %PATH% stays single: it must expand
       'set "PATH=C:\\Program Files\\nodejs 5%%;%PATH%"',
+      'if not exist "C:\\Users\\a&b ^c 東京 1%%" mkdir "C:\\Users\\a&b ^c 東京 1%%"',
       // npx.cmd without call: it is the last line, so control need not come back
       '"C:\\Program Files\\nodejs\\npx.cmd" "-y" "pkg@latest" "refresh" "--auto" >> "C:\\Users\\a&b ^c 東京 1%%\\refresh.log" 2>&1',
       "",
