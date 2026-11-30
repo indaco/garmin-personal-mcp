@@ -383,8 +383,12 @@ export class GarminDashboard {
     const byDate = objectAt(cache, "recovery");
     const refreshFrom = recoveryRefreshFrom(date(cache.recoveryTo), to);
     const needed: string[] = [];
-    for (let day = from; day <= to; day = addDays(day, 1)) {
-      if (!(day in byDate) || day >= refreshFrom) needed.push(day);
+    // days before `from` that have a row: after this sync they count as covered (see toFetch)
+    const first = refreshFrom < from ? refreshFrom : from;
+    for (let day = first; day <= to; day = addDays(day, 1)) {
+      const missing = day >= from && !(day in byDate);
+      const recent = day >= refreshFrom && (day >= from || day in byDate);
+      if (missing || recent) needed.push(day);
     }
     const recentFrom = addDays(to, -(RECOVERY_DAYS - 1));
     const failedDays: string[] = [];

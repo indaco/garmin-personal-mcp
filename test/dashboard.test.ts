@@ -444,6 +444,12 @@ function fakeGarmin(path: string, q: Record<string, string>) {
   throw new Error(`unexpected path ${path}`);
 }
 
+/** A cache that a history update left on 10-01 with these rows; the clock is 10-20 for the plain update. */
+const emptyRowCache = (rows: Record<string, unknown>) => {
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(cacheFile(), JSON.stringify({ recoveryTo: "2026-10-01", recovery: rows }));
+  vi.setSystemTime(new Date(2026, 9, 20, 12));
+};
 /** A cached recovery row with only a date and a sleep time. */
 const oneRow = (date: string) => ({ date, sleepH: 1 });
 /** Range answers with every field of a recovery row, and no sleep score on 2026-01-05. */
@@ -1035,13 +1041,48 @@ describe("getDashboardData", () => {
     vi.setSystemTime(new Date(2026, 9, 26, 12));
     failingSleep.add("2026-10-19");
     const out = JSON.parse(await dashboard.getDashboardData(1));
-    expect(out.sync.failedDates).toEqual(["2026-10-19"]);
-    expect(readCache().recoveryTo).toBe("2026-10-19");
+    // the days before the window that have a row are refreshed too, and fail with the range call
+    expect(out.sync.failedDates).toEqual([...daysOf("2026-10-07", "2026-10-12"), "2026-10-19"]);
+    expect(readCache().recoveryTo).toBe("2026-10-07");
     failingSleep.clear();
     api.getJson.mockClear();
     await dashboard.getDashboardData(1);
-    expect(recoveryCalls().map(([, q]) => q.startDate)).toEqual(["2026-10-13", "2026-10-13"]);
+    expect(recoveryCalls().map(([, q]) => q.startDate)).toEqual(["2026-10-07", "2026-10-07"]);
     expect(readCache().recoveryTo).toBe("2026-10-26");
+  });
+
+  describe("recovery days before the window", () => {
+    it("fetches an empty row again after a plain update left the window", async () => {
+      emptyRowCache({ "2026-10-01": { date: "2026-10-01" } });
+      await dashboard.getDashboardData(1);
+      expect(recoveryCalls().map(([, q]) => [q.startDate, q.endDate])).toEqual([
+        ["2026-10-01", "2026-10-20"],
+        ["2026-10-01", "2026-10-20"],
+      ]);
+      expect(readCache().recovery["2026-10-01"]).toMatchObject({ sleepH: 7.5, rhr: 50 });
+      expect(readCache().recoveryTo).toBe("2026-10-20");
+    });
+
+    it("does not ask for a day before the window that has no row", async () => {
+      emptyRowCache({ "2026-09-01": oneRow("2026-09-01") });
+      await dashboard.getDashboardData(1);
+      expect(recoveryCalls().map(([, q]) => q.startDate)).toEqual(["2026-10-07", "2026-10-07"]);
+      expect(readCache().recovery["2026-09-30"]).toBeUndefined();
+      expect(readCache().recovery["2026-09-01"]).toEqual(oneRow("2026-09-01"));
+    });
+
+    it("holds recoveryTo back for a failed day before the window and asks for it next time", async () => {
+      emptyRowCache({ "2026-10-01": { date: "2026-10-01" } });
+      failingSleep.add("2026-10-01");
+      const out = JSON.parse(await dashboard.getDashboardData(1));
+      expect(out.sync.failedDates).toEqual(["2026-10-01"]);
+      expect(readCache().recoveryTo).toBe("2026-10-01");
+      failingSleep.clear();
+      api.getJson.mockClear();
+      await dashboard.getDashboardData(1);
+      expect(recoveryCalls().map(([, q]) => q.startDate)).toEqual(["2026-10-01", "2026-10-01"]);
+      expect(readCache().recoveryTo).toBe("2026-10-20");
+    });
   });
 
   describe("recovery from ranges", () => {
