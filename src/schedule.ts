@@ -873,7 +873,9 @@ export class AutoRefresh {
   }
 
   #isThis(folder: string): boolean {
-    return resolve(folder) === resolve(this.config.dataDir);
+    const [a, b] = [resolve(folder), resolve(this.config.dataDir)];
+    // Windows folders do not tell C:\Data from c:\data
+    return this.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
   }
 
   #domain(): string {

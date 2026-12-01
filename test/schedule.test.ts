@@ -1041,6 +1041,19 @@ describe("AutoRefresh", () => {
         expect(status).not.toHaveProperty("otherFolder");
       });
 
+      it("sees a data folder that differs only in letter case as this folder on Windows", async () => {
+        await as(config, "win32").set({});
+        const same = readFileSync(profileScript(), "utf8").replace(
+          config.dataDir,
+          config.dataDir.toUpperCase(),
+        );
+        expect(same).not.toBe(readFileSync(profileScript(), "utf8"));
+        writeFileSync(profileScript(), same);
+        const status = await as(config, "win32").status();
+        expect(status).toMatchObject({ installed: true });
+        expect(status).not.toHaveProperty("otherFolder");
+      });
+
       it("lets the profile script win over the task", async () => {
         await as(config, "win32").set({});
         const third = { ...config, dataDir: join(dir, "third") };
@@ -1108,6 +1121,26 @@ describe("AutoRefresh", () => {
         expect(existsSync(stateFileOf(config))).toBe(false);
         expect(jobText(platform)).toContain(other.dataDir);
       });
+
+      (platform === "win32" ? it.skip : onPosix)(
+        "keeps letter case apart in a data folder",
+        async () => {
+          await as(config, platform).set({});
+          const text = jobText(platform);
+          if (platform === "linux")
+            crontab = text.replace(config.dataDir, config.dataDir.toUpperCase());
+          else
+            writeFileSync(
+              join(home(), PLIST),
+              text.replace(config.dataDir, config.dataDir.toUpperCase()),
+            );
+          expect(jobText(platform)).not.toBe(text);
+          expect(await as(config, platform).status()).toMatchObject({
+            installed: false,
+            otherFolder: config.dataDir.toUpperCase(),
+          });
+        },
+      );
 
       test("removes the job of this folder when its state file is gone", async () => {
         await as(config, platform).set({});
