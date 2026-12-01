@@ -315,14 +315,32 @@ const dragZoom: Plugin<ChartType> = {
       const d = drags.get(c);
       // a render during the drag destroys the chart
       if (!d || !c.canvas) return;
+      // the mouse-up went elsewhere: a context menu, another window
+      if ((e.buttons & 1) === 0) return cancel();
       d.x1 = Math.min(c.chartArea.right, Math.max(c.chartArea.left, xOf(e)));
       c.tooltip?.setActiveElements([], { x: 0, y: 0 });
       c.draw();
     };
-    const end = (e: PointerEvent) => {
+    const stop = () => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", end);
       removeEventListener("pointercancel", end);
+      removeEventListener("blur", cancel);
+      removeEventListener("keydown", esc, true);
+    };
+    const cancel = () => {
+      stop();
+      drags.delete(c);
+      if (c.canvas) c.draw();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // Escape here cancels the drag, not the zoom or edit mode
+      cancel();
+    };
+    const end = (e: PointerEvent) => {
+      stop();
       const d = drags.get(c);
       drags.delete(c);
       if (!c.canvas) return;
@@ -353,6 +371,8 @@ const dragZoom: Plugin<ChartType> = {
       addEventListener("pointermove", move);
       addEventListener("pointerup", end);
       addEventListener("pointercancel", end);
+      addEventListener("blur", cancel);
+      addEventListener("keydown", esc, true);
     });
     canvas.addEventListener("dblclick", () => {
       if (zoom) setZoom(null);

@@ -374,6 +374,107 @@ describe("chart zoom", () => {
     expect(errors).toEqual([]);
   });
 
+  it("cancels a drag whose mouse-up was lost: a move without the left button ends it", async () => {
+    const { page, errors } = await open(browser, pageFile(), { hash: CLOSED });
+    const p = await plotPoints(page, "weeklyVolume", 0.3, 0.7);
+    await page.mouse.move(p.x0, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x1, p.y, { steps: 6 });
+    await page.evaluate(
+      ({ x0, y }) =>
+        dispatchEvent(
+          new PointerEvent("pointermove", {
+            pointerType: "mouse",
+            buttons: 0,
+            clientX: x0 + 5,
+            clientY: y,
+          }),
+        ),
+      p,
+    );
+    expect(await sharedZoom(page)).toBeNull();
+    // the hover box works again
+    await page.mouse.move((p.x0 + p.x1) / 2, p.y, { steps: 3 });
+    await page.waitForTimeout(50);
+    const hover = await page.evaluate(() => {
+      const c = Object.values(window.Chart!.instances).find((x) =>
+        x.canvas.closest("[data-id=weeklyVolume]"),
+      )!;
+      return c.tooltip!.getActiveElements().length;
+    });
+    expect(hover).toBeGreaterThan(0);
+    await page.mouse.up();
+    expect(await sharedZoom(page)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it("cancels a drag when the window loses focus", async () => {
+    const { page, errors } = await open(browser, pageFile(), { hash: CLOSED });
+    const p = await plotPoints(page, "weeklyVolume", 0.3, 0.7);
+    await page.mouse.move(p.x0, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x1, p.y, { steps: 6 });
+    await page.evaluate(() => dispatchEvent(new Event("blur")));
+    await page.mouse.move(p.x1 + 20, p.y, { steps: 3 });
+    await page.mouse.up();
+    expect(await sharedZoom(page)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it("cancels a drag on Escape and keeps the zoom it had", async () => {
+    const { page, errors, zoom } = await zoomedPage();
+    const p = await plotPoints(page, "weeklyVolume", 0.1, 0.9);
+    await page.mouse.move(p.x0, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x1, p.y, { steps: 6 });
+    // another key leaves the drag alone
+    await page.keyboard.press("Shift");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    expect(await sharedZoom(page)).toEqual(zoom);
+    expect(errors).toEqual([]);
+  });
+
+  it("cancels a drag on Escape after a render destroyed its chart", async () => {
+    const { page, errors } = await open(browser, pageFile(), { hash: CLOSED });
+    const p = await plotPoints(page, "weeklyVolume", 0.3, 0.7);
+    await page.mouse.move(p.x0, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x1, p.y, { steps: 6 });
+    // a new week window renders the charts again while the drag is open
+    await page.evaluate(() => {
+      const old = Object.values(window.Chart!.instances).find((x) =>
+        x.canvas.closest("[data-id=weeklyVolume]"),
+      )!;
+      (window as unknown as { old: unknown }).old = old;
+      location.hash = "#all@2026-08-10_2026-10-19";
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { old: { canvas: unknown } }).old.canvas),
+      )
+      .toBeNull();
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    // the new window has no zoom, and the Escape did not reach the page handler
+    expect(await sharedZoom(page)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it("in edit mode, Escape during a drag cancels the drag and stays in edit mode", async () => {
+    const { page, errors } = await open(browser, pageFile(), { hash: CLOSED });
+    await startEdit(page);
+    const p = await plotPoints(page, "weeklyVolume", 0.1, 0.9);
+    await page.mouse.move(p.x0, p.y);
+    await page.mouse.down();
+    await page.mouse.move(p.x1, p.y, { steps: 6 });
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    expect(await sharedZoom(page)).toBeNull();
+    expect(await page.$(".edit-bar")).not.toBeNull();
+    expect(errors).toEqual([]);
+  });
+
   it("does not zoom on a touch drag: touch scrolls the page", async () => {
     const { page, errors } = await open(browser, pageFile(), { hash: CLOSED });
     const p = await plotPoints(page, "weeklyVolume", 0.3, 0.7);

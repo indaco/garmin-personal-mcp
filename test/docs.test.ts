@@ -193,6 +193,9 @@ describe("guide", () => {
         "from the chat.",
     );
     expect(flat("guide/dashboard.md")).toContain(
+      "Esc during a drag cancels the drag and keeps the zoom you had.",
+    );
+    expect(flat("guide/dashboard.md")).toContain(
       "The digest that the assistant reads leaves out the same sessions and counts them in `unlikelyTimes`.",
     );
     expect(flat("guide/dashboard.md")).toContain(
