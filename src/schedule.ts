@@ -439,6 +439,22 @@ export function scriptOwner(text: string): string | undefined {
   return absolute(v?.replaceAll("%%", "%"));
 }
 
+/** The script that the task runs: the <Command> of `schtasks /Query /XML`; undefined without one. */
+export function taskCommand(text: string): string | undefined {
+  const v = /<Command>([^<]*)<\/Command>/.exec(text)?.[1]?.trim();
+  if (!v) return undefined;
+  const plain = v
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
+  // the Task Scheduler window saves a path with a space inside one pair of quotes
+  const bare =
+    plain.length > 1 && plain.startsWith('"') && plain.endsWith('"') ? plain.slice(1, -1) : plain;
+  return bare || undefined;
+}
+
 /** A value in a batch file: % starts a variable, so a literal % is %%. */
 const bat = (s: string) => s.replaceAll("%", "%%");
 
@@ -812,10 +828,19 @@ export class AutoRefresh {
     try {
       if (this.platform === "darwin") return plistOwner(await readFile(this.#plist, "utf8"));
       if (this.platform === "linux") return cronOwner(await this.#crontab());
-      return scriptOwner(await readFile(this.#script, "utf8"));
+      return await this.#windowsOwner();
     } catch {
       return undefined;
     }
+  }
+
+  /** The job of an older version has its script in its data folder: the task names it. */
+  async #windowsOwner(): Promise<string | undefined> {
+    const own = await readFile(this.#script, "utf8").catch(() => undefined);
+    if (own !== undefined) return scriptOwner(own);
+    const task = await this.exec("schtasks", ["/Query", "/TN", TASK, "/XML", "ONE"]);
+    const script = task.code === 0 ? taskCommand(task.stdout) : undefined;
+    return script === undefined ? undefined : scriptOwner(await readFile(script, "utf8"));
   }
 
   /** The owner of the job when it is another data folder. */

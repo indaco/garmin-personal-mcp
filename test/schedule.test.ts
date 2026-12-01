@@ -39,6 +39,7 @@ import {
   type Run,
   scriptOwner,
   type Status,
+  taskCommand,
   taskXml,
   windowsScript,
   withCronLine,
@@ -55,7 +56,19 @@ const job: Job = {
   log: "/home/u/.cache/garmin-personal-mcp/refresh.log",
 };
 
+/** A task XML with only the command of its action. */
+const inTask = (cmd: string) =>
+  `<Task><Actions><Exec><Command>${cmd}</Command></Exec></Actions></Task>`;
+
 const NPX_ENTRY = "/home/u/.npm/_npx/1a2b/node_modules/pkg/dist/index.js";
+
+/** The older-version script of `c`: in its data folder, with the CRLF lines of a batch file. */
+const oldScript = (c: Config) => {
+  const file = join(c.dataDir, "auto-refresh.cmd");
+  const text = windowsScript({ ...job, env: { ...job.env, GARMIN_DATA_DIR: c.dataDir } });
+  writeFileSync(file, text.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"));
+  return file;
+};
 
 /** What cron prints for `crontab -l` when the user has no crontab. */
 const NO_CRONTAB = { code: 1, stdout: "", stderr: "no crontab for u\n" };
@@ -270,6 +283,43 @@ describe("cron", () => {
       expect(plistOwner(plist(owned, c))).toBe(folder);
       expect(cronOwner(`15 3 * * * backup.sh\n${cronLine(owned, c)}\n`)).toBe(folder);
       expect(scriptOwner(windowsScript(owned))).toBe(folder);
+    });
+
+    it("reads the script that a task runs", () => {
+      expect(taskCommand(inTask(String.raw`C:\Users\a b\data\auto-refresh.cmd`))).toBe(
+        String.raw`C:\Users\a b\data\auto-refresh.cmd`,
+      );
+      expect(taskCommand(inTask(String.raw`C:\a&amp;b\x.cmd`))).toBe(String.raw`C:\a&b\x.cmd`);
+      expect(taskCommand(inTask("&lt;&gt;&quot;&apos;"))).toBe(`<>"'`);
+      expect(taskCommand(inTask("  \r\n C:\\x.cmd \r\n "))).toBe("C:\\x.cmd");
+      expect(taskCommand("<Task></Task>")).toBeUndefined();
+      expect(taskCommand(inTask("  "))).toBeUndefined();
+      expect(taskCommand(inTask(""))).toBeUndefined();
+    });
+
+    it("strips one pair of quotes that the Task Scheduler window added", () => {
+      expect(taskCommand(inTask(String.raw`"C:\a b\auto-refresh.cmd"`))).toBe(
+        String.raw`C:\a b\auto-refresh.cmd`,
+      );
+      expect(taskCommand(inTask(String.raw`&quot;C:\a b\auto-refresh.cmd&quot;`))).toBe(
+        String.raw`C:\a b\auto-refresh.cmd`,
+      );
+      expect(taskCommand(inTask(String.raw`""x.cmd""`))).toBe(String.raw`"x.cmd"`);
+      // a quote at one end only is part of the name
+      expect(taskCommand(inTask(String.raw`"C:\a b\x.cmd`))).toBe(String.raw`"C:\a b\x.cmd`);
+      expect(taskCommand(inTask(String.raw`C:\a b\x.cmd"`))).toBe(String.raw`C:\a b\x.cmd"`);
+      expect(taskCommand(inTask(`""`))).toBeUndefined();
+      expect(taskCommand(inTask(`"`))).toBe(`"`);
+    });
+
+    it("reads back the script that taskXml wrote, also with & and < in the path", () => {
+      for (const script of [
+        String.raw`C:\a&b\<c>\auto-refresh.cmd`,
+        String.raw`C:\x&lt;y\auto-refresh.cmd`,
+        String.raw`C:\x&amp;y\auto-refresh.cmd`,
+      ]) {
+        expect(taskCommand(taskXml(script, c))).toBe(script);
+      }
     });
 
     it("is unknown without the key, and for a path that is not absolute", () => {
@@ -505,6 +555,26 @@ describe("AutoRefresh", () => {
     return new AutoRefresh(c, platform, home(), exec, nodeBin(), NPX_ENTRY);
   };
   const home = () => join(dir, "home");
+  const profileScript = () => join(home(), ".config/garmin-mcp/auto-refresh.cmd");
+  /** A runner whose Task Scheduler names `script` for `/Query ... /XML`; any other call goes to `exec`. */
+  const taskNames = (script: string, code = 0): Run => {
+    return async (cmd, args, input) =>
+      cmd === "schtasks" && args[0] === "/Query" && args.includes("/XML")
+        ? {
+            code,
+            stdout: taskXml(script, parseCron("0 7 * * *")),
+            stderr: "",
+          }
+        : exec(cmd, args, input);
+  };
+  const withRun = (c: Config, r: Run) =>
+    new AutoRefresh(c, "win32", home(), r, nodeBin(), NPX_ENTRY);
+  /** The state of an upgraded user: a task, a state file, the script in the data folder, no profile script. */
+  const upgraded = async () => {
+    await as(config, "win32").set({});
+    rmSync(profileScript());
+    return oldScript(config);
+  };
   const stateOf = () => JSON.parse(readFileSync(join(config.dataDir, "auto-refresh.json"), "utf8"));
 
   beforeEach(() => {
@@ -938,6 +1008,63 @@ describe("AutoRefresh", () => {
       await as(other, platform).set({});
       writeFileSync(stateFileOf(config), aText);
     };
+
+    describe("on win32, the job of an older version that has its script in the data folder", () => {
+      it("refuses to replace the job that an older version installed for another folder", async () => {
+        const old = await upgraded();
+        const named = taskNames(old);
+        await expect(withRun(other, named).set({})).rejects.toThrow(
+          `${config.dataDir}. A computer user has one schedule`,
+        );
+        await expect(withRun(other, named).plan({})).rejects.toThrow(config.dataDir);
+        expect(existsSync(profileScript())).toBe(false);
+        expect(existsSync(stateFileOf(other))).toBe(false);
+        // a folder with a schedule of its own sees that the job is not its own
+        writeFileSync(stateFileOf(other), JSON.stringify({ cron: "0 7 * * *", pages: [] }));
+        expect(await withRun(other, named).status()).toMatchObject({
+          installed: false,
+          otherFolder: config.dataDir,
+        });
+      });
+
+      it("lets the folder of that job see it as its own", async () => {
+        const old = await upgraded();
+        const status = await withRun(config, taskNames(old)).status();
+        expect(status).toMatchObject({ installed: true });
+        expect(status).not.toHaveProperty("otherFolder");
+      });
+
+      it("lets the profile script win over the task", async () => {
+        await as(config, "win32").set({});
+        const third = { ...config, dataDir: join(dir, "third") };
+        mkdirSync(third.dataDir);
+        const named = oldScript(other);
+        writeFileSync(stateFileOf(third), JSON.stringify({ cron: "0 7 * * *", pages: [] }));
+        expect(await withRun(third, taskNames(named)).status()).toMatchObject({
+          installed: false,
+          otherFolder: config.dataDir,
+        });
+      });
+
+      it("takes the job as unknown when the script of the task cannot be read", async () => {
+        const old = await upgraded();
+        rmSync(old);
+        await expect(withRun(other, taskNames(old)).set({})).resolves.toBeDefined();
+        expect(readFileSync(profileScript(), "utf8")).toContain(other.dataDir);
+      });
+
+      it("takes the job as unknown when the task is missing", async () => {
+        const old = await upgraded();
+        await expect(withRun(other, taskNames(old, 1)).set({})).resolves.toBeDefined();
+        expect(readFileSync(profileScript(), "utf8")).toContain(other.dataDir);
+      });
+
+      it("takes the job as unknown when the task names a script without the data folder", async () => {
+        const old = await upgraded();
+        writeFileSync(old, "@echo off\r\n");
+        await expect(withRun(other, taskNames(old)).set({})).resolves.toBeDefined();
+      });
+    });
 
     describe.each(["darwin", "linux", "win32"] as const)("on %s", (platform) => {
       const test = platform === "win32" ? it : onPosix;
