@@ -365,6 +365,14 @@ describe("guide", () => {
     expect(readFileSync("guide/custom-widgets.md", "utf8")).toContain(line);
   });
 
+  it("says in the widget reference that the hover box leaves out a bar of 0, and how to keep it", () => {
+    const sentence =
+      "The hover box leaves out a bar of 0, unless it would list only bars of 0; set " +
+      "options.plugins.tooltip.filter to () => true to list every bar.";
+    expect(WIDGET_API).toContain(sentence);
+    expect(readFileSync("guide/custom-widgets.md", "utf8")).toContain(sentence);
+  });
+
   it("names each field of a whole year review in the widget reference, and no other at the top", () => {
     const all = { from: "2025-01-01", to: "2025-12-31" };
     const days = Array.from({ length: 31 }, (_, i) => i + 1);
