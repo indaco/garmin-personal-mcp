@@ -178,7 +178,7 @@ register({
     const weekNa = week.unknown;
     // only the activities that count here: the weeks of the chart, with the week before that gives the
     // first ramp, and the last 7 days
-    const first = weeks[0] ?? ctx.from;
+    const first = lead ? before : ctx.from;
     const since = first < addDays(end, -6) ? first : addDays(end, -6);
     const estimated = acts.some((a) => {
       const d = dayOf(a);
