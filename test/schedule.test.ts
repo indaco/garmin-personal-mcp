@@ -60,6 +60,9 @@ const job: Job = {
 const inTask = (cmd: string) =>
   `<Task><Actions><Exec><Command>${cmd}</Command></Exec></Actions></Task>`;
 
+/** A minimal dashboard page: the data block of the server. */
+const PAGE = `<script>/* garmin-data:start */{"weeks":4}/* garmin-data:end */</script>`;
+
 const NPX_ENTRY = "/home/u/.npm/_npx/1a2b/node_modules/pkg/dist/index.js";
 
 /** The older-version script of `c`: in its data folder, with the CRLF lines of a batch file. */
@@ -567,6 +570,10 @@ describe("AutoRefresh", () => {
           }
         : exec(cmd, args, input);
   };
+  const refusal = (page: string) =>
+    `${join(config.dataDir, page)} is not a dashboard page (no garmin-data block): name a page that the training-dashboard prompt made`;
+  const folderRefusal = (page: string) =>
+    `${join(config.dataDir, page)} is a folder, not a dashboard page: name a page that the training-dashboard prompt made`;
   const withRun = (c: Config, r: Run) =>
     new AutoRefresh(c, "win32", home(), r, nodeBin(), NPX_ENTRY);
   /** The state of an upgraded user: a task, a state file, the script in the data folder, no profile script. */
@@ -589,8 +596,8 @@ describe("AutoRefresh", () => {
     crontab = "";
     writeFileSync(config.apiKeyFile, "secret-key");
     mkdirSync(config.dataDir);
-    writeFileSync(join(config.dataDir, "garmin-dashboard.html"), "page");
-    writeFileSync(join(config.dataDir, "coach.html"), "page");
+    writeFileSync(join(config.dataDir, "garmin-dashboard.html"), PAGE);
+    writeFileSync(join(config.dataDir, "coach.html"), PAGE);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -992,7 +999,7 @@ describe("AutoRefresh", () => {
     beforeEach(() => {
       other = { ...config, dataDir: join(dir, "other") };
       mkdirSync(other.dataDir);
-      writeFileSync(join(other.dataDir, "garmin-dashboard.html"), "page");
+      writeFileSync(join(other.dataDir, "garmin-dashboard.html"), PAGE);
     });
     /** The text of the installed job, "" when there is none. */
     const jobText = (platform: NodeJS.Platform) => {
@@ -1187,7 +1194,7 @@ describe("AutoRefresh", () => {
     onPosix("shows a folder name with control characters on one line in the refusal", async () => {
       const odd = { ...config, dataDir: join(dir, "a\tb\u2028c") };
       mkdirSync(odd.dataDir);
-      writeFileSync(join(odd.dataDir, "garmin-dashboard.html"), "page");
+      writeFileSync(join(odd.dataDir, "garmin-dashboard.html"), PAGE);
       await as(odd, "linux").set({});
       const e = await as(other, "linux")
         .set({})
@@ -1234,6 +1241,73 @@ describe("AutoRefresh", () => {
     expect(calls).toEqual([]);
   });
 
+  describe("a page that is not a dashboard", () => {
+    it.each([
+      [
+        "a page without the data block",
+        (page: string) => writeFileSync(join(config.dataDir, page), "<p>hello</p>"),
+      ],
+      ["an empty file", (page: string) => writeFileSync(join(config.dataDir, page), "")],
+    ])("refuses %s", async (_name, make) => {
+      const page = "odd.html";
+      make(page);
+      await expect(auto("linux").set({ path: page })).rejects.toThrow(refusal(page));
+      await expect(auto("linux").plan({ path: page })).rejects.toThrow(refusal(page));
+      expect(calls).toEqual([]);
+      expect(existsSync(stateFileOf(config))).toBe(false);
+    });
+
+    it("says that a folder that has a page name is a folder", async () => {
+      const page = "odd.html";
+      mkdirSync(join(config.dataDir, page));
+      await expect(auto("linux").set({ path: page })).rejects.toThrow(folderRefusal(page));
+      await expect(auto("linux").plan({ path: page })).rejects.toThrow(folderRefusal(page));
+      expect(calls).toEqual([]);
+      expect(existsSync(stateFileOf(config))).toBe(false);
+    });
+
+    const asRoot = process.platform === "win32" || process.getuid?.() === 0;
+    it.skipIf(asRoot)("names the error code of a page that cannot be read", async () => {
+      const file = join(config.dataDir, "locked.html");
+      writeFileSync(file, PAGE);
+      chmodSync(file, 0o000);
+      try {
+        const expected = `${file} could not be read as a dashboard page: EACCES`;
+        await expect(auto("linux").set({ path: "locked.html" })).rejects.toThrow(expected);
+        await expect(auto("linux").plan({ path: "locked.html" })).rejects.toThrow(expected);
+        expect(calls).toEqual([]);
+      } finally {
+        chmodSync(file, 0o600);
+      }
+    });
+
+    it("refuses before the program check", async () => {
+      writeFileSync(join(config.dataDir, "odd.html"), "<p>hello</p>");
+      const missing = new AutoRefresh(
+        config,
+        "linux",
+        home(),
+        exec,
+        join(dir, "no-node"),
+        NPX_ENTRY,
+      );
+      await expect(missing.set({ path: "odd.html" })).rejects.toThrow(/not a dashboard page/);
+    });
+
+    it("keeps the refusal of a page that does not exist", async () => {
+      await expect(auto("linux").set({ path: "nope.html" })).rejects.toThrow(
+        `${join(config.dataDir, "nope.html")} does not exist: make it first with the training-dashboard prompt`,
+      );
+    });
+
+    it("accepts a page with the data block", async () => {
+      writeFileSync(join(config.dataDir, "mine.html"), PAGE);
+      await expect(auto("linux").set({ path: "mine.html" })).resolves.toMatchObject({
+        scheduled: true,
+      });
+    });
+  });
+
   it("plans a schedule with the checks of set, and writes nothing", async () => {
     const main = join(config.dataDir, "garmin-dashboard.html");
     const coach = join(config.dataDir, "coach.html");
@@ -1245,7 +1319,7 @@ describe("AutoRefresh", () => {
       changed: true,
     });
     expect(existsSync(join(config.dataDir, "auto-refresh.json"))).toBe(false);
-    expect(readFileSync(main, "utf8")).toBe("page");
+    expect(readFileSync(main, "utf8")).toBe(PAGE);
     // the read of the crontab (owner of the job) is the only call
     expect(calls.filter((c) => c.args[0] !== "-l")).toEqual([]);
 

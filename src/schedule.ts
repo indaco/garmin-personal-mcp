@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve, win32 } from "node:path";
@@ -9,7 +9,7 @@ import { name } from "../package.json";
 import { isLate } from "./analytics/calc";
 import type { Config } from "./config";
 import { confirm } from "./confirm";
-import { type DashboardWriter, isDay, pageTarget, patchDue } from "./dashboard-page";
+import { type DashboardWriter, isDay, pageTarget, patchDue, readExisting } from "./dashboard-page";
 import { syncGaps } from "./digest";
 import { LOG_DIR, log } from "./log";
 import { MODEL_ONLY, writeAtomically } from "./tools";
@@ -669,6 +669,29 @@ export class AutoRefresh {
     if (!existsSync(page)) {
       throw new Error(`${page} does not exist: make it first with the training-dashboard prompt`);
     }
+    // a folder or another file: each run of the job would fail on it
+    if (statSync(page).isDirectory()) {
+      throw new Error(
+        `${page} is a folder, not a dashboard page: name a page that the training-dashboard prompt made`,
+      );
+    }
+    let text: string | undefined;
+    try {
+      text = await readExisting(page);
+    } catch (e) {
+      // a read error has a code; the error of a page without the block has none
+      const code = (e as { code?: unknown }).code;
+      if (typeof code === "string") {
+        throw new Error(`${page} could not be read as a dashboard page: ${code}`, {
+          cause: e,
+        });
+      }
+    }
+    if (text === undefined) {
+      throw new Error(
+        `${page} is not a dashboard page (no garmin-data block): name a page that the training-dashboard prompt made`,
+      );
+    }
     const { program } = this.#job();
     if (!existsSync(program)) {
       throw new Error(
@@ -976,7 +999,7 @@ export function registerSchedule(server: McpServer, auto: AutoRefresh): void {
         "asks for it or says yes to the question of a dashboard prompt. A job in the scheduler of the",
         "computer (launchd, cron or Task Scheduler) replaces the data of the page at the given times, also",
         "with no assistant open. The refresh removes the coach notes, because old notes do not agree",
-        "with new data. The computer must be on at that time. The page must exist (writeDashboard first).",
+        "with new data. The computer must be on at that time. The page must exist and be a dashboard page (writeDashboard first).",
         "`last` is the last automatic run: its time, the pages that it could not update, with the error,",
         "and in `partial` the pages that it updated with gaps. A page shows a note when its update is",
         "more than 1 hour late: `last` tells why. `lastOk` is the last run that updated every page.",
