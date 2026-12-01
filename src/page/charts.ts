@@ -268,6 +268,9 @@ export function onZoom(fn: (z: Zoom) => void): void {
 /** The zoomed weeks, as offsets into the window; null when all weeks show. */
 export const zoomed = (): Zoom => zoom;
 
+/** The page drew a weekly chart: the zoom applies to it. */
+export const hasWeekly = (): boolean => weekly.length > 0;
+
 /** A chart with a bar or point per week of the window, on a category x axis. */
 function isWeekly(config: ChartConfig, weeks: readonly string[]): boolean {
   const labels = config.data.labels;

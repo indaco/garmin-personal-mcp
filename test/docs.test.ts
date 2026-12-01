@@ -196,6 +196,9 @@ describe("guide", () => {
       "Esc during a drag cancels the drag and keeps the zoom you had.",
     );
     expect(flat("guide/dashboard.md")).toContain(
+      "A board without a weekly chart, such as Recovery, hides the zoom line, and Esc there does not reset the zoom.",
+    );
+    expect(flat("guide/dashboard.md")).toContain(
       "The digest that the assistant reads leaves out the same sessions and counts them in `unlikelyTimes`.",
     );
     expect(flat("guide/dashboard.md")).toContain(

@@ -30,6 +30,17 @@ const chip = (page: Page) =>
     return el.getBoundingClientRect().height > 1 ? el.querySelector("span")!.textContent : null;
   });
 
+/** How the zoom line hides: its class, its Reset button and its text. */
+const chipState = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>(".window .zoom")!;
+    return {
+      srOnly: el.classList.contains("sr-only"),
+      resetHidden: el.querySelector("button")!.hidden,
+      text: el.querySelector("span")!.textContent,
+    };
+  });
+
 /** The page coordinates of x fractions of a chart's plot area, at its middle height. */
 const plotPoints = (page: Page, id: string, from: number, to: number) =>
   page.evaluate(
@@ -167,6 +178,40 @@ describe("chart zoom", () => {
     expect(await page.textContent(".window .zoom button")).toBe("Ripristina");
     await page.click("[role=tab][data-tab=running]");
     expect(await hash(page)).toMatch(/^#running@2026-08-03_2026-10-19/);
+    expect(await sharedZoom(page)).toEqual(zoom);
+    expect(errors).toEqual([]);
+  });
+
+  it("hides the zoom line on a board without a weekly chart, and shows it again on one with it", async () => {
+    const { page, errors, zoom } = await zoomedPage();
+    await page.click("[role=tab][data-tab=recovery]");
+    expect(await page.$$(".chart.zooms")).toHaveLength(0);
+    expect(await chip(page)).toBeNull();
+    expect(await chipState(page)).toEqual({ srOnly: true, resetHidden: true, text: "" });
+    await page.click("[role=tab][data-tab=all]");
+    expect(await sharedZoom(page)).toEqual(zoom);
+    expect(await chip(page)).not.toBeNull();
+    expect(await chipState(page)).toMatchObject({ srOnly: false, resetHidden: false });
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps a zoom it cannot show on Escape", async () => {
+    const { page, errors, zoom } = await zoomedPage();
+    await page.click("[role=tab][data-tab=recovery]");
+    await page.keyboard.press("Escape");
+    await page.click("[role=tab][data-tab=all]");
+    expect(await sharedZoom(page)).toEqual(zoom);
+    expect(errors).toEqual([]);
+  });
+
+  it("in edit mode on a board without a weekly chart, leaves edit mode on the first Escape", async () => {
+    const { page, errors, zoom } = await zoomedPage();
+    await page.click("[role=tab][data-tab=recovery]");
+    await startEdit(page);
+    expect(await page.$(".edit-bar")).not.toBeNull();
+    await page.keyboard.press("Escape");
+    expect(await page.$(".edit-bar")).toBeNull();
+    await page.click("[role=tab][data-tab=all]");
     expect(await sharedZoom(page)).toEqual(zoom);
     expect(errors).toEqual([]);
   });
