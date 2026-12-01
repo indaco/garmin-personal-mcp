@@ -193,6 +193,9 @@ describe("guide", () => {
         "from the chat.",
     );
     expect(flat("guide/dashboard.md")).toContain(
+      "The digest that the assistant reads leaves out the same sessions and counts them in `unlikelyTimes`.",
+    );
+    expect(flat("guide/dashboard.md")).toContain(
       "Later updates use the local cache and send about 7. An update fetches only the days of the " +
         "dashboard: it can drop the earlier days of a [year review](year-review.md).",
     );

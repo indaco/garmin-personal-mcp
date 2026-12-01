@@ -924,6 +924,27 @@ describe("overview widgets", () => {
       expect([...full.errors, ...short.errors]).toEqual([]);
     });
 
+    it("leaves a ride that no one did out of Load safety, as the digest does", async () => {
+      // 30 hours at under 1 km/h, with no Garmin load to keep it
+      const odd = bikeRide("2026-11-20", {
+        km: 5,
+        duration: "30:00:00",
+        avgHR: 140,
+        trainingLoad: undefined,
+      });
+      const acts = [...rides(), odd];
+      const { page, errors } = await show(acts, "#all@2026-11-23_2026-11-23");
+      expect(await kpiTexts(page, "loadSafety")).toMatchObject({
+        "Load · last 7 days": ["475", null],
+        "Monotony · 7 days": ["1.98", null],
+        "Strain · 7 days": ["942", null],
+      });
+      const out = digest({ ...data, ...WEEK, activities: acts, previousActivities: [] });
+      expect(out.load).toMatchObject({ last7Days: 475, monotony: 1.98, strain: 942.2 });
+      expect(out.unlikelyTimes).toBe(1);
+      expect(errors).toEqual([]);
+    });
+
     it("counts the activities before the window in the 7 days and gives the first week its ramp", async () => {
       const { page, errors } = await show(rides(), "#all@2026-11-16_2026-11-23");
       const get = async (label: string) =>

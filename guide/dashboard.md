@@ -242,7 +242,8 @@ The page leaves out a session that no one did: a run slower than 20:00/km, or an
 hours at under 1 km/h. A watch that kept recording gives these. A session whose moving time has a
 Garmin load stays, such as a steep climb or an ultra. A note above each activity board names these
 sessions, so that you can correct or delete them in Garmin Connect. The Year tab leaves out the same
-sessions.
+sessions. The digest that the assistant reads leaves out the same sessions and counts them in
+`unlikelyTimes`.
 
 The All board shows all types. Its Load safety widget has a second chart: the monotony and
 strain of each week. The Recovery board shows readiness, fitness age, the warning signs,

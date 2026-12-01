@@ -339,6 +339,17 @@ describe("prompts", () => {
     expect(update).not.toContain("ask me once");
   });
 
+  it("asks to name the sessions that the totals leave out", async () => {
+    const sentence =
+      "If `unlikelyTimes` is more than 0, say how many sessions the totals leave out because no one did them; the page names them above each activity board.";
+    for (const name of ["training-dashboard", "dashboard-setup", "training-dashboard-update"]) {
+      expect((await render(name)).replace(/\s+/g, " ")).toContain(sentence);
+    }
+    expect((await render("week-review")).replace(/\s+/g, " ")).toContain(
+      "When `unlikelyTimes` is more than 0, say how many sessions of the page's period the totals leave out because no one did them.",
+    );
+  });
+
   it("tells the setup prompt to name the widgets that its write added", async () => {
     const text = (await render("dashboard-setup")).replace(/\s+/g, " ");
     const step4 = text.slice(text.indexOf("4. Call `writeDashboard`"), text.indexOf("5. Unless"));
