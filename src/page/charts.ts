@@ -316,10 +316,10 @@ const dragZoom: Plugin<ChartType> = {
     const xOf = (e: PointerEvent) => e.clientX - canvas.getBoundingClientRect().left;
     const move = (e: PointerEvent) => {
       const d = drags.get(c);
-      // a render during the drag destroys the chart
-      if (!d || !c.canvas) return;
-      // the mouse-up went elsewhere: a context menu, another window
-      if ((e.buttons & 1) === 0) return cancel();
+      if (!d) return;
+      // a render during the drag destroys the chart; or the mouse-up went elsewhere: a context
+      // menu, another window
+      if (!c.canvas || (e.buttons & 1) === 0) return cancel();
       d.x1 = Math.min(c.chartArea.right, Math.max(c.chartArea.left, xOf(e)));
       c.tooltip?.setActiveElements([], { x: 0, y: 0 });
       c.draw();

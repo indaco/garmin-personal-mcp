@@ -92,6 +92,29 @@ const zoomedPage = async (file = pageFile(), hashOf = CLOSED, extra = {}) => {
   return { ...opened, zoom: z! };
 };
 
+/** A zoomed page with a drag open on weeklyVolume, then a render (a theme change) that keeps the zoom and destroys the chart. */
+const dragThenRender = async () => {
+  const opened = await zoomedPage();
+  const { page } = opened;
+  const p = await plotPoints(page, "weeklyVolume", 0.1, 0.9);
+  await page.mouse.move(p.x0, p.y);
+  await page.mouse.down();
+  await page.mouse.move(p.x1, p.y, { steps: 6 });
+  await page.evaluate(() => {
+    const old = Object.values(window.Chart!.instances).find((x) =>
+      x.canvas.closest("[data-id=weeklyVolume]"),
+    )!;
+    (window as unknown as { old: unknown }).old = old;
+    const theme = document.querySelector<HTMLSelectElement>("#theme")!;
+    theme.value = "paper";
+    theme.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { old: { canvas: unknown } }).old.canvas))
+    .toBeNull();
+  return { ...opened, p };
+};
+
 describe("chart zoom", () => {
   it("zooms every weekly chart of the board to the weeks a mouse drag selects", async () => {
     const { page, errors, zoom } = await zoomedPage();
@@ -480,28 +503,22 @@ describe("chart zoom", () => {
     expect(errors).toEqual([]);
   });
 
-  it("cancels a drag on Escape after a render destroyed its chart", async () => {
-    const { page, errors } = await open(browser, pageFile(), { hash: CLOSED });
-    const p = await plotPoints(page, "weeklyVolume", 0.3, 0.7);
-    await page.mouse.move(p.x0, p.y);
-    await page.mouse.down();
-    await page.mouse.move(p.x1, p.y, { steps: 6 });
-    // a new week window renders the charts again while the drag is open
-    await page.evaluate(() => {
-      const old = Object.values(window.Chart!.instances).find((x) =>
-        x.canvas.closest("[data-id=weeklyVolume]"),
-      )!;
-      (window as unknown as { old: unknown }).old = old;
-      location.hash = "#all@2026-08-10_2026-10-19";
-    });
-    await expect
-      .poll(() =>
-        page.evaluate(() => (window as unknown as { old: { canvas: unknown } }).old.canvas),
-      )
-      .toBeNull();
+  it("cancels a drag on Escape after a render destroyed its chart, and keeps the zoom", async () => {
+    const { page, errors, zoom } = await dragThenRender();
     await page.keyboard.press("Escape");
     await page.mouse.up();
-    // the new window has no zoom, and the Escape did not reach the page handler
+    // the Escape cancelled the dead drag and did not reach the page handler
+    expect(await sharedZoom(page)).toEqual(zoom);
+    expect(errors).toEqual([]);
+  });
+
+  it("removes the listeners of a drag whose chart a render destroyed, on the next mouse move", async () => {
+    const { page, errors, p } = await dragThenRender();
+    // the left button is still down: the dead chart ends its drag
+    await page.mouse.move(p.x1 - 10, p.y);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    // the Escape reached the page handler, which resets the zoom
     expect(await sharedZoom(page)).toBeNull();
     expect(errors).toEqual([]);
   });
