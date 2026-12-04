@@ -32,6 +32,13 @@ import {
 import { type Config, loadConfig } from "../src/config";
 import type { LastRun, Status } from "../src/schedule";
 
+// log() writes under the real home folder, not the test home: keep the key file warnings and
+// token lines of these tests out of the user's server log.
+vi.mock("../src/log", async (original) => ({
+  ...(await original<typeof import("../src/log")>()),
+  log: vi.fn(),
+}));
+
 const on: Status = {
   scheduled: true,
   cron: "0 7 * * 1",
@@ -1609,7 +1616,7 @@ describe("doctor", () => {
     });
   });
 
-  skipIfNoMode.each([0o644, 0o640, 0o604, 0o666])(
+  skipIfNoMode.each([0o644, 0o640, 0o604, 0o620, 0o666])(
     "fails on a key file with mode %o, with the command that fixes it",
     async (mode) => {
       vi.stubEnv("GARMIN_PERSONAL_API_KEY", "");
@@ -1618,7 +1625,7 @@ describe("doctor", () => {
       const r = await doctor(config, off(), process.platform, home);
       expect(r.code).toBe(1);
       expect(r.stdout).toContain(
-        `failed  Key file: other users can read it. Run: chmod 600 ${join("~", "api-key")}`,
+        `failed  Key file: other users have access to it. Run: chmod 600 ${join("~", "api-key")}`,
       );
     },
   );
