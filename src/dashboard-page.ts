@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { copyFile, readFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { expandHome } from "./config";
@@ -703,6 +703,8 @@ export class DashboardWriter {
     /** The recap of the year for a page with these settings, from the cache. */
     private readonly year: (settings: Settings) => Promise<YearSummary | undefined> = async () =>
       undefined,
+    /** Pages must be inside dataDir (the HTTP transport). */
+    private readonly insideDataDir = false,
   ) {}
 
   /** The recap of the year, when the page asks for it. Without it the page is still worth a write. */
@@ -1315,15 +1317,28 @@ export class DashboardWriter {
 
   /** The page file: relative paths sit in the data dir; only .html files. */
   #target(path: string | undefined): string {
-    return pageTarget(this.dataDir, path);
+    return pageTarget(this.dataDir, path, this.insideDataDir);
   }
 }
 
-/** The absolute page file: a relative path is inside the data dir; only .html files. */
-export function pageTarget(dataDir: string, path: string | undefined): string {
+/**
+ * The absolute page file: a relative path is inside the data dir; only .html files. With `insideDataDir`, a
+ * path outside the data dir is refused, also through `..`.
+ */
+export function pageTarget(
+  dataDir: string,
+  path: string | undefined,
+  insideDataDir = false,
+): string {
   const target = resolve(dataDir, expandHome(path || DASHBOARD_FILE));
   if (!/\.html$/i.test(target)) {
     throw new Error(`The dashboard must be an .html file: ${target}`);
+  }
+  if (insideDataDir) {
+    const inside = relative(resolve(dataDir), target);
+    if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
+      throw new Error(`Over HTTP, the page must be in the data dir: ${target}`);
+    }
   }
   return target;
 }
@@ -1523,8 +1538,21 @@ export async function readExisting(target: string): Promise<string | undefined> 
 
 // ------------------------------------------------------------------ MCP registration
 
+/**
+ * Registers showDashboard, and writeDashboard and editDashboard unless `writeTools` is false: they
+ * write a page file at any path, so the HTTP transport leaves them out by default.
+ */
+export function registerDashboardWriter(
+  server: McpServer,
+  writer: DashboardWriter,
+  writeTools = true,
+): void {
+  if (writeTools) registerWriteTools(server, writer);
+  registerView(server, writer);
+}
+
 /** Registers writeDashboard and editDashboard. */
-export function registerDashboardWriter(server: McpServer, writer: DashboardWriter): void {
+function registerWriteTools(server: McpServer, writer: DashboardWriter): void {
   server.registerTool(
     "writeDashboard",
     {
@@ -1778,7 +1806,10 @@ export function registerDashboardWriter(server: McpServer, writer: DashboardWrit
       return { content: [{ type: "text" as const, text: JSON.stringify(await writer.edit(a)) }] };
     },
   );
+}
 
+/** Registers showDashboard and the resource of its page. */
+function registerView(server: McpServer, writer: DashboardWriter): void {
   server.registerTool(
     "showDashboard",
     {

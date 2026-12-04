@@ -2,7 +2,8 @@
 
 The server is also a command for a terminal. Without arguments, it starts the MCP server on stdin
 and stdout, as your MCP client starts it. With a command, it does one task, prints the result and
-stops. It does not start the MCP server.
+stops. It does not start the MCP server. The one exception is `serve --http`, which starts the
+opt-in HTTP transport and stays up until you stop it.
 
 - [Run a command](#run-a-command)
 - [info](#info)
@@ -10,6 +11,7 @@ stops. It does not start the MCP server.
 - [setup](#setup)
 - [refresh](#refresh)
 - [schedule](#schedule)
+- [serve --http](#serve---http)
 - [--version and --help](#--version-and---help)
 - [Exit codes](#exit-codes)
 
@@ -52,6 +54,7 @@ Commands:
                                       update a page automatically
   schedule "<cron>" [page.html]       the same, with a cron expression
   schedule off [page.html]            stop the automatic update
+  serve --http                        serve MCP over HTTP on 127.0.0.1, with a bearer token
   -v, --version                       show the version
   -h, --help                          show this help
 
@@ -231,6 +234,65 @@ The output gives the schedule, the next updates, the pages, the last run and the
 failed, it also gives the last success. The times are in local time. [Update the
 dashboard on a schedule](dashboard.md#update-the-dashboard-on-a-schedule) tells how the job works on
 each system.
+
+## serve --http
+
+An opt-in transport for an assistant that cannot start a local process. The default stays stdio:
+a start without arguments is unchanged. `serve --http` serves MCP (streamable HTTP) at
+`http://127.0.0.1:8765/mcp` until you stop it. It writes nothing to Garmin and uses the Personal
+API, as the stdio server does. The API key comes from the same sources as always.
+
+By default, the HTTP server leaves out the tools that write a page or add a job on your computer:
+`writeDashboard`, `editDashboard` and `scheduleDashboardRefresh`. With them, anyone who has the token
+can write a page and add a cron or Task Scheduler job. The other tools, `showDashboard`,
+`downloadActivityFit` (a file in the fit folder of the data dir) and `garminGet` (any read of the
+Personal API) included, stay. To get the write tools over HTTP, set
+`GARMIN_MCP_HTTP_ALLOW_WRITE_TOOLS=1`, only when the token stays with you.
+
+The prompts that call these tools are left out with them: `training-dashboard`,
+`training-dashboard-update`, `dashboard-setup`, `dashboard-widget`, `dashboard-language`,
+`train-today`, `week-review`, `race-readiness`, `swim-readiness` and `block-review`. The other
+prompts work as over stdio.
+
+Over HTTP, a page path of a tool (the `path` of `showDashboard`, `getYearReview`, and of the write
+tools when they are on) must be in the data dir. A page elsewhere is refused, also through `..`.
+Over stdio, any `.html` path works.
+
+The server refuses to start without a bearer token. Set `GARMIN_MCP_HTTP_TOKEN`, or
+`GARMIN_MCP_HTTP_TOKEN_FILE` with a file that only you can read (`chmod 600`). A file that other
+users can read is refused (this check does not run on Windows). The token has at least 16
+characters, without spaces. Make one with `openssl rand -hex 32`.
+
+```bash
+GARMIN_MCP_HTTP_TOKEN_FILE=~/.config/garmin-mcp/http-token \
+  npx -y @indaco/garmin-personal-mcp@latest serve --http
+```
+
+To test it, send an `initialize` request with POST. It answers 200 with the server name and
+version:
+
+```bash
+curl -X POST http://127.0.0.1:8765/mcp \
+  -H "Authorization: Bearer $(cat ~/.config/garmin-mcp/http-token)" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+```
+
+A GET request answers 405 by design: the server has no stream to give on GET, so a browser or a
+plain `curl` of the address does not show that it works.
+
+- Each request needs the header `Authorization: Bearer <token>`. Without it, or with another token, the answer
+  is 401. A static token is the only way to sign in.
+- `GARMIN_MCP_HTTP_PORT` sets the port (`0` for a free one). The server listens on 127.0.0.1 only.
+- The server checks the `Host` and `Origin` headers against local names, against DNS rebinding.
+  Behind a reverse proxy, put the public host name in `GARMIN_MCP_HTTP_ALLOWED_HOSTS` (a comma list).
+- The server has no TLS. To reach it from another machine, use a reverse proxy with HTTPS: the token
+  goes in clear text on plain HTTP.
+- `GARMIN_MCP_HTTP_ALLOW_WRITE_TOOLS=1` offers the write tools, as above. Another value is not an opt-in.
+- A port that is taken ends the start with the error code in the message, for example `EADDRINUSE`.
+- The token and the API key are never in the log or in an answer. The address goes to stderr and the
+  log, and stdout is not used.
 
 ## --version and --help
 
