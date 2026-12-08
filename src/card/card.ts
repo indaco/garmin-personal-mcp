@@ -387,68 +387,6 @@ function countUp(slide: Element, fmt: Fmt): void {
   }
 }
 
-/** The PNG of the square post, 1080 × 1080; the story is the last slide (`drawStill`). */
-export function drawCard(v: View): HTMLCanvasElement {
-  const { card, t, fmt } = v;
-  const W = 1080;
-  const H = 1080;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const g = canvas.getContext("2d");
-  if (!g) return canvas;
-  const font = getComputedStyle(document.body).fontFamily || "sans-serif";
-  g.fillStyle = col("bg");
-  g.fillRect(0, 0, W, H);
-  // the sports as one stripe on top
-  const sports = card.sports.filter((s) => (s.hours ?? 0) > 0);
-  const total = sports.reduce((s, x) => s + (x.hours ?? 0), 0);
-  let x = 0;
-  for (const s of sports) {
-    const w = ((s.hours ?? 0) / total) * W;
-    g.fillStyle = col(colourToken(s.sport));
-    g.fillRect(x, 0, w, 24);
-    x += w;
-  }
-  const text = (s: string, px: number, weight: number, colour: string, tx: number, ty: number) => {
-    g.font = `${weight} ${px}px ${font}`;
-    g.fillStyle = col(colour);
-    g.fillText(s, tx, ty, W - tx - 80);
-  };
-  const pad = 80;
-  let y = 150;
-  text(t("card.yourYear"), 44, 500, "muted", pad, y);
-  y += 230;
-  text(String(card.year), 260, 300, "accent", pad - 12, y);
-  if (!card.complete && card.covered) {
-    y += 70;
-    text(
-      t("card.partial", { from: fmt.day(card.covered.from), to: fmt.day(card.covered.to) }),
-      36,
-      500,
-      "warn",
-      pad,
-      y,
-    );
-  }
-  const km = card.totals.km === null ? undefined : fmt.to.dist(card.totals.km);
-  const figures: [string, string][] = [
-    [fmt.num(card.totals.hours ?? undefined), t("card.hours")],
-    [fmt.num(card.totals.sessions ?? undefined), t("card.sessions")],
-    [fmt.num(card.totals.activeDays ?? undefined), t("card.activeDays")],
-    [fmt.num(km), fmt.unit.dist],
-  ];
-  y += 140;
-  figures.forEach(([n, label], i) => {
-    const fx = pad + (i % 2) * 470;
-    const fy = y + Math.floor(i / 2) * 170;
-    text(n, 96, 800, "text", fx, fy);
-    text(label, 38, 500, "muted", fx, fy + 56);
-  });
-  text(t("card.made"), 32, 500, "muted", pad, H - 70);
-  return canvas;
-}
-
 /** Saves the PNG: through the host in the chat when it offers it, else as a link download; always shows it. */
 async function save(
   v: View,
@@ -456,7 +394,7 @@ async function save(
   dialog: HTMLDialogElement,
   last: HTMLElement,
 ): Promise<void> {
-  const canvas = square ? drawCard(v) : drawStill(last, (n, d) => v.fmt.num(n, d));
+  const canvas = drawStill(last, (n, d) => v.fmt.num(n, d), square);
   const url = canvas.toDataURL("image/png");
   const name = `garmin-year-${v.card.year}-${square ? "square" : "story"}.png`;
   const img = dialog.querySelector("img")!;

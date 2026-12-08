@@ -362,3 +362,7 @@
   text-align: center;
   border-top: 0;
 }
+/* the square image: a smaller time, so the three fields and the foot fit under it */
+:root[data-style="watch"] .card.square [data-slide="summary"] .grid2 > div:first-child .n {
+  font-size: 24cqw;
+}

@@ -51,11 +51,17 @@ const clear = (c: string) => !c || c === "transparent" || /rgba\(.*,\s*0\)$/.tes
 /**
  * Measures one slide of the page: a copy laid out at the video's width, shown and still, off screen.
  * Its colours come from the slide on the page, because the copy is outside the page's card rules.
+ * A `square` copy is as high as it is wide, for the square image (`.card.square` in the styles).
  */
-export function snapshot(section: HTMLElement, num: (n: number, digits: number) => string): Shot {
+export function snapshot(
+  section: HTMLElement,
+  num: (n: number, digits: number) => string,
+  square = false,
+): Shot {
   const stage = document.createElement("div");
-  stage.className = "card";
+  stage.className = square ? "card square" : "card";
   stage.style.cssText = `position:fixed;left:-20000px;top:0;width:${LAYOUT_W}px;box-shadow:none`;
+  if (square) stage.style.height = `${LAYOUT_W}px`;
   const s = section.cloneNode(true) as HTMLElement;
   s.classList.add("on");
   s.classList.remove("anim");
@@ -174,7 +180,7 @@ export interface Bars {
   fill: string;
 }
 
-/** Draws frame `k` s into slide `shown` of the video: the slide's animations, its foot and the bars. */
+/** Draws frame `k` s into slide `shown` of the video, `height` px high: the slide's animations, its foot and the bars. */
 export function drawFrame(
   g: CanvasRenderingContext2D,
   shots: Shot[],
@@ -182,10 +188,11 @@ export function drawFrame(
   k: number,
   bars: Bars,
   num: (n: number, digits: number) => string,
+  height = VIDEO_H,
 ): void {
   const shot = shots[shown];
   const scale = VIDEO_W / LAYOUT_W;
-  const h = VIDEO_H / scale;
+  const h = height / scale;
   g.setTransform(scale, 0, 0, scale, 0, 0);
   g.globalAlpha = 1;
   g.fillStyle = shot.bg;
@@ -231,16 +238,21 @@ export function drawFrame(
   }
 }
 
-/** A slide as a still image of 1080 × 1920: the frame of the video where every rise and count is done. */
+/**
+ * A slide as a still image of 1080 × 1920, or 1080 × 1080 when `square`: the frame of the video where
+ * every rise and count is done.
+ */
 export function drawStill(
   section: HTMLElement,
   num: (n: number, digits: number) => string,
+  square = false,
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = VIDEO_W;
-  canvas.height = VIDEO_H;
+  canvas.height = square ? VIDEO_W : VIDEO_H;
   const bars = { track: "transparent", fill: "transparent" };
-  drawFrame(canvas.getContext("2d")!, [snapshot(section, num)], 0, SLIDE_S, bars, num);
+  const shot = snapshot(section, num, square);
+  drawFrame(canvas.getContext("2d")!, [shot], 0, SLIDE_S, bars, num, canvas.height);
   return canvas;
 }
 

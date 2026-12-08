@@ -507,8 +507,8 @@ describe("saving the image", () => {
       await recordDrawn(page);
       await Promise.all([page.waitForEvent("download"), pick(page, "image", button)]);
       const drawn = await drawnTexts(page);
-      // the story draws the summary slide; the square draws its own layout
-      if (button === ".save-story") expect(drawn).toContain("2025 in one card");
+      // both sizes draw the summary slide, its coverage badge included
+      expect(drawn).toContain("2025 in one card");
       expect(drawn.filter((t) => t.endsWith(" only"))).toEqual(want);
     },
   );
@@ -524,57 +524,75 @@ describe("saving the image", () => {
     expect(errors).toEqual([]);
   });
 
-  const grounds: Record<string, string> = {};
-  it.each(STYLES)("draws the story image in the %s style from the last slide", async (style) => {
-    const { page, errors } = await openCard(cardFile());
-    await pick(page, "style", `[data-id=${style}]`);
-    await recordDrawn(page);
-    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
-    expect(await storySize(page)).toEqual([1080, 1920]);
-    // the texts of the summary slide, the last one
-    expect(await drawnTexts(page)).toEqual(
-      expect.arrayContaining(["2025 in one card", cardEn["card.made"]]),
-    );
-    // every style draws these texts: the first fill, the ground of the slide, tells the styles apart
-    grounds[style] = await page.evaluate(() => (window as unknown as { ground: string }).ground);
-    expect(errors).toEqual([]);
-  });
-
-  it("paints the ground of the story image in the style, not in the classic one", () => {
-    expect(grounds.classic).toBeTruthy();
-    const differing = STYLES.filter((s) => grounds[s] !== grounds.classic);
-    expect(differing).toEqual(expect.arrayContaining(["poster", "mono", "topo", "bauhaus"]));
-  });
-
-  it("draws the story image of a year without sessions in every style", async () => {
-    const card: YearCard = {
-      ...full,
-      sports: [],
-      totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
-    };
-    const { page, errors } = await openCard(cardFile(card));
-    await recordDrawn(page);
-    for (const style of STYLES) {
+  const SIZES = [
+    ["story", 1920],
+    ["square", 1080],
+  ] as const;
+  const grounds: Record<string, Record<string, string>> = { story: {}, square: {} };
+  it.each(SIZES.flatMap(([kind, height]) => STYLES.map((style) => [kind, style, height] as const)))(
+    "draws the %s image in the %s style from the last slide",
+    async (kind, style, height) => {
+      const { page, errors } = await openCard(cardFile());
       await pick(page, "style", `[data-id=${style}]`);
-      await page.evaluate(() => ((window as unknown as { drawn: string[] }).drawn = []));
-      await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
-      expect(await storySize(page)).toEqual([1080, 1920]);
-      // not a blank canvas: the year and the text of an empty year
-      // the long text wraps into several draws
-      const drawn = await drawnTexts(page);
-      expect(drawn).toContain("2025");
-      expect(drawn.join(" ")).toContain(cardEn["card.empty"].replace("{year}", "2025"));
-      await page.click("dialog button");
-    }
-    expect(errors).toEqual([]);
-  });
+      await recordDrawn(page);
+      await Promise.all([page.waitForEvent("download"), pick(page, "image", `.save-${kind}`)]);
+      expect(await storySize(page)).toEqual([1080, height]);
+      // the texts of the summary slide, the last one
+      expect(await drawnTexts(page)).toEqual(
+        expect.arrayContaining(["2025 in one card", cardEn["card.made"]]),
+      );
+      // every style draws these texts: the first fill, the ground of the slide, tells the styles apart
+      grounds[kind][style] = await page.evaluate(
+        () => (window as unknown as { ground: string }).ground,
+      );
+      expect(errors).toEqual([]);
+    },
+  );
 
-  it("leaves no off-screen stage behind after saving the story image", async () => {
-    const { page, errors } = await openCard(cardFile());
-    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
-    expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
-    expect(errors).toEqual([]);
-  });
+  it.each(SIZES)(
+    "paints the ground of the %s image in the style, not in the classic one",
+    (kind) => {
+      expect(grounds[kind].classic).toBeTruthy();
+      const differing = STYLES.filter((s) => grounds[kind][s] !== grounds[kind].classic);
+      expect(differing).toEqual(expect.arrayContaining(["poster", "mono", "topo", "bauhaus"]));
+    },
+  );
+
+  it.each(SIZES)(
+    "draws the %s image of a year without sessions in every style",
+    async (kind, height) => {
+      const card: YearCard = {
+        ...full,
+        sports: [],
+        totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
+      };
+      const { page, errors } = await openCard(cardFile(card));
+      await recordDrawn(page);
+      for (const style of STYLES) {
+        await pick(page, "style", `[data-id=${style}]`);
+        await page.evaluate(() => ((window as unknown as { drawn: string[] }).drawn = []));
+        await Promise.all([page.waitForEvent("download"), pick(page, "image", `.save-${kind}`)]);
+        expect(await storySize(page)).toEqual([1080, height]);
+        // not a blank canvas: the year and the text of an empty year
+        // the long text wraps into several draws
+        const drawn = await drawnTexts(page);
+        expect(drawn).toContain("2025");
+        expect(drawn.join(" ")).toContain(cardEn["card.empty"].replace("{year}", "2025"));
+        await page.click("dialog button");
+      }
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it.each(["story", "square"])(
+    "leaves no off-screen stage behind after saving the %s image",
+    async (kind) => {
+      const { page, errors } = await openCard(cardFile());
+      await Promise.all([page.waitForEvent("download"), pick(page, "image", `.save-${kind}`)]);
+      expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
+      expect(errors).toEqual([]);
+    },
+  );
 
   it("removes the off-screen stage when the measuring fails", async () => {
     const { page, errors } = await openCard(cardFile());
@@ -1286,6 +1304,45 @@ describe("the styles", () => {
       }
       expect(problems).toEqual([]);
       expect(errors).toEqual([]);
+    },
+  );
+
+  it.each(STYLES)(
+    "keeps every text of the square inside its frame in the %s style",
+    async (style) => {
+      const problems: string[] = [];
+      for (const [name, card] of [
+        ["full", { ...stress, complete: true }],
+        ["partial", stress],
+        // one sport: the biggest share of the sports bar
+        ["one sport", { ...stress, sports: stress.sports.slice(0, 1) }],
+        ["empty", empty],
+      ] as const) {
+        const { page, errors } = await openStyled(card, style);
+        // measure the stage of the square image as the save lays it out, just before it goes
+        await page.evaluate(`window.offCard = ${offCard}`);
+        await page.evaluate(() => {
+          const w = window as unknown as { offCard: typeof offCard; square?: string[] };
+          const remove = Element.prototype.remove;
+          Element.prototype.remove = function (this: Element) {
+            if (this.matches("body > .card.square")) {
+              const box = this.getBoundingClientRect();
+              const cov = String(this.querySelectorAll(".cov").length);
+              w.square = [`${box.width}x${box.height}`, cov, ...w.offCard(this)];
+            }
+            remove.call(this);
+          };
+        });
+        await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-square")]);
+        const [size, cov, ...off] = await page.evaluate(
+          () => (window as unknown as { square: string[] }).square,
+        );
+        expect(size).toBe("420x420");
+        expect(cov).toBe(name === "full" || name === "empty" ? "0" : "1");
+        problems.push(...off.map((text) => `${name}: ${text}`));
+        expect(errors).toEqual([]);
+      }
+      expect(problems).toEqual([]);
     },
   );
 

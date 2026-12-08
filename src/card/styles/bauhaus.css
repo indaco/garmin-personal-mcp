@@ -319,3 +319,21 @@
   aspect-ratio: 1;
   border-radius: 50%;
 }
+/* the square image: the balls on a shorter line, none over 60 px, and shorter figure shapes, so
+   the summary fits */
+:root[data-style="bauhaus"] .card.square .stripe {
+  width: 30%;
+}
+:root[data-style="bauhaus"] .card.square .stripe i {
+  max-width: 60px;
+}
+:root[data-style="bauhaus"] .card.square .grid2 > div {
+  height: 72px;
+  min-height: 0;
+}
+:root[data-style="bauhaus"] .card.square .grid2 > div:nth-child(1) {
+  width: 72px;
+}
+:root[data-style="bauhaus"] .card.square .grid2 .n {
+  font-size: 26px;
+}
