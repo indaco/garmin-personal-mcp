@@ -104,37 +104,26 @@
 :root[data-style="bauhaus"] [data-slide="summary"] .sub {
   font-weight: 700;
 }
-/* sports: balls on the floor, the legend above. The balls are absolute in .split, one slot of it
-   each, side by side: a ball's width is its share of the slot, so the biggest fills its slot and no
-   two meet. --k is the number of slots, at least 2; the legend rows widen back to the full slide. */
+/* sports: a pile of balls above the legend. The balls are absolute in .split, whose width (--ball,
+   40% of a 420 px card) is the biggest ball; the legend rows widen back to the full slide. Each ball
+   has its own slot, so none meets another or the legend: the first two on the lower tier, the rest
+   on a tier above, each at most 52% of --ball (a smaller ball can be clamped there). */
 :root[data-style="bauhaus"] [data-slide="sports"] {
-  padding-bottom: 8px;
+  padding-bottom: 18px;
 }
 :root[data-style="bauhaus"] [data-slide="sports"] .grow:last-child {
   display: none;
 }
 :root[data-style="bauhaus"] .split {
-  --k: 2;
+  --ball: calc((100cqw - 48px) * 0.45);
   position: relative;
-  width: calc(100% / var(--k));
+  width: 45%;
   gap: 6px;
-  /* the floor under the legend, as deep as the biggest ball and a little more */
-  padding-bottom: calc(112% / var(--k));
-}
-:root[data-style="bauhaus"] .split:has(> :nth-child(3)) {
-  --k: 3;
-}
-:root[data-style="bauhaus"] .split:has(> :nth-child(4)) {
-  --k: 4;
-}
-:root[data-style="bauhaus"] .split:has(> :nth-child(5)) {
-  --k: 5;
-}
-:root[data-style="bauhaus"] .split:has(> :nth-child(6)) {
-  --k: 6;
+  /* the two tiers and a gap above and under each */
+  padding-top: calc(var(--ball) * 1.52 + 16px);
 }
 :root[data-style="bauhaus"] .split > div {
-  width: calc(100% * var(--k));
+  width: calc(100% / 0.45);
   grid-template-columns: 22px minmax(0, 1fr) auto;
   font-size: 15px;
   font-weight: 700;
@@ -142,31 +131,35 @@
 :root[data-style="bauhaus"] .split em {
   font-weight: 700;
 }
+/* the lower tier, 8px above the legend */
 :root[data-style="bauhaus"] .split s {
   position: absolute;
-  bottom: 0;
+  bottom: calc(100% - var(--ball) * 1.52 - 8px);
   left: 0;
   height: auto;
   aspect-ratio: 1;
   border-radius: 50%;
 }
 :root[data-style="bauhaus"] .split > div:nth-child(2) s {
-  left: 100%;
+  left: 104%;
 }
-:root[data-style="bauhaus"] .split > div:nth-child(3) s {
-  left: 200%;
+/* the upper tier, on top of the lower one's slots */
+:root[data-style="bauhaus"] .split > div:nth-child(n + 3) s {
+  bottom: calc(100% - var(--ball) * 0.52 - 2px);
+  max-width: 52%;
 }
 :root[data-style="bauhaus"] .split > div:nth-child(4) s {
-  left: 300%;
+  left: 56%;
 }
 :root[data-style="bauhaus"] .split > div:nth-child(5) s {
-  left: 400%;
+  left: 112%;
 }
 :root[data-style="bauhaus"] .split > div:nth-child(6) s {
-  left: 500%;
+  left: 168%;
 }
-/* month, weekday: the name in a pill, the values as dots on one row. A dot's height is its share
-   of the dot's cell, which is as tall as its column is wide: the biggest dot fills its column. */
+/* month, weekday: the name in a pill, the values as big dots in the free middle: the months 6 to
+   a row, the days 7. A dot's height is its share of the dot's cell, which is as tall as its column
+   is wide: the biggest dot fills its cell. */
 :root[data-style="bauhaus"] [data-slide="month"] .big,
 :root[data-style="bauhaus"] [data-slide="weekday"] .big {
   align-self: flex-start;
@@ -177,17 +170,22 @@
   font-size: clamp(32px, 11.5cqw, 56px);
   line-height: 1.1;
 }
+:root[data-style="bauhaus"] :is([data-slide="month"], [data-slide="weekday"]) .grow {
+  display: none;
+}
 :root[data-style="bauhaus"] .cols {
-  --gap: 4px;
+  --gap: 6px;
+  flex: 1;
   height: auto;
+  align-content: space-evenly;
   gap: var(--gap);
 }
 :root[data-style="bauhaus"] .cols.months {
-  --n: 12;
+  --n: 6;
+  grid-template-columns: repeat(6, 1fr);
 }
 :root[data-style="bauhaus"] .cols.days {
   --n: 7;
-  --gap: 8px;
 }
 :root[data-style="bauhaus"] .cols span {
   /* the slide's width less its padding and the gaps, a column; then the gap and the label */

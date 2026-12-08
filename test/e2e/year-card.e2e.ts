@@ -1160,11 +1160,11 @@ function sportsOverlaps(slide: Element): string[] {
   );
 }
 
-/** Opens a card in a style and a language, at 320 px. */
-const openStyled = (card: YearCard, style: StyleId, lang = "de") =>
+/** Opens a card in a style and a language, at 320 px unless told. */
+const openStyled = (card: YearCard, style: StyleId, lang = "de", width = 320) =>
   openCard(cardFile(card, { languages: [lang] }), {
     reducedMotion: "reduce",
-    viewport: { width: 320, height: 900 },
+    viewport: { width, height: 900 },
     init: `localStorage.setItem("garmin-card-style", "${style}");`,
   });
 
@@ -1219,23 +1219,39 @@ describe("the styles", () => {
 
   it.each(
     (["scoreboard", "bauhaus"] as const).flatMap((style) =>
-      [1, 2, 3, 4, 5, 6].map((count) => [count, style] as const),
+      [1, 2, 3, 4, 5, 6].flatMap((count) => [
+        [count, style, "de", 320] as const,
+        [count, style, "en", 420] as const,
+      ]),
     ),
-  )("keeps %i sports apart and inside the card in the %s style", async (count, style) => {
-    const sports = SPORTS.slice(0, count).map((sport, i) => ({
-      sport,
-      sessions: 10,
-      km: null,
-      hours: 60 - i * 10,
-    }));
-    const { page, errors } = await openStyled({ ...full, sports }, style);
-    await page.keyboard.press("ArrowRight");
-    expect(await shown(page)).toBe("sports");
-    expect(await page.$$("[data-slide=sports] .split > div")).toHaveLength(count);
-    expect(await page.$eval(".card", offCard)).toEqual([]);
-    expect(await page.$eval("[data-slide=sports]", sportsOverlaps)).toEqual([]);
-    expect(errors).toEqual([]);
-  });
+  )(
+    "keeps %i sports apart and inside the card in the %s style, in %s at %i px",
+    async (count, style, lang, width) => {
+      const sports = SPORTS.slice(0, count).map((sport, i) => ({
+        sport,
+        sessions: 10,
+        km: null,
+        hours: 60 - i * 10,
+      }));
+      const { page, errors } = await openStyled({ ...full, sports }, style, lang, width);
+      await page.keyboard.press("ArrowRight");
+      expect(await shown(page)).toBe("sports");
+      expect(await page.$$("[data-slide=sports] .split > div")).toHaveLength(count);
+      expect(await page.$eval(".card", offCard)).toEqual([]);
+      expect(await page.$eval("[data-slide=sports]", sportsOverlaps)).toEqual([]);
+      if (style === "bauhaus") {
+        // the approved design: big shapes, the top sport's ball about 40% of the card's width
+        const share = await page.$eval(
+          ".card",
+          (c) =>
+            c.querySelector(".split s")!.getBoundingClientRect().width /
+            c.getBoundingClientRect().width,
+        );
+        expect(share).toBeGreaterThan(0.35);
+      }
+      expect(errors).toEqual([]);
+    },
+  );
 
   it.each(STYLES)("draws the texts of every slide in the video in the %s style", async (style) => {
     const { page, texts: drawn, strokes } = await drawnIn(full, {}, style);
@@ -1262,27 +1278,48 @@ describe("the styles", () => {
     for (const w of cov.split(/\s+/)) expect(texts.join(" ")).toContain(w);
   });
 
-  it("lays the bauhaus month dots on one row", async () => {
-    const { page } = await openStyled(full, "bauhaus", "en");
+  it("lays the bauhaus month dots in two rows of six, big, in the free middle", async () => {
+    const { page } = await openStyled(full, "bauhaus", "en", 420);
     for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowRight");
     expect(await shown(page)).toBe("month");
-    const dots = await page.$$eval("[data-slide=month] .cols.months span", (els) => {
-      for (const a of els[0].closest("[data-slide]")!.getAnimations({ subtree: true })) a.finish();
-      return els.map((e) => {
-        const s = e.querySelector("s")!.getBoundingClientRect();
-        return {
-          top: e.getBoundingClientRect().top,
-          area: s.width * s.height,
-          isTop: e.querySelector("s.top") !== null,
-        };
-      });
+    const { dots, free } = await page.$eval("[data-slide=month]", (slide) => {
+      for (const a of slide.getAnimations({ subtree: true })) a.finish();
+      const below = slide.querySelector(".sub")!.getBoundingClientRect().bottom;
+      const floor =
+        slide.getBoundingClientRect().bottom - parseFloat(getComputedStyle(slide).paddingBottom);
+      return {
+        free: { top: below, bottom: floor },
+        dots: [...slide.querySelectorAll(".cols.months span")].map((e) => {
+          const s = e.querySelector("s")!.getBoundingClientRect();
+          const r = e.getBoundingClientRect();
+          return {
+            top: Math.round(r.top),
+            bottom: r.bottom,
+            left: r.left,
+            label: e.textContent,
+            area: s.width * s.height,
+            isTop: e.querySelector("s.top") !== null,
+          };
+        }),
+      };
     });
-    expect(dots).toHaveLength(12);
-    expect(new Set(dots.map((d) => Math.round(d.top))).size).toBe(1);
+    // calendar order: January to June on the first row, July to December under them
+    expect(dots.map((d) => d.label).join("")).toBe("JFMAMJJASOND");
+    const rows = [dots.slice(0, 6), dots.slice(6)];
+    for (const row of rows) {
+      expect(new Set(row.map((d) => d.top)).size).toBe(1);
+      const lefts = row.map((d) => d.left);
+      expect(lefts).toEqual(lefts.toSorted((x, y) => x - y));
+    }
+    expect(rows[1][0].top).toBeGreaterThan(rows[0][0].top);
     const biggest = Math.max(...dots.map((d) => d.area));
     expect(dots.find((d) => d.isTop)!.area).toBe(biggest);
     // a smaller value gives a smaller dot
     expect(dots[0].area).toBeLessThan(biggest / 2);
+    // the dots fill the middle that the text leaves: from the first row's top to the last label,
+    // at least half its height (one row at the bottom, the regression, took about 15%)
+    const filled = (dots[11].bottom - dots[0].top) / (free.bottom - free.top);
+    expect(filled).toBeGreaterThanOrEqual(0.5);
   });
 });
 
