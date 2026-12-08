@@ -35,7 +35,7 @@ function build(template, css, script, withId) {
   return withId ? withPageCodeId(page) : page;
 }
 
-// the style sheets of the year card, in the order of STYLES (src/card/card.ts) without classic:
+// the style sheets of the year card, in the order of STYLES (src/card/styles.ts) without classic:
 // test/year-card.test.ts keeps this list in step
 const STYLE_IDS = ["poster", "track", "mono", "topo", "scoreboard", "bauhaus", "watch"];
 const cardStyles = ["src/card/card.css", ...STYLE_IDS.map((id) => `src/card/styles/${id}.css`)]

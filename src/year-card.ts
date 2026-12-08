@@ -3,6 +3,7 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import type { DayRange, YearSummary } from "./analytics/year";
 import type { GarminDashboard } from "./dashboard";
+import { STYLES, type StyleId } from "./card/styles";
 import { CARD_BUILT_IN } from "./card/i18n/built-in";
 import { type DashboardWriter, languagesOf, readBlock, styled, writeBlock } from "./dashboard-page";
 import { FIRST_YEAR, localToday, reviewYear } from "./dates";
@@ -136,13 +137,19 @@ function cardSettings(s: Settings): Settings {
 
 /** The blocks of a card page: what the page shows, in the chat or from the file. */
 export interface CardBlocks {
-  data: { card: YearCard; units?: string };
+  data: { card: YearCard; units?: string; style?: StyleId };
   languages: unknown;
   settings: Settings;
 }
 
-/** The card page from its template, with the card, the units and the languages of the settings. */
-export function cardPage(template: string, card: YearCard, settings: Settings, profile: unknown) {
+/** The card page from its template, with the card, the units, the opening style and the languages of the settings. */
+export function cardPage(
+  template: string,
+  card: YearCard,
+  settings: Settings,
+  profile: unknown,
+  style?: StyleId,
+) {
   const p = isObject(profile) ? profile : {};
   const units = typeof p.units === "string" && UNITS.includes(p.units) ? p.units : undefined;
   const look = cardSettings(settings);
@@ -153,7 +160,11 @@ export function cardPage(template: string, card: YearCard, settings: Settings, p
     { ...texts, ...CARD_BUILT_IN[code] },
   ]);
   page = writeBlock(page, "languages", Object.fromEntries(languages));
-  page = writeBlock(page, "data", { card, ...(units ? { units } : {}) });
+  page = writeBlock(page, "data", {
+    card,
+    ...(units ? { units } : {}),
+    ...(style ? { style } : {}),
+  });
   const blocks: CardBlocks = {
     data: readBlock(page, "data") as CardBlocks["data"],
     languages: readBlock(page, "languages"),
@@ -180,7 +191,9 @@ export class YearCards {
     private readonly template: () => Promise<string>,
   ) {}
 
-  async write(options: { year?: number; path?: string } = {}): Promise<CardResult> {
+  async write(
+    options: { year?: number; path?: string; style?: StyleId } = {},
+  ): Promise<CardResult> {
     const today = localToday();
     const year = options.year ?? reviewYear(today);
     // the settings first: a mistyped page path stops here, before any file is written
@@ -193,6 +206,7 @@ export class YearCards {
       card,
       settings,
       await this.dashboard.load(),
+      options.style,
     );
     const path = join(this.dataDir, `garmin-year-${year}.html`);
     await writeAtomically(path, page);
@@ -235,6 +249,12 @@ export function registerYearCard(
           .string()
           .describe(
             "The dashboard page whose theme, languages, sports and excluded data apply; it must exist; relative paths are inside the data dir; default: the page garmin-dashboard.html, when there is one",
+          )
+          .optional(),
+        style: z
+          .enum(STYLES)
+          .describe(
+            `The look of the card: ${STYLES.join(", ")}. The card opens in it, and the viewer can pick another; default: the style picked last on the card, else classic`,
           )
           .optional(),
       }),

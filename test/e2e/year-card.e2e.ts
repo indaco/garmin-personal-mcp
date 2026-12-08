@@ -5,7 +5,7 @@ import type { Browser, Frame, Page } from "playwright-core";
 import { build } from "tsdown";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CARD_BUILT_IN } from "../../src/card/i18n/built-in";
-import { STYLES, type StyleId } from "../../src/card/card";
+import { STYLES, type StyleId } from "../../src/card/styles";
 import { cardEn } from "../../src/card/i18n/en";
 import { BUILT_IN } from "../../src/page/i18n/built-in";
 import type { Settings } from "../../src/page/settings";
@@ -84,9 +84,14 @@ const partial: YearCard = {
 const ALL_SLIDES = ["year", "sports", "month", "streak", "longest", "bests", "weekday", "summary"];
 
 /** A card file, filled as the server fills it. */
-function cardFile(card: YearCard = full, settings: Settings = {}, profile: unknown = {}): string {
+function cardFile(
+  card: YearCard = full,
+  settings: Settings = {},
+  profile: unknown = {},
+  style?: StyleId,
+): string {
   const file = join(dir, `card-${++n}.html`);
-  writeFileSync(file, cardPage(template(), card, settings, profile).page);
+  writeFileSync(file, cardPage(template(), card, settings, profile, style).page);
   return file;
 }
 
@@ -600,6 +605,32 @@ describe("the menus", () => {
     expect(await shown(page)).toBe("sports");
     await page.reload();
     expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("scoreboard");
+    expect(errors).toEqual([]);
+  });
+
+  it("opens in the style of the card over the saved one, and the menu stays free", async () => {
+    const { page, errors } = await openCard(cardFile(full, {}, {}, "topo"), {
+      reducedMotion: "reduce",
+      init: `localStorage.setItem("garmin-card-style", "mono")`,
+    });
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("topo");
+    // opening does not store: the saved pick stays
+    expect(await page.evaluate(() => localStorage.getItem("garmin-card-style"))).toBe("mono");
+    await pick(page, "style", "[data-id=watch]");
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("watch");
+    expect(await page.evaluate(() => localStorage.getItem("garmin-card-style"))).toBe("watch");
+    expect(errors).toEqual([]);
+  });
+
+  it.each([
+    ["the saved pick", `localStorage.setItem("garmin-card-style", "mono")`, "mono"],
+    ["classic with none saved", "", "classic"],
+  ])("falls back to %s when the style of the card is unknown", async (_, init, expected) => {
+    const { page, errors } = await openCard(cardFile(full, {}, {}, "podium" as StyleId), {
+      reducedMotion: "reduce",
+      init,
+    });
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe(expected);
     expect(errors).toEqual([]);
   });
 

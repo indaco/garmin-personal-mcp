@@ -25,6 +25,7 @@ import {
   type Status,
 } from "./schedule";
 import { isCatalogue } from "./tools";
+import { STYLES, type StyleId } from "./card/styles";
 import type { YearCards } from "./year-card";
 
 /** The commands for a terminal or a scheduler. Only a start without arguments is the MCP server. */
@@ -63,7 +64,8 @@ Commands:
                                       update a page automatically
   schedule "<cron>" [page.html]       the same, with a cron expression
   schedule off [page.html]            stop the automatic update
-  year-card [year] [dashboard.html]  write the year card of a year, from the local data
+  year-card [year] [style] [dashboard-page.html]
+                                      write the year card of a year, from the local data
   -v, --version                       show the version
   -h, --help                          show this help
 
@@ -113,7 +115,7 @@ Flags:
   --auto      update the pages that have a schedule, only when a run time was missed.
               The job of the automatic update runs it.
   -h, --help  show this help`,
-  "year-card": `Usage: garmin-personal-mcp year-card [year] [dashboard.html]
+  "year-card": `Usage: garmin-personal-mcp year-card [year] [style] [dashboard-page.html]
 
 Write the year card: a page with slides of one calendar year (hours, sessions, sports, streaks,
 running bests), and buttons that save it as a video or an image to share. It has no activity
@@ -124,7 +126,10 @@ It writes <data-dir>/garmin-year-<year>.html and shows its path.
 Arguments:
   year            the calendar year, from ${FIRST_YEAR} to this year
                   (default: this year; the year before until 14 January)
-  dashboard.html  the dashboard page whose theme, languages, sports and excluded data apply.
+  style           the look of the card: ${STYLES.join(", ")}.
+                  (default: the style picked last on the card, else classic)
+  dashboard-page.html
+                  the dashboard page whose theme, languages, sports and excluded data apply.
                   A relative path is in the data folder. (default: <data-dir>/garmin-dashboard.html,
                   when there is one)
 
@@ -190,22 +195,24 @@ export function styled(command: string, text: string): string {
 
 const DAY_MS = 86_400_000;
 
-/** `year-card [year] [dashboard.html]`: writes the card and tells which days of the year it lacks. */
+/** `year-card [year] [style] [dashboard-page.html]`: writes the card and tells which days of the year it lacks. */
 async function yearCard(
   args: readonly string[],
   cards: (() => Pick<YearCards, "write">) | undefined,
 ): Promise<CliResult> {
   const last = Number(localToday().slice(0, 4));
-  const wrong = `year-card takes a year from ${FIRST_YEAR} to ${last} and one dashboard page, a file that ends in .html`;
+  const wrong = `year-card takes a year from ${FIRST_YEAR} to ${last}, one style (${STYLES.join(", ")}) and one dashboard page, a file that ends in .html`;
   const years = args.filter((a) => /^[1-9]\d*$/.test(a));
   const pages = args.filter((a) => /\.html$/i.test(a));
-  if (years.length > 1 || pages.length > 1 || years.length + pages.length !== args.length) {
+  const styles = args.filter((a): a is StyleId => STYLES.some((id) => id === a));
+  const count = years.length + styles.length + pages.length;
+  if (years.length > 1 || styles.length > 1 || pages.length > 1 || count !== args.length) {
     return usage(wrong);
   }
   const year = years[0] === undefined ? undefined : Number(years[0]);
   if (year !== undefined && (year < FIRST_YEAR || year > last)) return usage(wrong);
   if (!cards) return { code: 1, stderr: "year-card failed: not available in this build" };
-  const { path, card, missing } = await cards().write({ year, path: pages[0] });
+  const { path, card, missing } = await cards().write({ year, path: pages[0], style: styles[0] });
   const days = missing.reduce(
     (n, r) => n + (Date.parse(r.to) - Date.parse(r.from)) / DAY_MS + 1,
     0,

@@ -24,6 +24,7 @@ import { postLinks, videoName } from "./share";
 import { BRANDS, type Brand, UI_ICONS, type UiIcon } from "./ui-icons";
 import { makeVideo, NoEncoder, type Video } from "./video";
 import { SLIDE_S } from "./motion";
+import { STYLES, type StyleId } from "./styles";
 import { readSettings, type Settings } from "../page/settings";
 import { openingTheme, store, THEMES, themeKey, token } from "../page/theme";
 
@@ -35,7 +36,9 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The card of a data block, or null when the block is not a card this page can show. */
-export function readCard(data: unknown): { card: YearCard; units: Units } | null {
+export function readCard(
+  data: unknown,
+): { card: YearCard; units: Units; style: StyleId | undefined } | null {
   if (!isObject(data) || !isObject(data.card)) return null;
   const c = data.card;
   const lists = [c.sports, c.months, c.bests, c.weekdays];
@@ -45,7 +48,8 @@ export function readCard(data: unknown): { card: YearCard; units: Units } | null
   if (!lists.every(Array.isArray)) return null;
   const units = UNITS.find((u) => u === data.units) ?? "metric";
   // the server writes this shape; a hand-edited file that keeps v 1 keeps its shape too
-  return { card: c as unknown as YearCard, units };
+  const style = STYLES.find((id) => id === data.style);
+  return { card: c as unknown as YearCard, units, style };
 }
 
 /** A text of the card: its own (card.*), or one it shares with the dashboard page. */
@@ -120,19 +124,6 @@ interface Slide {
 
 const figure = (n: Node, label: string) =>
   h("div", {}, h("div", { class: "n" }, n), h("div", { class: "l" }, label));
-
-/** The styles of the card, in menu order; the CSS keys on `data-style`. */
-export const STYLES = [
-  "classic",
-  "poster",
-  "track",
-  "mono",
-  "topo",
-  "scoreboard",
-  "bauhaus",
-  "watch",
-] as const;
-export type StyleId = (typeof STYLES)[number];
 
 /** A theme token's colour for the canvas, grey when the page has no such token. */
 const col = (name: string) => token(name) || "#888";
@@ -500,7 +491,8 @@ export function showCard(blocks: Blocks): void {
   const root = document.documentElement;
   root.dataset.theme = openingTheme(settings, store.get("garmin-theme"));
   const savedStyle = store.get("garmin-card-style");
-  root.dataset.style = STYLES.find((id) => id === savedStyle) ?? "classic";
+  // a style in the data only opens the card: the menu stays free
+  root.dataset.style = read.style ?? STYLES.find((id) => id === savedStyle) ?? "classic";
   let choice = store.get("garmin-lang") ?? settings.language ?? "auto";
   const state = { at: 0, paused: false };
   /** The video made, and the one being made, with the language and theme they show. */

@@ -14,7 +14,7 @@ import type { GarminApiClient } from "../src/api-client";
 import type { YearSummary } from "../src/analytics/year";
 import { type CachedRows, GarminDashboard } from "../src/dashboard";
 import { DashboardWriter, readBlock } from "../src/dashboard-page";
-import { STYLES } from "../src/card/card";
+import { STYLES } from "../src/card/styles";
 import { CARD_BUILT_IN } from "../src/card/i18n/built-in";
 import { BUILT_IN } from "../src/page/i18n/built-in";
 import { type GarminTools, isObject } from "../src/tools";
@@ -291,6 +291,17 @@ describe("cardPage", () => {
     expect(cardPage(TEMPLATE, card, {}, profile).blocks.data).toEqual({ card });
   });
 
+  it("writes the style into the data block, next to the units, and only when given", () => {
+    const profile = { units: "statute_us" };
+    const { blocks, page } = cardPage(TEMPLATE, card, {}, profile, "watch");
+    expect(blocks.data).toEqual({ card, units: "statute_us", style: "watch" });
+    expect(readBlock(page, "data")).toEqual(blocks.data);
+    expect(page).toContain('"style":"watch"');
+    const none = cardPage(TEMPLATE, card, {}, profile);
+    expect("style" in (none.blocks.data as object)).toBe(false);
+    expect(none.page).not.toContain('"style":');
+  });
+
   it("adds the language of the profile", () => {
     const { blocks } = cardPage(TEMPLATE, card, {}, { locale: "de" });
     expect(Object.keys(blocks.languages as object)).toEqual(["de"]);
@@ -417,6 +428,15 @@ describe("YearCards", () => {
     expect(r.blocks.settings).toEqual({ theme: "paper" });
   });
 
+  it("writes the style into the file and the blocks, and none when it is not given", async () => {
+    saveCache();
+    const r = await parts().cards.write({ year: 2026, style: "topo" });
+    expect(readBlock(readFileSync(r.path, "utf8"), "data")).toMatchObject({ style: "topo" });
+    expect(r.blocks.data.style).toBe("topo");
+    const plain = await parts().cards.write({ year: 2026 });
+    expect("style" in plain.blocks.data).toBe(false);
+  });
+
   it("writes no file for a page that does not exist", async () => {
     saveCache();
     const { cards, template } = parts();
@@ -458,6 +478,40 @@ describe("showYearCard", () => {
     // the blocks go to the page only: the text holds no card
     expect(text).not.toContain("bests");
     expect(r.structuredContent).toMatchObject({ data: { card: { year: 2026 } }, settings: {} });
+  });
+
+  it.each(STYLES)("accepts the style %s and passes it to the card", async (style) => {
+    saveCache();
+    const r = await (
+      await open()
+    ).callTool({
+      name: "showYearCard",
+      arguments: { year: 2026, style },
+    });
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toMatchObject({ data: { style } });
+    expect(
+      readBlock(readFileSync(join(dir, "garmin-year-2026.html"), "utf8"), "data"),
+    ).toMatchObject({ style });
+  });
+
+  it("refuses a style it does not have, and names the styles", async () => {
+    const r = await (
+      await open()
+    ).callTool({
+      name: "showYearCard",
+      arguments: { year: 2026, style: "podium" },
+    });
+    expect(r.isError).toBe(true);
+    expect((r.content as { text: string }[])[0].text).toContain("scoreboard");
+    expect(existsSync(join(dir, "garmin-year-2026.html"))).toBe(false);
+  });
+
+  it("describes the style for any assistant, with the 8 styles and the default", async () => {
+    const tool = (await (await open()).listTools()).tools.find((t) => t.name === "showYearCard");
+    const props = tool?.inputSchema.properties as Record<string, { description: string }>;
+    for (const id of STYLES) expect(props.style.description).toContain(id);
+    expect(props.style.description).toContain("else classic");
   });
 
   it.each([1999, 2027, 2026.5])("refuses the year %s", async (year) => {

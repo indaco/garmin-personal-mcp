@@ -53,7 +53,8 @@ Commands:
                                       update a page automatically
   schedule "<cron>" [page.html]       the same, with a cron expression
   schedule off [page.html]            stop the automatic update
-  year-card [year] [dashboard.html]  write the year card of a year, from the local data
+  year-card [year] [style] [dashboard-page.html]
+                                      write the year card of a year, from the local data
   -v, --version                       show the version
   -h, --help                          show this help
 
