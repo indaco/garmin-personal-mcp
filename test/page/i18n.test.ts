@@ -77,6 +77,8 @@ describe("catalogues", () => {
     addLanguages({ xx: { na: "-", title: 5, nope: "y" } });
     expect(translator("xx")("na")).toBe("-");
     expect(translator("xx")("title")).toBe(en.title);
+    // a code with no catalogue at all: English
+    expect(translator("zz")("title")).toBe(en.title);
     expect(CATALOGUES.xx).not.toHaveProperty("nope");
     delete CATALOGUES.xx;
     delete LANGUAGE_NAMES.xx;
