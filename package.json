@@ -43,7 +43,7 @@
     "chart.js": "^4.6.3",
     "fflate": "^0.8.4",
     "mediabunny": "^1.66.5",
-    "oxfmt": "^0.80.0",
+    "oxfmt": "^0.81.0",
     "oxlint": "^1.97.0",
     "playwright-core": "^1.65.2",
     "tsdown": "^0.23.8",
