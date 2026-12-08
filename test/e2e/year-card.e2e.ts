@@ -9,7 +9,7 @@ import { cardEn } from "../../src/card/i18n/en";
 import { BUILT_IN } from "../../src/page/i18n/built-in";
 import type { Settings } from "../../src/page/settings";
 import { cardPage, type YearCard } from "../../src/year-card";
-import { closePages, launch, open } from "./page";
+import { bestsProblems, closePages, launch, open } from "./page";
 
 let browser: Browser;
 let host: string;
@@ -167,8 +167,8 @@ describe("the card page", () => {
   });
 
   // The bests had three columns, and on a phone an h:mm:ss time ran over "first of the year":
-  // each language, at the widths of a small phone, a phone and the video (LAYOUT_W), with all six
-  // distances and the longest times and captions.
+  // each language, with all six distances and the longest times and captions, on cards of 232 px
+  // (a 320 px phone on the site), 288, 343 and 420 px (the width the video lays a slide out at).
   const ALL_BESTS = ["1k", "mile", "5k", "10k", "half", "marathon"];
   const LANGS = ["en", ...Object.keys(CARD_BUILT_IN)];
   describe.each([
@@ -184,43 +184,17 @@ describe("the card page", () => {
         beat,
       })),
     };
-    it.each(LANGS.flatMap((lang) => [320, 375, 420].map((width) => [lang, width] as const)))(
+    it.each(LANGS.flatMap((lang) => [264, 320, 375, 460].map((width) => [lang, width] as const)))(
       "keeps each text apart and every row on the card, in %s at %i px",
       async (lang, width) => {
         const { page, errors } = await openCard(cardFile(card, { languages: [lang] }), {
           reducedMotion: "reduce",
-          viewport: { width, height: 2 * width },
+          // tall enough that the width sets the card's size
+          viewport: { width, height: 900 },
         });
         for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
         expect(await shown(page)).toBe("bests");
-        const problems = await page.$eval("[data-slide=bests]", (slide) => {
-          const out: string[] = [];
-          const range = document.createRange();
-          // the bar at the foot of the slide (.slide::after) is 8 px high
-          const floor = slide.getBoundingClientRect().bottom - 8;
-          for (const row of slide.querySelectorAll(".pr > div")) {
-            const what = row.textContent;
-            const box = row.getBoundingClientRect();
-            const els = [...row.children];
-            const rects = els.map((e) => e.getBoundingClientRect());
-            for (const [i, el] of els.entries()) {
-              // a text wider than its element: the old time ran out of its column
-              range.selectNodeContents(el);
-              if (range.getBoundingClientRect().width > rects[i].width + 0.5)
-                out.push(`${what}: ${el.tagName} too wide`);
-              if (rects[i].left < box.left || rects[i].right > box.right)
-                out.push(`${what}: ${el.tagName} out of row`);
-              for (const [j, r] of rects.entries()) {
-                const q = rects[i];
-                const apart =
-                  q.right <= r.left || r.right <= q.left || q.bottom <= r.top || r.bottom <= q.top;
-                if (j > i && !apart) out.push(`${what}: ${el.tagName} on ${els[j].tagName}`);
-              }
-            }
-            if (box.bottom > floor) out.push(`${what}: below the card`);
-          }
-          return out;
-        });
+        const problems = await page.$eval("[data-slide=bests]", bestsProblems);
         expect(problems).toEqual([]);
         expect(await page.$$("[data-slide=bests] .pr > div")).toHaveLength(6);
         expect(errors).toEqual([]);
