@@ -303,9 +303,9 @@ weekday. Tap or use the arrow keys to move between the slides.
   the **Style** button on the card, or ask for one, for example "make my year card in the poster
   style" (the `style` argument of `showYearCard`).
 - **Save as a video or an image**: save every slide as a video story of 1080 × 1920 (MP4, or WebM
-  in a browser without H.264), or an image as a PNG. The story image is the last slide, in the
-  style and the theme of the card. The square image is the year and its main figures in the theme,
-  in the classic layout. Share the video from the page.
+  in a browser without H.264), or an image as a PNG. Both images, the story (1080 × 1920) and the
+  square (1080 × 1080), are the last slide, in the style and the theme of the card. Share the video
+  from the page.
 - **Made on your computer**: the server reads only its local cache, with no Garmin request. No
   service gets your data to draw the card.
 - **Safe to share**: the card has no activity names, places, routes, HRV, resting HR or loads.

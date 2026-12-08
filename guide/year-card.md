@@ -117,9 +117,9 @@ carries only the text "My <year> training year", and only you add the file.
 ### The images
 
 **Save image** opens a menu. **Save story image** saves a PNG of 1080 × 1920 pixels, for a story or
-a status. It is the last slide of the card, the summary (the one slide of a year without sessions),
-in the style and the theme of the card. **Save square image** saves a PNG of 1080 × 1080, for a
-post. It keeps the classic layout: the year and the four main figures, in the theme of the card.
+a status. **Save square image** saves a PNG of 1080 × 1080, for a post. Both are the last slide of
+the card, the summary (the one slide of a year without sessions), in the style and the theme of the
+card. The square image lays the slide out in a square.
 
 The card also shows the image in a window. When no file was saved (some chat windows block a
 download), right-click or long-press the image to save it.
