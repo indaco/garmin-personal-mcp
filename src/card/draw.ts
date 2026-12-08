@@ -4,7 +4,7 @@
  * slides, and it needs no second layout.
  */
 import { token } from "../page/theme";
-import { barFill, countAt, LAYOUT_W, rise, VIDEO_H, VIDEO_W } from "./motion";
+import { barFill, countAt, LAYOUT_W, rise, SLIDE_S, VIDEO_H, VIDEO_W } from "./motion";
 
 /** The elements that rise in (card.css `.anim`); a badge pops in. */
 const RISE = ".big, .grid2 > div, .year, .badge, .sub";
@@ -226,6 +226,19 @@ export function drawFrame(
       g.fill();
     }
   }
+}
+
+/** A slide as a still image of 1080 × 1920: the frame of the video where every rise and count is done. */
+export function drawStill(
+  section: HTMLElement,
+  num: (n: number, digits: number) => string,
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = VIDEO_W;
+  canvas.height = VIDEO_H;
+  const bars = { track: "transparent", fill: "transparent" };
+  drawFrame(canvas.getContext("2d")!, [snapshot(section, num)], 0, SLIDE_S, bars, num);
+  return canvas;
 }
 
 function paint(

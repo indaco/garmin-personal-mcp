@@ -17,8 +17,9 @@ import {
 import type { Fmt, Key, Units } from "../page/i18n";
 import { en } from "../page/i18n/en";
 import { type CardKey, cardEn } from "./i18n/en";
-import { colourToken, icon, iconPath } from "../page/icons";
+import { colourToken, icon } from "../page/icons";
 import { downloadFile, inChat } from "../page/mcp-app";
+import { drawStill } from "./draw";
 import { postLinks, videoName } from "./share";
 import { BRANDS, type Brand, UI_ICONS, type UiIcon } from "./ui-icons";
 import { makeVideo, NoEncoder, type Video } from "./video";
@@ -395,11 +396,11 @@ function countUp(slide: Element, fmt: Fmt): void {
   }
 }
 
-/** The PNG of the card: 1080 × 1920 for a story, 1080 × 1080 for a square post. */
-export function drawCard(v: View, square: boolean): HTMLCanvasElement {
+/** The PNG of the square post, 1080 × 1080; the story is the last slide (`drawStill`). */
+export function drawCard(v: View): HTMLCanvasElement {
   const { card, t, fmt } = v;
   const W = 1080;
-  const H = square ? 1080 : 1920;
+  const H = 1080;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -424,10 +425,10 @@ export function drawCard(v: View, square: boolean): HTMLCanvasElement {
     g.fillText(s, tx, ty, W - tx - 80);
   };
   const pad = 80;
-  let y = square ? 150 : 220;
+  let y = 150;
   text(t("card.yourYear"), 44, 500, "muted", pad, y);
-  y += square ? 230 : 300;
-  text(String(card.year), square ? 260 : 340, 300, "accent", pad - 12, y);
+  y += 230;
+  text(String(card.year), 260, 300, "accent", pad - 12, y);
   if (!card.complete && card.covered) {
     y += 70;
     text(
@@ -446,42 +447,26 @@ export function drawCard(v: View, square: boolean): HTMLCanvasElement {
     [fmt.num(card.totals.activeDays ?? undefined), t("card.activeDays")],
     [fmt.num(km), fmt.unit.dist],
   ];
-  y += square ? 140 : 200;
+  y += 140;
   figures.forEach(([n, label], i) => {
     const fx = pad + (i % 2) * 470;
-    const fy = y + Math.floor(i / 2) * (square ? 170 : 210);
-    text(n, square ? 96 : 120, 800, "text", fx, fy);
+    const fy = y + Math.floor(i / 2) * 170;
+    text(n, 96, 800, "text", fx, fy);
     text(label, 38, 500, "muted", fx, fy + 56);
   });
-  y += square ? 340 : 480;
-  // the top sports with their icons, drawn from the same paths as the page's icons
-  const rows = sports.slice(0, square ? 0 : 4);
-  for (const s of rows) {
-    const c = col(colourToken(s.sport));
-    g.save();
-    g.translate(pad, y - 48);
-    g.scale(4, 4);
-    g.strokeStyle = c;
-    g.lineWidth = 1.4;
-    g.lineCap = "round";
-    g.lineJoin = "round";
-    g.stroke(new Path2D(iconPath(s.sport)));
-    g.restore();
-    text(sportName(t, s.sport), 48, 600, "text", pad + 96, y);
-    g.font = `800 48px ${font}`;
-    g.fillStyle = c;
-    g.textAlign = "right";
-    g.fillText(`${fmt.num(s.hours ?? undefined)} h`, W - pad, y);
-    g.textAlign = "left";
-    y += 100;
-  }
   text(t("card.made"), 32, 500, "muted", pad, H - 70);
   return canvas;
 }
 
 /** Saves the PNG: through the host in the chat when it offers it, else as a link download; always shows it. */
-async function save(v: View, square: boolean, dialog: HTMLDialogElement): Promise<void> {
-  const url = drawCard(v, square).toDataURL("image/png");
+async function save(
+  v: View,
+  square: boolean,
+  dialog: HTMLDialogElement,
+  last: HTMLElement,
+): Promise<void> {
+  const canvas = square ? drawCard(v) : drawStill(last, (n, d) => v.fmt.num(n, d));
+  const url = canvas.toDataURL("image/png");
   const name = `garmin-year-${v.card.year}-${square ? "square" : "story"}.png`;
   const img = dialog.querySelector("img")!;
   img.src = url;
@@ -651,12 +636,22 @@ export function showCard(blocks: Blocks): void {
     };
     const image = menuButton("image", t("card.image"), () =>
       menuOf([
-        menuItem("story", t("card.saveStory"), () => void save(v, false, dialog), {
-          class: "save-story",
-        }),
-        menuItem("square", t("card.saveSquare"), () => void save(v, true, dialog), {
-          class: "save-square",
-        }),
+        menuItem(
+          "story",
+          t("card.saveStory"),
+          () => void save(v, false, dialog, views[views.length - 1]),
+          {
+            class: "save-story",
+          },
+        ),
+        menuItem(
+          "square",
+          t("card.saveSquare"),
+          () => void save(v, true, dialog, views[views.length - 1]),
+          {
+            class: "save-square",
+          },
+        ),
       ]),
     );
     image.classList.add("image");

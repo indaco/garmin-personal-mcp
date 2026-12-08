@@ -5,6 +5,7 @@ import type { Browser, Frame, Page } from "playwright-core";
 import { build } from "tsdown";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CARD_BUILT_IN } from "../../src/card/i18n/built-in";
+import { STYLES } from "../../src/card/card";
 import { cardEn } from "../../src/card/i18n/en";
 import { BUILT_IN } from "../../src/page/i18n/built-in";
 import type { Settings } from "../../src/page/settings";
@@ -425,6 +426,33 @@ describe("moving between the slides", () => {
   });
 });
 
+/** Records the texts that the page draws on a canvas, from now on. */
+async function recordDrawn(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { drawn: string[] };
+    w.drawn = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+      w.drawn.push(text);
+      return fill.call(this, text, ...rest);
+    };
+  });
+}
+
+const drawnTexts = (page: Page) =>
+  page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
+
+/** The size of the image in the open dialog, once it has loaded. */
+async function storySize(page: Page): Promise<number[]> {
+  await page.waitForFunction(
+    () => document.querySelector<HTMLImageElement>("dialog img")?.complete,
+  );
+  return page.$eval("dialog img", (e) => [
+    (e as HTMLImageElement).naturalWidth,
+    (e as HTMLImageElement).naturalHeight,
+  ]);
+}
+
 describe("saving the image", () => {
   it.each([
     [".save-story", "story", 1920],
@@ -476,7 +504,7 @@ describe("saving the image", () => {
       });
       await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
       const drawn = await page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
-      expect(drawn).toContain("2025");
+      expect(drawn).toContain("2025 in one card");
       expect(drawn.filter((t) => t.endsWith(" only"))).toEqual(want);
     },
   );
@@ -493,6 +521,35 @@ describe("saving the image", () => {
       () => document.querySelector<HTMLImageElement>("dialog img")?.complete,
     );
     expect(await page.$eval("dialog img", (e) => (e as HTMLImageElement).naturalHeight)).toBe(1920);
+    expect(errors).toEqual([]);
+  });
+
+  it.each(STYLES)("draws the story image in the %s style from the last slide", async (style) => {
+    const { page, errors } = await openCard(cardFile());
+    await pick(page, "style", `[data-id=${style}]`);
+    await recordDrawn(page);
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+    expect(await storySize(page)).toEqual([1080, 1920]);
+    // the texts of the summary slide, the last one
+    expect(await drawnTexts(page)).toEqual(
+      expect.arrayContaining(["2025 in one card", cardEn["card.made"]]),
+    );
+    expect(errors).toEqual([]);
+  });
+
+  it("draws the story image of a year without sessions in every style", async () => {
+    const card: YearCard = {
+      ...full,
+      sports: [],
+      totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
+    };
+    const { page, errors } = await openCard(cardFile(card));
+    for (const style of STYLES) {
+      await pick(page, "style", `[data-id=${style}]`);
+      await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+      expect(await storySize(page)).toEqual([1080, 1920]);
+      await page.click("dialog button");
+    }
     expect(errors).toEqual([]);
   });
 });
