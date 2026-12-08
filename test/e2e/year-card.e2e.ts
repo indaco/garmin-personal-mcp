@@ -501,7 +501,7 @@ describe("the menus", () => {
   it("shows the theme and language menus when the page has more than one of each", async () => {
     const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }));
     expect(await page.$$eval(".ctl [aria-haspopup]", (els) => els.map((e) => e.ariaLabel))).toEqual(
-      ["Save image", "Share", "Theme", "Language"],
+      ["Save image", "Share", "Style", "Theme", "Language"],
     );
     const checked = () =>
       page.$$eval(".menu [aria-checked=true]", (els) => els.map((e) => e.textContent));
@@ -518,6 +518,84 @@ describe("the menus", () => {
     await page.click(".ctl .theme");
     expect(await page.$$(".menu")).toHaveLength(1);
     expect(await checked()).toEqual(["Paper"]);
+  });
+
+  it("switches the style from its menu, keeps it, and keeps the shown slide", async () => {
+    const { page, errors } = await openCard(cardFile());
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("classic");
+    await page.keyboard.press("ArrowRight");
+    await page.click(".ctl .style");
+    expect(
+      await page.$$eval(".menu:popover-open button", (b) => b.map((e) => e.textContent)),
+    ).toEqual(["Classic", "Poster", "Track", "Mono", "Topo", "Scoreboard", "Bauhaus", "Watch"]);
+    await page.click(".menu:popover-open [data-id=scoreboard]");
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("scoreboard");
+    expect(await page.evaluate(() => localStorage.getItem("garmin-card-style"))).toBe("scoreboard");
+    expect(
+      await page.$$eval(".menu [aria-checked=true]", (e) => e.map((x) => x.textContent)),
+    ).toEqual(["Scoreboard"]);
+    expect(await page.$(".menu:popover-open")).toBeNull();
+    expect(await shown(page)).toBe("sports");
+    await page.reload();
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("scoreboard");
+    expect(errors).toEqual([]);
+  });
+
+  it("opens in the classic style when the stored style is unknown", async () => {
+    const { page, errors } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: `localStorage.setItem("garmin-card-style", "podium")`,
+    });
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("classic");
+    expect(errors).toEqual([]);
+  });
+
+  it("opens in the classic style and still switches when the storage throws", async () => {
+    const { page, errors } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: `Object.defineProperty(window, "localStorage", { get() { throw new Error("blocked"); } })`,
+    });
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("classic");
+    await pick(page, "style", "[data-id=bauhaus]");
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("bauhaus");
+    expect(errors).toEqual([]);
+  });
+
+  it("shows the style menu with one theme and one language, and the keys move in it", async () => {
+    const { page } = await openCard(cardFile(full, { themes: ["paper"], languages: ["it"] }));
+    expect(await page.$$(".ctl .style")).toHaveLength(1);
+    const focused = () => page.evaluate(() => document.activeElement?.textContent);
+    await page.click(".ctl .style");
+    expect(await focused()).toBe(CARD_BUILT_IN.it["card.style.classic"]);
+    await page.keyboard.press("ArrowUp");
+    expect(await focused()).toBe(CARD_BUILT_IN.it["card.style.watch"]);
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    expect(await focused()).toBe(CARD_BUILT_IN.it["card.style.poster"]);
+    await page.keyboard.press("End");
+    expect(await focused()).toBe(CARD_BUILT_IN.it["card.style.watch"]);
+    await page.keyboard.press("Escape");
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.classList.contains("style")))
+      .toBe(true);
+    expect(await page.getAttribute(".ctl .style", "aria-label")).toBe(
+      CARD_BUILT_IN.it["card.style"],
+    );
+  });
+
+  it("changes the style while the image window is open, without moving a slide", async () => {
+    const { page, errors } = await openCard(cardFile());
+    await page.keyboard.press("ArrowRight");
+    await pick(page, "image", ".save-square");
+    await page.waitForSelector("dialog[open]");
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>(".ctl .style")?.click();
+      document.querySelector<HTMLElement>(".menu [data-id=track]")?.click();
+    });
+    await page.keyboard.press("ArrowRight");
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("track");
+    expect(await shown(page)).toBe("sports");
+    expect(errors).toEqual([]);
   });
 
   it("keeps the shown slide when the language changes", async () => {
@@ -924,7 +1002,7 @@ describe("the video", () => {
     expect(await encoders(page)).toBe(1);
   });
 
-  it("makes the video once, and again after a change of theme or language", async () => {
+  it("makes the video once, and again after a change of theme, language or style", async () => {
     const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }), {
       reducedMotion: "reduce",
       init: COUNT_ENCODERS,
@@ -958,6 +1036,21 @@ describe("the video", () => {
     expect(await page.getAttribute(".menu:popover-open a", "aria-disabled")).toBe("true");
     await ready(page, CARD_BUILT_IN.it["card.ready"]);
     expect(await encoders(page)).toBe(3);
+    await page.keyboard.press("Escape");
+    await pick(page, "style", "[data-id=poster]");
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    expect(await encoders(page)).toBe(4);
+  });
+
+  it("stops the video being made when the style changes", async () => {
+    const { page } = await openCard(cardFile(), { reducedMotion: "reduce", init: GATE });
+    await page.click(".ctl .video");
+    expect(await status(page)).toBe("Making the video…");
+    await pick(page, "style", "[data-id=mono]");
+    expect(await status(page)).toBe("");
+    expect(await busy(page)).toEqual([false, false]);
+    await release(page);
   });
 });
 
@@ -1225,8 +1318,10 @@ describe("the size of the card", () => {
       expect(fit.rows).toBe(1);
       // round buttons stay round: none is squeezed; the Video button keeps its text from 380 wide
       for (const b of fit.buttons) {
-        expect(b.h).toBe(40);
-        if (!b.main || width < 380) expect(b.w).toBe(40);
+        // seven buttons: 36 on a phone, where 40 would not fit them in one row
+        const size = width < 440 ? 36 : 40;
+        expect(b.h).toBe(size);
+        if (!b.main || width < 380) expect(b.w).toBe(size);
         else expect(b.w).toBeGreaterThan(60);
       }
       expect(await page.getByRole("button", { name: "Video", exact: true }).count()).toBe(1);

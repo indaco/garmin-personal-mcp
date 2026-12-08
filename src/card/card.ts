@@ -120,6 +120,19 @@ interface Slide {
 const figure = (n: Node, label: string) =>
   h("div", {}, h("div", { class: "n" }, n), h("div", { class: "l" }, label));
 
+/** The styles of the card, in menu order; the CSS keys on `data-style`. */
+export const STYLES = [
+  "classic",
+  "poster",
+  "track",
+  "mono",
+  "topo",
+  "scoreboard",
+  "bauhaus",
+  "watch",
+] as const;
+export type StyleId = (typeof STYLES)[number];
+
 /** A theme token's colour for the canvas, grey when the page has no such token. */
 const col = (name: string) => token(name) || "#888";
 
@@ -501,6 +514,8 @@ export function showCard(blocks: Blocks): void {
   if (settings.languages && !settings.languages.includes("en")) delete LANGUAGE_NAMES.en;
   const root = document.documentElement;
   root.dataset.theme = openingTheme(settings, store.get("garmin-theme"));
+  const savedStyle = store.get("garmin-card-style");
+  root.dataset.style = STYLES.find((id) => id === savedStyle) ?? "classic";
   let choice = store.get("garmin-lang") ?? settings.language ?? "auto";
   const state = { at: 0, paused: false };
   /** The video made, and the one being made, with the language and theme they show. */
@@ -683,6 +698,29 @@ export function showCard(blocks: Blocks): void {
         );
         return m;
       });
+    const styleButton = menuButton("layout", t("card.style"), () => {
+      const m = menuOf(
+        STYLES.map((id) =>
+          menuItem(
+            null,
+            t(`card.style.${id}`),
+            () => {
+              root.dataset.style = id;
+              store.set("garmin-card-style", id);
+              // the video has the look of the style it was made in
+              stopVideo();
+              for (const x of m.querySelectorAll<HTMLElement>("[role=menuitemradio]")) {
+                x.setAttribute("aria-checked", String(x.dataset.id === id));
+              }
+              m.hidePopover();
+            },
+            { checked: root.dataset.style === id, id },
+          ),
+        ),
+      );
+      return m;
+    });
+    styleButton.classList.add("style");
     const languages = Object.entries(LANGUAGE_NAMES);
     const languageButton =
       languages.length > 1 &&
@@ -710,7 +748,7 @@ export function showCard(blocks: Blocks): void {
       { class: "ctl", role: "group", "aria-label": t("card.controls") },
       h("div", { class: "grp" }, pause),
       h("div", { class: "grp" }, image, videoButton, share),
-      h("div", { class: "grp" }, themeButton, languageButton),
+      h("div", { class: "grp" }, styleButton, themeButton, languageButton),
     );
     const main = h(
       "main",
@@ -724,7 +762,7 @@ export function showCard(blocks: Blocks): void {
 
     /** The video of the card in this language and theme: made once, then kept. */
     function film(): Promise<Video & { url: string }> {
-      const key = `${lang}|${root.dataset.theme}`;
+      const key = `${lang}|${root.dataset.theme}|${root.dataset.style}`;
       if (made?.key === key) return Promise.resolve(made);
       if (making?.key === key) return making.promise;
       forget();

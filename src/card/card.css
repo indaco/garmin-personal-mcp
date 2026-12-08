@@ -403,6 +403,7 @@ main {
   }
 }
 .ctl {
+  --size: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -417,8 +418,8 @@ main {
     font: inherit;
     display: inline-grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    width: var(--size);
+    height: var(--size);
     padding: 0;
     border-radius: 50%;
     border: 1px solid color-mix(in srgb, var(--muted) 80%, var(--panel));
@@ -444,11 +445,19 @@ main {
     font-weight: 800;
     font-size: 15px;
   }
+  /* seven buttons: a phone has room for them only with smaller buttons and tighter gaps */
+  @media (width < 440px) {
+    --size: 36px;
+    gap: 4px;
+    & .grp {
+      gap: 4px;
+    }
+  }
   /* a narrow screen (the phone of the website): the Video button keeps its round shape, and its
      name for a screen reader */
   @media (width < 380px) {
     & .main {
-      width: 40px;
+      width: var(--size);
       padding: 0;
       border-radius: 50%;
       & span {
