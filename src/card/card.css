@@ -282,14 +282,23 @@ main {
 }
 .pr {
   display: grid;
-  gap: 10px;
+  gap: 6px;
+  /* the earlier time goes under the new one: three columns left no room for an h:mm:ss time on a phone */
   & > div {
     display: grid;
-    grid-template-columns: 6.5em 1fr auto;
-    align-items: baseline;
-    gap: 10px;
+    grid-template-columns: 1fr auto;
+    gap: 0 10px;
     border-bottom: 1px solid var(--line);
-    padding-bottom: 8px;
+    padding-bottom: 6px;
+  }
+  & span {
+    grid-row: span 2;
+    align-self: center;
+  }
+  & b,
+  & small {
+    justify-self: end;
+    line-height: 1.15;
   }
   & b {
     font-size: 26px;
