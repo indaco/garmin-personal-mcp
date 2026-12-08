@@ -20,14 +20,13 @@
   font-weight: 700;
   size-adjust: 56%;
 }
-/* condensed faces by family name: the video's canvas font has no font-stretch */
+/* condensed faces by family name: the video's canvas font has no font-stretch. No narrow face
+   (Arial Narrow, DejaVu Sans Condensed): their numerals are too wide for 60cqw and overflow "2025" */
 :root[data-style="poster"] .big,
 :root[data-style="poster"] .year,
 :root[data-style="poster"] .grid2 .n,
 :root[data-style="poster"] .pr b {
-  font-family:
-    "DIN Condensed", "Bahnschrift Condensed", "Avenir Next Condensed", "Roboto Condensed",
-    "DejaVu Sans Condensed", "Arial Narrow", "Poster Wide", system-ui, sans-serif;
+  font-family: "DIN Condensed", "Bahnschrift Condensed", "Poster Wide", system-ui, sans-serif;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

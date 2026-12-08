@@ -537,6 +537,25 @@ describe("saving the image", () => {
       await recordDrawn(page);
       await Promise.all([page.waitForEvent("download"), pick(page, "image", `.save-${kind}`)]);
       expect(await storySize(page)).toEqual([1080, height]);
+      // the foot strip of the slide closes the image: drawn for 1920 px, a square would lose it
+      const [foot, strip] = await page.$eval(
+        "dialog img",
+        (img, h) => {
+          const c = document.createElement("canvas");
+          c.width = 1080;
+          c.height = h;
+          const g = c.getContext("2d")!;
+          g.drawImage(img as HTMLImageElement, 0, 0);
+          const css = getComputedStyle(document.querySelector("[data-slide]")!, "::after");
+          return [
+            [...g.getImageData(540, h - 4, 1, 1).data].slice(0, 3),
+            css.backgroundColor.match(/[\d.]+/g)!.map(Number),
+          ];
+        },
+        height,
+      );
+      // classic, poster, track and bauhaus paint a strip; the others leave it transparent (alpha 0)
+      if (strip[3] !== 0) expect(near(foot, strip), style).toBe(true);
       // the texts of the summary slide, the last one
       expect(await drawnTexts(page)).toEqual(
         expect.arrayContaining(["2025 in one card", cardEn["card.made"]]),

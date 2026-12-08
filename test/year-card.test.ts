@@ -552,13 +552,32 @@ describe("the style sheets", () => {
     for (const id of sheets) {
       const selectors = [...noComments(read(id)).matchAll(/([^{}]+)\{/g)]
         .map((m) => m[1].trim())
-        .filter((s) => !s.startsWith("@"))
+        // a font face is global but restyles nothing; any other at-rule (a @keyframes rise would
+        // replace the one of card.css for every style) fails the scope below
+        .filter((s) => s !== "@font-face")
         .flatMap((s) => s.split(/,(?![^(]*\))/))
         .map((s) => s.trim());
       expect(selectors.length).toBeGreaterThan(5);
       for (const s of selectors) {
         expect(s, id).toMatch(new RegExp(`^:root\\[data-style="${id}"\\]\\s`));
         expect(s).not.toMatch(/\.ctl|\.menu|dialog|\.status/);
+      }
+    }
+  });
+
+  it("gives each font face a family that no other sheet names", () => {
+    // a face is global: a family that card.css or another style also names would change its font
+    const card = noComments(readFileSync(join(__dirname, "..", "src", "card", "card.css"), "utf8"));
+    for (const id of sheets) {
+      const families = [
+        ...noComments(read(id)).matchAll(/@font-face\s*\{[^}]*font-family:([^;]+);/g),
+      ];
+      for (const [, family] of families) {
+        const others = [card, ...sheets.filter((s) => s !== id).map((s) => noComments(read(s)))];
+        expect(
+          others.filter((css) => css.includes(family.trim())),
+          `${id}: ${family}`,
+        ).toEqual([]);
       }
     }
   });

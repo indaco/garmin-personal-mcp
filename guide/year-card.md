@@ -82,7 +82,9 @@ pick in that browser. On a phone narrower than 440 px the buttons are smaller.
 | Watch      | each slide a screen of a sports watch                         |
 
 Poster, Bauhaus and Watch ask for a condensed or geometric font that differs by system. A system
-without it uses another font, so the look changes a little. Only macOS was tried.
+without it uses another font, so the look changes a little. They were tried on macOS, and on Linux
+with DejaVu Sans in a test container. On Linux the poster numerals use a normal-width bold, shrunk
+to fit.
 
 ## Save and share
 
