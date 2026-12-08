@@ -28,12 +28,13 @@
   .tools {
     columns: 1;
   }
+  /* half the width for the phone: with 5 columns its card was too narrow for six running bests */
   .phone {
-    grid-column: 1 / 6;
+    grid-column: 1 / 7;
   }
   .slides,
   .yc-facts {
-    grid-column: 6 / -1;
+    grid-column: 7 / -1;
   }
   .yc-facts {
     grid-row: 3;

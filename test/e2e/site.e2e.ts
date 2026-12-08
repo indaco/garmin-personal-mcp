@@ -4,7 +4,7 @@ import { extname, join, normalize } from "node:path";
 import axe from "axe-core";
 import type { Browser, BrowserContextOptions, Page } from "playwright-core";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { closePages, launch } from "./page";
+import { bestsProblems, closePages, launch } from "./page";
 
 // The project website in Chromium, from dist-site/ (`pnpm build:site`). A small server gives the page a
 // real origin: the clipboard needs one.
@@ -521,6 +521,28 @@ describe("site demo", () => {
     await expect.poll(() => card.locator("dialog[open]").count()).toBe(0);
     expect(errors).toEqual([]);
   });
+
+  // the card in the phone frame is narrower than on a phone of the same width: from a small phone
+  // to a desktop, through the tablet widths where the frame had 5 of the 12 columns
+  it.each([320, 375, 768, 1024, 1440])(
+    "fits the six running bests of the demo in the phone at %i px",
+    async (width) => {
+      const { page, errors } = await site({
+        reducedMotion: "reduce",
+        viewport: { width, height: 900 },
+      });
+      const frame = page.locator("#year-card iframe");
+      await frame.scrollIntoViewIfNeeded();
+      const card = page.frameLocator("#year-card iframe");
+      await card.locator(".card").waitFor();
+      for (let i = 0; i < 5; i++) await card.locator(".tap .next").click();
+      const slide = card.locator("[data-slide].on");
+      expect(await slide.getAttribute("data-slide")).toBe("bests");
+      expect(await slide.locator(".pr > div").count()).toBe(6);
+      expect(await slide.evaluate(bestsProblems)).toEqual([]);
+      expect(errors).toEqual([]);
+    },
+  );
 
   it("opens a post page from the year card in the phone, outside the frame's sandbox", async () => {
     const { page, errors } = await site({ reducedMotion: "reduce" });
