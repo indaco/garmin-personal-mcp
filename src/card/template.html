@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- blocks fetch, XHR and web resources; the images are data: URLs drawn in the page -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Training year</title>
+    <!--touch-icon-->
+    <script>
+      // the server fills the settings; the theme is set before the first paint, as in the dashboard
+      window.GARMIN_SETTINGS = {
+        settings: /* garmin-settings:start */ null /* garmin-settings:end */,
+      }.settings;
+      try {
+        var garminTheme = localStorage.getItem("garmin-theme");
+      } catch (e) {
+        // a blocked storage gives the default
+      }
+      try {
+        let s = window.GARMIN_SETTINGS || {};
+        let themes = s.themes;
+        let fallback =
+          s.theme || (themes && themes.indexOf("midnight") < 0 ? themes[0] : "midnight");
+        document.documentElement.dataset.theme =
+          garminTheme && (!themes || themes.indexOf(garminTheme) >= 0) ? garminTheme : fallback;
+      } catch (e) {
+        // settings of another type: main.ts chooses the theme
+      }
+    </script>
+    <!--style-->
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      // the server fills these blocks
+      window.GARMIN = {
+        data: /* garmin-data:start */ null /* garmin-data:end */,
+        languages: /* garmin-languages:start */ {} /* garmin-languages:end */,
+      };
+    </script>
+    <!--script-->
+  </body>
+</html>

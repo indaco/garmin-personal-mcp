@@ -24,6 +24,30 @@ interface HostContext {
 /** The display of the frame: `offered` when the host can show the page full screen. */
 export const screen = { offered: false, full: false, redraw: () => {} };
 
+/** What the host offers, from its `ui/initialize` reply: `download` when it saves files for the page. */
+export const host = { download: false };
+
+/**
+ * Asks the host to save a file for the page (`ui/download-file`); true when the host says it did.
+ * The host may ask the user first, so a false is also a "no" of the user.
+ */
+export async function downloadFile(
+  name: string,
+  mimeType: string,
+  base64: string,
+): Promise<boolean> {
+  if (!host.download) return false;
+  const r = await request("ui/download-file", {
+    contents: [
+      {
+        type: "resource",
+        resource: { uri: `file:///${encodeURIComponent(name)}`, mimeType, blob: base64 },
+      },
+    ],
+  });
+  return r !== undefined && r.isError !== true;
+}
+
 function follow(context: HostContext | undefined): void {
   if (context?.availableDisplayModes) {
     screen.offered = context.availableDisplayModes.includes("fullscreen");
@@ -56,8 +80,8 @@ function errorText(content: unknown): string {
  * Sends `ui/initialize`, then calls `show` with the blocks of the first tool result, or `fail` with
  * the reason when the call failed or was cancelled before that.
  */
-export function connect(
-  show: (blocks: ViewBlocks) => void,
+export function connect<B extends { data: unknown } = ViewBlocks>(
+  show: (blocks: B) => void,
   fail: (reason: string) => void = () => {},
 ): void {
   let shown = false;
@@ -80,7 +104,7 @@ export function connect(
       replies.get(m.id!)?.(m.result);
       replies.delete(m.id!);
     } else if (m.method === "ui/notifications/tool-result") {
-      const blocks = m.params?.structuredContent as ViewBlocks | undefined;
+      const blocks = m.params?.structuredContent as B | undefined;
       if (!shown && blocks?.data) {
         shown = true;
         show(blocks);
@@ -114,6 +138,8 @@ export function connect(
     appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
   }).then((r) => {
     follow(r?.hostContext as HostContext | undefined);
+    const caps = r?.hostCapabilities as { downloadFile?: unknown } | undefined;
+    host.download = caps?.downloadFile !== undefined && caps.downloadFile !== null;
     send({ method: "ui/notifications/initialized", params: {} });
     // the host sizes the frame to the page, measured as the ext-apps client does
     let last = 0;

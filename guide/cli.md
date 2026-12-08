@@ -10,6 +10,7 @@ stops. It does not start the MCP server.
 - [setup](#setup)
 - [refresh](#refresh)
 - [schedule](#schedule)
+- [year-card](#year-card)
 - [--version and --help](#--version-and---help)
 - [Exit codes](#exit-codes)
 
@@ -52,6 +53,7 @@ Commands:
                                       update a page automatically
   schedule "<cron>" [page.html]       the same, with a cron expression
   schedule off [page.html]            stop the automatic update
+  year-card [year] [dashboard.html]  write the year card of a year, from the local data
   -v, --version                       show the version
   -h, --help                          show this help
 
@@ -231,6 +233,23 @@ The output gives the schedule, the next updates, the pages, the last run and the
 failed, it also gives the last success. The times are in local time. [Update the
 dashboard on a schedule](dashboard.md#update-the-dashboard-on-a-schedule) tells how the job works on
 each system.
+
+## year-card
+
+```bash
+npx -y @indaco/garmin-personal-mcp@latest year-card            # this year (the year before until 14 January)
+npx -y @indaco/garmin-personal-mcp@latest year-card 2025
+npx -y @indaco/garmin-personal-mcp@latest year-card 2025 garmin-dashboard-coach.html
+```
+
+`year-card` writes the [year card](year-card.md) as `garmin-year-<year>.html` in the data folder, as
+the `showYearCard` tool does, and prints its path. It reads only the local data: it makes no Garmin
+request and needs no API key. The theme, the languages, the sports and the excluded data of the
+dashboard page apply. The page must exist when you name it.
+
+When the local data does not have every day of the year, the output says how many days it lacks, and
+the card says which days it covers. To add them, ask your assistant for the year review
+(`getYearReview`), then run the command again.
 
 ## --version and --help
 

@@ -10,6 +10,7 @@ import { GarminApiClient, KEY_PAGE_URL, KeyRefusedError } from "./api-client";
 import { type Config, loadConfig } from "./config";
 import { isCache } from "./dashboard";
 import { type DashboardWriter, isDay, pageInfo } from "./dashboard-page";
+import { FIRST_YEAR, localToday } from "./dates";
 import { otherUsersHaveAccess, shellArg } from "./key-file";
 import { LOG_DIR } from "./log";
 import {
@@ -24,6 +25,7 @@ import {
   type Status,
 } from "./schedule";
 import { isCatalogue } from "./tools";
+import type { YearCards } from "./year-card";
 
 /** The commands for a terminal or a scheduler. Only a start without arguments is the MCP server. */
 const COMMANDS = [
@@ -32,6 +34,7 @@ const COMMANDS = [
   "setup",
   "refresh",
   "schedule",
+  "year-card",
   "--version",
   "-v",
   "--help",
@@ -60,6 +63,7 @@ Commands:
                                       update a page automatically
   schedule "<cron>" [page.html]       the same, with a cron expression
   schedule off [page.html]            stop the automatic update
+  year-card [year] [dashboard.html]  write the year card of a year, from the local data
   -v, --version                       show the version
   -h, --help                          show this help
 
@@ -108,6 +112,23 @@ Arguments:
 Flags:
   --auto      update the pages that have a schedule, only when a run time was missed.
               The job of the automatic update runs it.
+  -h, --help  show this help`,
+  "year-card": `Usage: garmin-personal-mcp year-card [year] [dashboard.html]
+
+Write the year card: a page with slides of one calendar year (hours, sessions, sports, streaks,
+running bests), and buttons that save it as an image to share. It has no activity names, places,
+HRV or resting HR. It reads only the local data and makes no Garmin request, so a year that the
+local data does not fully have gets a card of the days it has.
+It writes <data-dir>/garmin-year-<year>.html and shows its path.
+
+Arguments:
+  year            the calendar year, from ${FIRST_YEAR} to this year
+                  (default: this year; the year before until 14 January)
+  dashboard.html  the dashboard page whose theme, languages, sports and excluded data apply.
+                  A relative path is in the data folder. (default: <data-dir>/garmin-dashboard.html,
+                  when there is one)
+
+Flags:
   -h, --help  show this help`,
   schedule: `Usage: garmin-personal-mcp schedule
        garmin-personal-mcp schedule [daily|weekdays|weekly <day>] [HH:MM] [page.html]
@@ -167,6 +188,38 @@ export function styled(command: string, text: string): string {
     .replace(/^\d+ checks? failed\.$/m, (line) => style("red", line));
 }
 
+const DAY_MS = 86_400_000;
+
+/** `year-card [year] [dashboard.html]`: writes the card and tells which days of the year it lacks. */
+async function yearCard(
+  args: readonly string[],
+  cards: (() => Pick<YearCards, "write">) | undefined,
+): Promise<CliResult> {
+  const last = Number(localToday().slice(0, 4));
+  const wrong = `year-card takes a year from ${FIRST_YEAR} to ${last} and one dashboard page, a file that ends in .html`;
+  const years = args.filter((a) => /^[1-9]\d*$/.test(a));
+  const pages = args.filter((a) => /\.html$/i.test(a));
+  if (years.length > 1 || pages.length > 1 || years.length + pages.length !== args.length) {
+    return usage(wrong);
+  }
+  const year = years[0] === undefined ? undefined : Number(years[0]);
+  if (year !== undefined && (year < FIRST_YEAR || year > last)) return usage(wrong);
+  if (!cards) return { code: 1, stderr: "year-card failed: not available in this build" };
+  const { path, card, missing } = await cards().write({ year, path: pages[0] });
+  const days = missing.reduce(
+    (n, r) => n + (Date.parse(r.to) - Date.parse(r.from)) / DAY_MS + 1,
+    0,
+  );
+  const lines = [`Year card of ${card.year} written: ${path}`];
+  if (days > 0) {
+    lines.push(
+      `The local data has no activities for ${days} day(s) of ${card.year}, so the card says which days it covers.`,
+      "To add them, ask your assistant for the year review (getYearReview), then run this command again.",
+    );
+  }
+  return { code: 0, stdout: lines.join("\n") };
+}
+
 /** A wrong command or flag: the error and the help, on stderr. */
 const usage = (error: string): CliResult => ({ code: 1, stderr: `${error}\n\n${HELP}` });
 
@@ -183,6 +236,7 @@ export async function cli(
   writer: () => Pick<DashboardWriter, "write">,
   sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms)),
   config: Config = loadConfig(),
+  cards?: () => Pick<YearCards, "write">,
 ): Promise<CliResult> {
   // the word can be the key, typed in the wrong place: an error never prints it
   if (!COMMANDS.includes(command)) return usage("Unknown command");
@@ -204,6 +258,7 @@ export async function cli(
     return { code: 0, stdout: info(config, status) };
   }
   try {
+    if (command === "year-card") return await yearCard(args, cards);
     if (command === "refresh") {
       if (args.length > 1)
         return usage("refresh takes one page, a file that ends in .html, or --auto");

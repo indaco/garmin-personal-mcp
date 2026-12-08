@@ -39,4 +39,15 @@ export default defineConfig([
     deps: { alwaysBundle: [/.*/], onlyBundle: false },
     plugins: [moduleList],
   },
+  // The year card page script: scripts/build-template.mjs puts it into dist/year-card.html.
+  {
+    entry: { card: "src/card/main.ts" },
+    format: ["iife"],
+    platform: "browser",
+    outDir: "dist/card",
+    dts: false,
+    minify: true,
+    // only the page's own code: no library, so no module list for the notices
+    deps: { alwaysBundle: [/.*/], onlyBundle: false },
+  },
 ]);

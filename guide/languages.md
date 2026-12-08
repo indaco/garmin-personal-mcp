@@ -52,7 +52,10 @@ out. To add one:
 2. Translate every text. Keep each `{placeholder}`. A text with `|` has a singular and a plural
    form: keep the `|`.
 3. Import the file in `src/page/i18n/built-in.ts` and add it to `BUILT_IN`. The page shows the language by its own name.
-4. Run `pnpm test`. The tests make sure that the new language has every key and every placeholder.
+4. Do the same for the texts of the [year card](year-card.md): copy `src/card/i18n/locales/it.json`,
+   translate it, and add it to `CARD_BUILT_IN` in `src/card/i18n/built-in.ts`.
+5. Run `pnpm test`. The tests make sure that the new language has every key and every placeholder,
+   in both places.
 
 ## The texts
 

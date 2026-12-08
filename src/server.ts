@@ -8,10 +8,13 @@ import { DashboardWriter, registerDashboardWriter } from "./dashboard-page";
 import { registerPrompts } from "./prompts";
 import { AutoRefresh, registerSchedule } from "./schedule";
 import { GarminTools, registerTools } from "./tools";
+import { registerYearCard, YearCards } from "./year-card";
 import { pageYear, registerYearReview } from "./year-review";
 
 /** The page template; the build writes it next to dist/index.js. */
 const template = () => readFile(new URL("./dashboard.html", import.meta.url), "utf8");
+/** The year card page; the build writes it next to dist/index.js. */
+const cardTemplate = () => readFile(new URL("./year-card.html", import.meta.url), "utf8");
 
 /** The tools, the dashboard data and the page writer, wired to one API client. */
 export function createParts(config: Config) {
@@ -27,17 +30,19 @@ export function createParts(config: Config) {
     auto,
     (settings) => pageYear(dashboard, settings),
   );
-  return { tools, dashboard, writer, auto };
+  const cards = new YearCards(dashboard, writer, config.dataDir, cardTemplate);
+  return { tools, dashboard, writer, auto, cards };
 }
 
 /** The garmin-personal MCP server with its tools and prompts. */
 export function createServer(config: Config): McpServer {
   const server = new McpServer({ name: "garmin-personal", version });
-  const { tools, dashboard, writer, auto } = createParts(config);
+  const { tools, dashboard, writer, auto, cards } = createParts(config);
   registerTools(server, tools);
   registerDashboard(server, dashboard);
   registerDashboardWriter(server, writer);
   registerYearReview(server, dashboard, writer);
+  registerYearCard(server, cards, cardTemplate);
   registerSchedule(server, auto);
   registerPrompts(server, () => dashboard.load());
   return server;

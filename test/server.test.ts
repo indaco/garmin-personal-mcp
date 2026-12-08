@@ -25,6 +25,16 @@ it("wires the page writer to the dashboard data and to the built template", asyn
   await expect(writer.write({})).rejects.toThrow(/dashboard\.html/);
 });
 
+it("wires the year card to the local cache and to its built template", async () => {
+  const fetch = vi.fn().mockRejectedValue(new TypeError("fetch failed"));
+  vi.stubGlobal("fetch", fetch);
+  const dataDir = mkdtempSync(join(tmpdir(), "server-"));
+  const { cards } = createParts({ baseUrl: "https://api.test", apiKeyFile: "/none", dataDir });
+  // the card reads the cache, then its page: year-card.html next to the bundle, in dist/ only
+  await expect(cards.write({ year: 2025 })).rejects.toThrow(/year-card\.html/);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("gives the page writer the schedule of the same data folder", () => {
   const dataDir = mkdtempSync(join(tmpdir(), "server-"));
   const { writer, auto } = createParts({

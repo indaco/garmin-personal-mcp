@@ -23,7 +23,21 @@ addLanguages(BUILT_IN);
 
 describe("catalogues", () => {
   it("uses each text of the English catalogue in the page code", () => {
-    const files = execFileSync("git", ["ls-files", "-z", "--", "src/page"], { encoding: "utf8" })
+    const files = execFileSync(
+      "git",
+      // new files too; ignored ones (an agent's local copies) stay out
+      [
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+        "src/page",
+        "src/card",
+      ],
+      { encoding: "utf8" },
+    )
       .split("\0")
       .filter((f) => /\.(ts|html|css)$/.test(f) && !f.startsWith("src/page/i18n/locales/"));
     const code = files.map((f) => readFileSync(f, "utf8")).join("\n");

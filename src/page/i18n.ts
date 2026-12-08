@@ -13,17 +13,35 @@ export const LANGUAGE_NAMES: Record<string, string> = { en: "English" };
  * replace those it has. A missing text shows in English.
  */
 export function addLanguages(extra: unknown): void {
-  if (!extra || typeof extra !== "object") return;
-  for (const [code, texts] of Object.entries(extra as Record<string, unknown>)) {
-    if (!/^[a-z]{2,3}(-[A-Z]{2})?$/.test(code) || !texts || typeof texts !== "object") continue;
-    const own = Object.fromEntries(
-      Object.entries(texts as Record<string, unknown>).filter(
-        ([k, v]) => k in en && typeof v === "string",
-      ),
-    );
+  for (const [code, own] of languageTexts(extra, en)) {
     CATALOGUES[code] = { ...(CATALOGUES[code] ?? en), ...own };
     LANGUAGE_NAMES[code] ??= languageName(code);
   }
+}
+
+/**
+ * The texts of each language of a block that are keys of `base` and strings. Languages with a bad
+ * code, and a block or a language that is not an object, are left out.
+ */
+export function languageTexts<K extends string>(
+  extra: unknown,
+  base: Record<K, string>,
+): [string, Partial<Record<K, string>>][] {
+  if (!extra || typeof extra !== "object") return [];
+  return Object.entries(extra as Record<string, unknown>).flatMap(([code, texts]) =>
+    /^[a-z]{2,3}(-[A-Z]{2})?$/.test(code) && texts && typeof texts === "object"
+      ? [
+          [
+            code,
+            Object.fromEntries(
+              Object.entries(texts as Record<string, unknown>).filter(
+                ([k, v]) => k in base && typeof v === "string",
+              ),
+            ) as Partial<Record<K, string>>,
+          ],
+        ]
+      : [],
+  );
 }
 
 /** A language by its own name, e.g. "Deutsch" for de. */
@@ -56,10 +74,18 @@ export function pickLang(choice: string, browser: readonly string[]): string {
 }
 
 export function translator(lang: string): T {
-  const c = CATALOGUES[lang] ?? en;
+  return translatorOf(lang, CATALOGUES[lang] ?? en, en);
+}
+
+/** A translator for the texts of `c`, with `base` (English) for a text that `c` does not have. */
+export function translatorOf<K extends string>(
+  lang: string,
+  c: Partial<Record<K, string>>,
+  base: Record<K, string>,
+): (key: K, params?: Record<string, string | number>) => string {
   const plural = new Intl.PluralRules(lang);
   return (key, params = {}) => {
-    let text: string = c[key] ?? en[key];
+    let text: string = c[key] ?? base[key];
     // "{n} session|{n} sessions": the singular form, then the plural one, chosen by n
     if (text.includes("|") && typeof params.n === "number") {
       const [one, other] = text.split("|");

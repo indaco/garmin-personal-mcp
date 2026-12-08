@@ -129,15 +129,19 @@ export function colourToken(sport: string): string {
   return COLOURS.has(family) ? family : (SHARED.get(family) ?? "generic");
 }
 
+/** The path data of an icon, on a 16 × 16 grid: its own, else its family's, else the generic one. */
+export function iconPath(name: string): string {
+  // own keys only: a sport named like an Object property ("constructor") is not a path
+  return ICONS[Object.hasOwn(ICONS, name) ? name : (FAMILY.get(name) ?? "generic")];
+}
+
 export function icon(name: string): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("class", `icon icon-${name}`);
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  // own keys only: a sport named like an Object property ("constructor") is not a path
-  const key = Object.hasOwn(ICONS, name) ? name : (FAMILY.get(name) ?? "generic");
-  path.setAttribute("d", ICONS[key]);
+  path.setAttribute("d", iconPath(name));
   svg.append(path);
   return svg;
 }

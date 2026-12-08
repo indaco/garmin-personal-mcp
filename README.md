@@ -54,6 +54,7 @@ assistant chooses the tools and can combine their data. Some examples:
 - Strength: "Which of my lifts have stalled over the last 6 weeks?"
 - Workouts: "Did I do the reps and rests my workout planned?"
 - Body: "How has my weight changed over the last 3 months?"
+- Year: "Make my year card."
 
 <details>
 <summary><b>12 more questions</b></summary>
@@ -82,6 +83,8 @@ assistant chooses the tools and can combine their data. Some examples:
   coach, with your own widgets and languages. See [Dashboard](#dashboard).
 - **The dashboard in the chat**: in Claude Desktop, ask "show my training dashboard" and the page
   opens in the reply, with new data. See [Dashboard in the chat](#dashboard-in-the-chat).
+- **A year card to share**: your year as animated slides and an image, made on your computer
+  from the local data. See [Year card](#year-card).
 - **Coach prompts**: a review of one run, strength session, swim or ride against its planned
   workout, a review of the week or of the calendar year, a readiness check before a race or a swim
   event, and a check of today. See [Coach prompts](#coach-prompts).
@@ -215,6 +218,7 @@ Desktop. In Claude Code, use `/permissions` and add `mcp__garmin-personal`.
 | `showDashboard`            | shows the dashboard inside the chat, in Claude Desktop                                                                                                                                                                                                |
 | `scheduleDashboardRefresh` | updates a dashboard page automatically, at the times you say in your own words                                                                                                                                                                        |
 | `getYearReview`            | the recap of a calendar year from the cache; it asks before it fetches the missing days                                                                                                                                                               |
+| `showYearCard`             | writes a shareable card of a calendar year from the cache, with slides and images to save                                                                                                                                                             |
 | `garminGet`                | all other GET endpoints of the Personal API                                                                                                                                                                                                           |
 
 [Tools](guide/tools.md) gives the endpoints, the details of each tool and the data that the
@@ -288,6 +292,27 @@ Ask, for example, "give me my year in review". `getYearReview` gives the recap o
 the chat from the local cache, and asks before it fetches the missing days.
 [Year review](guide/year-review.md) has its arguments, the answers of the form and the limits.
 
+## Year card
+
+Your year as a story to share. Ask, for example, "make my year card". `showYearCard` writes a page
+of animated slides from the local cache: your hours, sessions and kilometres, your sports, the
+biggest month, your longest streak, the longest session, your running bests and your favourite
+weekday. Tap or use the arrow keys to move between the slides.
+
+- **Save as an image**: two buttons save the card as a PNG, story size (1080 × 1920) or square
+  (1080 × 1080), in the theme of your dashboard.
+- **Made on your computer**: the server reads only its local cache, with no Garmin request. No
+  service gets your data to draw the card.
+- **Safe to share**: the card has no activity names, places, routes, HRV, resting HR or loads.
+- **Honest about gaps**: when the cache does not have every day of the year, the card says which
+  days it covers. A day without data is never a rest day.
+- **A file, and the chat**: every client gets the file `garmin-year-<year>.html` in the data
+  folder, and the `year-card` command writes it from a terminal. Clients that show MCP Apps, such
+  as Claude Desktop, can also show the card in the reply (not tested yet).
+
+[Year card](guide/year-card.md) tells what each slide shows, how to save and share the card, and
+its limits.
+
 ## Coach prompts
 
 These prompts answer in the chat. They do not change a dashboard.
@@ -345,6 +370,7 @@ the MCP server.
 | `setup [--force]`                        | tests the API key and saves it in a file that only you can read                                 |
 | `refresh [page.html]`                    | updates a dashboard page one time                                                               |
 | `schedule [daily\|weekdays\|weekly ...]` | shows, sets or stops the automatic update of a page                                             |
+| `year-card [year] [dashboard.html]`      | writes the year card of a year from the local data, with no Garmin request                      |
 | `--version`, `-v`                        | shows the version                                                                               |
 | `--help`, `-h`                           | lists the commands. After a command, it shows the help of that command.                         |
 

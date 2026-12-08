@@ -16,6 +16,7 @@ The guide tells how to use garmin-personal-mcp after the
   token, laps and sets from the .FIT files, and the caches.
 - [Prompts](prompts.md): each prompt, its arguments, and what it compares.
 - [Year review](year-review.md): the recap of a calendar year, its form and its limits.
+- [Year card](year-card.md): a card of a calendar year to share, as slides and as an image.
 
 ## The dashboard
 
@@ -32,7 +33,7 @@ The guide tells how to use garmin-personal-mcp after the
 
 - [Commands](cli.md): the commands for a terminal. `setup` saves the API key. `doctor` tests the
   setup. `info` shows the version, the settings, the pages and the schedule. `refresh` and `schedule` update a
-  dashboard page.
+  dashboard page. `year-card` writes the year card.
 - [Problems and solutions](troubleshooting.md): the common problems, the log files, and commands
   that test the key and the server.
 - [Security](../SECURITY.md): how the server protects your data, and how to report a

@@ -1,0 +1,433 @@
+/* The year card: a phone story in the dashboard's theme tokens (themes.css, cut from the dashboard styles). */
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    16px/1.5 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
+/* the card takes the height that the controls leave: card and controls fit one screen, a phone included */
+main {
+  display: grid;
+  grid-template-rows: minmax(280px, 1fr) auto;
+  justify-items: center;
+  gap: 16px;
+  height: 100svh;
+  padding: 20px max(16px, 4vw) 24px;
+}
+.stage {
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+/* in the chat the host sizes the frame to the page, so the page cannot size the card from the frame */
+:root.chat {
+  & main {
+    height: auto;
+    grid-template-rows: auto auto;
+  }
+  & .stage {
+    container-type: normal;
+    height: auto;
+  }
+  & .card {
+    width: min(420px, 100%);
+  }
+}
+.card {
+  position: relative;
+  width: min(420px, 100cqw, 100cqh * 9 / 16);
+  aspect-ratio: 9 / 16;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+  user-select: none;
+  touch-action: manipulation;
+  container-type: inline-size;
+}
+.bars {
+  position: absolute;
+  inset: 12px 12px auto;
+  display: flex;
+  gap: 4px;
+  z-index: 3;
+  & i {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--text) 22%, transparent);
+    overflow: hidden;
+  }
+  & b {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: var(--text);
+  }
+  & .done b {
+    width: 100%;
+  }
+  & .on b {
+    animation: fill var(--dur) linear forwards;
+  }
+}
+.card.paused .bars .on b {
+  animation-play-state: paused;
+}
+@keyframes fill {
+  to {
+    width: 100%;
+  }
+}
+.slide {
+  position: absolute;
+  inset: 0;
+  padding: 46px 24px 24px;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--bg);
+  color: var(--text);
+  &.alt {
+    background: var(--panel);
+  }
+  &.on {
+    display: flex;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 8px;
+    background: var(--c);
+  }
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  & h2 {
+    margin: 0;
+    font-weight: 500;
+    font-size: 19px;
+    line-height: 1.2;
+    color: var(--muted);
+  }
+}
+.badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: clamp(52px, 17cqw, 72px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+  color: var(--c);
+  & svg {
+    width: 58%;
+    height: 58%;
+  }
+}
+.icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.big {
+  font-weight: 800;
+  font-size: clamp(48px, 17cqw, 84px);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  &.hl {
+    color: var(--c);
+  }
+}
+.unit {
+  font-weight: 500;
+  font-size: 0.32em;
+  letter-spacing: 0;
+  margin-left: 0.15em;
+  color: var(--muted);
+}
+.sub {
+  font-size: 17px;
+  font-weight: 500;
+}
+.grow {
+  flex: 1;
+}
+.foot {
+  font-size: 13px;
+  color: var(--muted);
+}
+.year {
+  font-weight: 300;
+  font-size: clamp(90px, 34cqw, 150px);
+  line-height: 0.85;
+  letter-spacing: -0.05em;
+  color: var(--c);
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 14px;
+  & .n {
+    font-weight: 800;
+    font-size: clamp(28px, 10cqw, 44px);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  & .l {
+    font-size: 14px;
+    color: var(--muted);
+  }
+}
+.split {
+  display: grid;
+  gap: 10px;
+  & > div {
+    display: grid;
+    grid-template-columns: 22px 6.5em 1fr 3.6em;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+  }
+  & svg {
+    width: 22px;
+    height: 22px;
+    color: var(--sc);
+  }
+  & span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & s {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--sc);
+    transform-origin: left;
+    text-decoration: none;
+  }
+  & em {
+    font-style: normal;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+.cols {
+  display: grid;
+  align-items: end;
+  gap: 4px;
+  height: 32%;
+  &.months {
+    grid-template-columns: repeat(12, 1fr);
+  }
+  &.days {
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+  }
+  & span {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    height: 100%;
+    font-size: 12px;
+    text-align: center;
+    gap: 4px;
+    color: var(--muted);
+  }
+  & s {
+    align-self: end;
+    border-radius: 4px 4px 0 0;
+    background: color-mix(in srgb, var(--c) 40%, transparent);
+    transform-origin: bottom;
+    text-decoration: none;
+    &.top {
+      background: var(--c);
+    }
+    &.none {
+      height: 100%;
+      background: repeating-linear-gradient(45deg, var(--line) 0 3px, transparent 3px 7px);
+    }
+  }
+}
+.pr {
+  display: grid;
+  gap: 10px;
+  & > div {
+    display: grid;
+    grid-template-columns: 6.5em 1fr auto;
+    align-items: baseline;
+    gap: 10px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+  }
+  & b {
+    font-size: 26px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--c);
+  }
+  & small {
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}
+.cov {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 13px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--warn) 20%, transparent);
+  color: var(--text);
+}
+.stripe {
+  display: flex;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  & i {
+    background: var(--sc);
+  }
+}
+.tap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  z-index: 2;
+  & button {
+    all: unset;
+    cursor: pointer;
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -4px;
+    }
+  }
+}
+.anim :is(.big, .grid2 > div, .year, .badge, .sub) {
+  animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.anim .split s {
+  animation: bar 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.anim .cols s {
+  animation: col 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.anim .badge {
+  animation-name: pop;
+}
+.anim .grid2 > div:nth-child(2) {
+  animation-delay: 0.1s;
+}
+.anim .grid2 > div:nth-child(3) {
+  animation-delay: 0.2s;
+}
+.anim .grid2 > div:nth-child(4) {
+  animation-delay: 0.3s;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes col {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) rotate(-12deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim * {
+    animation: none;
+  }
+  .bars .on b {
+    animation: none;
+    width: 100%;
+  }
+}
+.ctl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  width: min(420px, 100%);
+  & :is(button, select) {
+    font: inherit;
+    font-size: 16px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--muted) 80%, var(--panel));
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+  }
+  & .main {
+    background: var(--accent);
+    color: var(--bg);
+    border-color: var(--accent);
+    font-weight: 800;
+  }
+  & :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+dialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  max-width: min(92vw, 520px);
+  &::backdrop {
+    background: #000a;
+  }
+  & img {
+    display: block;
+    width: 100%;
+    max-height: 70svh;
+    object-fit: contain;
+    border-radius: 10px;
+  }
+  & p {
+    font-size: 14px;
+    color: var(--muted);
+  }
+}
+.error {
+  color: var(--bad);
+}

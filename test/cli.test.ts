@@ -380,7 +380,14 @@ describe("cli", () => {
     for (const word of ["daily", "weekdays", "weekly <day>", '"<cron>"', "off", "07:00", "Monday"])
       expect(COMMAND_HELP.schedule).toContain(word);
     // only the three commands have a help: the others are flags without arguments
-    expect(Object.keys(COMMAND_HELP)).toEqual(["info", "doctor", "setup", "refresh", "schedule"]);
+    expect(Object.keys(COMMAND_HELP)).toEqual([
+      "info",
+      "doctor",
+      "setup",
+      "refresh",
+      "year-card",
+      "schedule",
+    ]);
   });
 
   it("tells in the main help how to get the help of a command", () => {
@@ -2501,6 +2508,15 @@ describe("promptKey", () => {
   });
 });
 
+/** What the entry point gives the command line after the words: the schedule, the writer, no sleep, the config, the cards. */
+const ENTRY_ARGS = [
+  expect.anything(),
+  expect.any(Function),
+  undefined,
+  expect.anything(),
+  expect.any(Function),
+];
+
 describe("the entry point", () => {
   const argv = process.argv;
   afterEach(() => {
@@ -2525,28 +2541,34 @@ describe("the entry point", () => {
     async (flag) => {
       const s = await start([flag]);
       expect(s.serveStdio).not.toHaveBeenCalled();
-      expect(s.run).toHaveBeenCalledWith(flag, [], expect.anything(), expect.any(Function));
+      expect(s.run).toHaveBeenCalledWith(flag, [], ...ENTRY_ARGS);
     },
   );
+
+  it("makes the writer and the year cards from one set of parts, only when asked", async () => {
+    const s = await start(["year-card"]);
+    const call = s.run.mock.calls[0] as unknown[];
+    const writer = call[3] as () => object;
+    const cards = call[6] as () => object;
+    expect(cards()).toBe(cards());
+    expect(writer()).toBe(writer());
+    expect(cards().constructor.name).toBe("YearCards");
+    expect(writer().constructor.name).toBe("DashboardWriter");
+  });
 
   it.each(["foo", "--foo", ""])(
     "gives '%s' to the command line, not to the server",
     async (word) => {
       const s = await start([word]);
       expect(s.serveStdio).not.toHaveBeenCalled();
-      expect(s.run).toHaveBeenCalledWith(word, [], expect.anything(), expect.any(Function));
+      expect(s.run).toHaveBeenCalledWith(word, [], ...ENTRY_ARGS);
     },
   );
 
   it("gives the words after a wrong command to the command line too", async () => {
     const s = await start(["foo", "bar", "--baz"]);
     expect(s.serveStdio).not.toHaveBeenCalled();
-    expect(s.run).toHaveBeenCalledWith(
-      "foo",
-      ["bar", "--baz"],
-      expect.anything(),
-      expect.any(Function),
-    );
+    expect(s.run).toHaveBeenCalledWith("foo", ["bar", "--baz"], ...ENTRY_ARGS);
   });
 
   // no mock of the command line: an MCP client that passes a wrong argument gets nothing on stdout
@@ -2605,12 +2627,7 @@ describe("the entry point", () => {
   it("runs a command: its output, its errors and its exit code", async () => {
     const s = await start(["schedule", "daily"]);
     expect(s.serveStdio).not.toHaveBeenCalled();
-    expect(s.run).toHaveBeenCalledWith(
-      "schedule",
-      ["daily"],
-      expect.anything(),
-      expect.any(Function),
-    );
+    expect(s.run).toHaveBeenCalledWith("schedule", ["daily"], ...ENTRY_ARGS);
     expect(s.stdout).toHaveBeenCalledWith("out\n");
     expect(s.stderr).toHaveBeenCalledWith("err\n");
     expect(process.exitCode).toBe(3);
@@ -2624,5 +2641,110 @@ describe("the entry point", () => {
     expect(s.stdout).not.toHaveBeenCalled();
     expect(s.stderr).not.toHaveBeenCalled();
     expect(process.exitCode).toBe(0);
+  });
+});
+
+/** A card writer that records its options and answers with these missing days. */
+const cardsWith = (missing: { from: string; to: string }[] = []) => {
+  const write = vi.fn(async (o: { year?: number; path?: string }) => ({
+    path: `/d/garmin-year-${o.year ?? 2026}.html`,
+    card: { year: o.year ?? 2026 },
+    missing,
+  }));
+  return { write, cards: () => ({ write }) as never };
+};
+
+/** Runs year-card with a card writer. */
+function runCard(args: string[], cards = cardsWith().cards) {
+  const f = fakes();
+  return cli("year-card", args, f.auto, f.writer, undefined, undefined, cards);
+}
+
+describe("year-card", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-26T12:00:00"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const WRONG =
+    "year-card takes a year from 2000 to 2026 and one dashboard page, a file that ends in .html";
+
+  it.each([
+    [[], { year: undefined, path: undefined }],
+    [["2024"], { year: 2024, path: undefined }],
+    [["2000"], { year: 2000, path: undefined }],
+    [["2026"], { year: 2026, path: undefined }],
+    [["mine.html"], { year: undefined, path: "mine.html" }],
+    // either order, and a path in any case
+    [["2025", "a.HTML"], { year: 2025, path: "a.HTML" }],
+    [["a.html", "2025"], { year: 2025, path: "a.html" }],
+  ])("writes the card for %j", async (args, options) => {
+    const c = cardsWith();
+    const r = await runCard(args, c.cards);
+    expect(c.write).toHaveBeenCalledWith(options);
+    expect(r).toEqual({
+      code: 0,
+      stdout: `Year card of ${options.year ?? 2026} written: /d/garmin-year-${options.year ?? 2026}.html`,
+    });
+  });
+
+  it("counts the days the local data lacks, over each range", async () => {
+    const c = cardsWith([
+      { from: "2026-01-01", to: "2026-02-28" },
+      { from: "2026-06-10", to: "2026-06-10" },
+    ]);
+    const r = await runCard([], c.cards);
+    expect(r.stdout?.split("\n")).toEqual([
+      "Year card of 2026 written: /d/garmin-year-2026.html",
+      "The local data has no activities for 60 day(s) of 2026, so the card says which days it covers.",
+      "To add them, ask your assistant for the year review (getYearReview), then run this command again.",
+    ]);
+  });
+
+  it.each([
+    [["1999"]],
+    [["2027"]],
+    [["0"]],
+    // a year has no leading zero
+    [["02026"]],
+    [["2024", "2025"]],
+    [["a.html", "b.html"]],
+    [["page"]],
+    [["2025.5"]],
+    [["-2025"]],
+    [["2025", "page"]],
+  ])("refuses %j and writes nothing", async (args) => {
+    const c = cardsWith();
+    const r = await runCard(args, c.cards);
+    expect(r.code).toBe(1);
+    expect(r.stderr?.split("\n")[0]).toBe(args[0] === "-2025" ? "Unknown flag" : WRONG);
+    expect(c.write).not.toHaveBeenCalled();
+  });
+
+  it("says when the build has no card writer", async () => {
+    const f = fakes();
+    expect(await cli("year-card", [], f.auto, f.writer)).toEqual({
+      code: 1,
+      stderr: "year-card failed: not available in this build",
+    });
+  });
+
+  it("gives the error of the card writer", async () => {
+    const write = vi.fn(async () => {
+      throw new Error("/d/typo.html does not exist");
+    });
+    const r = await runCard(["typo.html"], () => ({ write }) as never);
+    expect(r).toEqual({ code: 1, stderr: "year-card failed: /d/typo.html does not exist" });
+  });
+
+  it("prints its help, and lists the command in the main help", async () => {
+    const c = cardsWith();
+    expect(await runCard(["--help"], c.cards)).toEqual({
+      code: 0,
+      stdout: COMMAND_HELP["year-card"],
+    });
+    expect(c.write).not.toHaveBeenCalled();
+    expect(HELP).toContain("year-card [year] [dashboard.html]");
   });
 });

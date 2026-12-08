@@ -353,3 +353,69 @@ describe("full screen", () => {
     expect(m.screen.redraw).toHaveBeenCalledTimes(4);
   });
 });
+
+/** connect, and the host answers ui/initialize with these capabilities. */
+async function withCaps(hostCapabilities?: object) {
+  const m = await load();
+  m.connect(vi.fn(), vi.fn());
+  fromHost({
+    id: 1,
+    result: { protocolVersion: "2026-01-26", hostContext: {}, hostCapabilities },
+  });
+  await settle();
+  frame.parent.postMessage.mockClear();
+  return m;
+}
+
+describe("download a file", () => {
+  it.each([
+    [undefined, false],
+    [{}, false],
+    [{ downloadFile: null }, false],
+    [{ openLinks: {} }, false],
+    [{ downloadFile: {} }, true],
+  ])("is offered by the host capabilities %j: %s", async (caps, offered) => {
+    expect((await withCaps(caps)).host.download).toBe(offered);
+  });
+
+  it("asks nothing of a host that does not offer it", async () => {
+    const m = await withCaps({});
+    expect(await m.downloadFile("a.png", "image/png", "QUJD")).toBe(false);
+    expect(sent()).toEqual([]);
+  });
+
+  it("sends the file as an embedded resource, its name in the URI encoded", async () => {
+    const m = await withCaps({ downloadFile: {} });
+    const done = m.downloadFile("my year/2026?.png", "image/png", "QUJD");
+    expect(sent()).toEqual([
+      {
+        id: 2,
+        method: "ui/download-file",
+        params: {
+          contents: [
+            {
+              type: "resource",
+              resource: {
+                uri: "file:///my%20year%2F2026%3F.png",
+                mimeType: "image/png",
+                blob: "QUJD",
+              },
+            },
+          ],
+        },
+      },
+    ]);
+    fromHost({ id: 2, result: {} });
+    expect(await done).toBe(true);
+  });
+
+  it.each([
+    ["an error result", { result: { isError: true } }],
+    ["an error answer", { error: { code: -32601, message: "no" } }],
+  ])("tells the page that nothing was saved after %s", async (_, answer) => {
+    const m = await withCaps({ downloadFile: {} });
+    const done = m.downloadFile("a.png", "image/png", "QUJD");
+    fromHost({ id: 2, ...answer });
+    expect(await done).toBe(false);
+  });
+});
