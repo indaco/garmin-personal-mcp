@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +14,7 @@ import type { GarminApiClient } from "../src/api-client";
 import type { YearSummary } from "../src/analytics/year";
 import { type CachedRows, GarminDashboard } from "../src/dashboard";
 import { DashboardWriter, readBlock } from "../src/dashboard-page";
+import { STYLES } from "../src/card/card";
 import { CARD_BUILT_IN } from "../src/card/i18n/built-in";
 import { BUILT_IN } from "../src/page/i18n/built-in";
 import { type GarminTools, isObject } from "../src/tools";
@@ -466,5 +475,46 @@ describe("showYearCard", () => {
         text: TEMPLATE,
       },
     ]);
+  });
+});
+
+const read = (id: string) =>
+  readFileSync(join(__dirname, "..", "src", "card", "styles", `${id}.css`), "utf8");
+const noComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+describe("the style sheets", () => {
+  const sheets = STYLES.filter((id) => id !== "classic");
+  it("has one sheet for each style but classic, and the build lists the same", () => {
+    const files = readdirSync(join(__dirname, "..", "src", "card", "styles")).toSorted();
+    expect(files).toEqual(sheets.map((id) => `${id}.css`).toSorted());
+    // the build script is .mjs and cannot import STYLES: this keeps its list in step
+    const script = readFileSync(join(__dirname, "..", "scripts", "build-template.mjs"), "utf8");
+    const listed = /const STYLE_IDS = \[([^\]]*)\]/.exec(script)?.[1] ?? "";
+    expect([...listed.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual(sheets);
+  });
+
+  it("scopes every rule to its own style, and leaves the controls alone", () => {
+    // so that one style never restyles another, nor the menu, the dialog or the status line
+    for (const id of sheets) {
+      const selectors = [...noComments(read(id)).matchAll(/([^{}]+)\{/g)]
+        .map((m) => m[1].trim())
+        .filter((s) => !s.startsWith("@"))
+        .flatMap((s) => s.split(/,(?![^(]*\))/))
+        .map((s) => s.trim());
+      expect(selectors.length).toBeGreaterThan(5);
+      for (const s of selectors) {
+        expect(s, id).toMatch(new RegExp(`^:root\\[data-style="${id}"\\]\\s`));
+        expect(s).not.toMatch(/\.ctl|\.menu|dialog|\.status/);
+      }
+    }
+  });
+
+  it("stays in what the video can draw", () => {
+    // the video draws solid fills, borders and text: a gradient, shadow, filter, transform or url() would show on the page only
+    for (const id of sheets) {
+      expect(noComments(read(id)), id).not.toMatch(
+        /gradient\(|box-shadow|filter:|transform:|text-transform|writing-mode|url\(/,
+      );
+    }
   });
 });

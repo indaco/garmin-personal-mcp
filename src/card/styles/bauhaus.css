@@ -1,0 +1,301 @@
+/* Bauhaus: values become flat geometry. The sports are balls resting on a floor, sized by hours;
+   the months and days are dots; the figures stand in circles, leaves and bullets; the year is a
+   sun that rises off the card's edge. Panel ink on the colour tokens (AA in every theme).
+   Shapes use only radii the video's canvas also draws: a radius no larger than half the shorter
+   side (circles, pills, half-pill caps, leaves). */
+:root[data-style="bauhaus"] .slide,
+:root[data-style="bauhaus"] .slide.alt {
+  background: var(--bg);
+  font-family: Futura, "Century Gothic", "Avenir Next", Avenir, system-ui, sans-serif;
+  padding: 46px 24px 24px;
+  gap: 10px;
+}
+/* the floor */
+:root[data-style="bauhaus"] .slide::after {
+  height: 8px;
+  background: var(--text);
+}
+:root[data-style="bauhaus"] .badge {
+  width: 44px;
+  background: var(--c);
+  color: var(--panel);
+}
+:root[data-style="bauhaus"] .head h2 {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+:root[data-style="bauhaus"] .sub {
+  font-size: 16px;
+}
+:root[data-style="bauhaus"] .big {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+:root[data-style="bauhaus"] .unit {
+  color: inherit;
+}
+:root[data-style="bauhaus"] .slide p {
+  margin: 0;
+  font-size: 14px;
+}
+/* figures: four shapes, four colours */
+:root[data-style="bauhaus"] .grid2 {
+  gap: 8px;
+}
+:root[data-style="bauhaus"] .grid2 > div {
+  height: 27cqw;
+  min-height: 84px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 16px;
+  color: var(--panel);
+}
+:root[data-style="bauhaus"] .grid2 .n {
+  font-size: clamp(26px, 9cqw, 40px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+:root[data-style="bauhaus"] .grid2 .l {
+  color: var(--panel);
+  font-size: 13px;
+  line-height: 1.2;
+}
+:root[data-style="bauhaus"] .grid2 > div:nth-child(1) {
+  width: max(27cqw, 84px);
+  padding: 0;
+  align-items: center;
+  border-radius: 50%;
+  background: var(--c);
+}
+:root[data-style="bauhaus"] .grid2 > div:nth-child(2) {
+  border-radius: 0 999px 999px 0;
+  background: var(--warn);
+}
+:root[data-style="bauhaus"] .grid2 > div:nth-child(3) {
+  border-radius: 0 13.5cqw 0 13.5cqw;
+  background: var(--text);
+}
+:root[data-style="bauhaus"] .grid2 > div:nth-child(4) {
+  border-radius: 999px 0 0 999px;
+  padding-left: 13cqw;
+  background: var(--running);
+}
+/* year: the sun off the top and right edges, the year inside it; first in the column, so it overlaps no text (the video paints in DOM order) */
+:root[data-style="bauhaus"] .year {
+  order: -1;
+  align-self: flex-end;
+  width: 96cqw;
+  aspect-ratio: 1;
+  margin: calc(-46px - 24cqw) calc(-24px - 20cqw) 0 0;
+  display: flex;
+  align-items: center;
+  padding: 18cqw 0 0 10cqw;
+  border-radius: 50%;
+  background: var(--c);
+  color: var(--panel);
+  font-weight: 700;
+  font-size: 21cqw;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+:root[data-style="bauhaus"] [data-slide="year"] .sub,
+:root[data-style="bauhaus"] [data-slide="summary"] .sub {
+  font-weight: 700;
+}
+/* sports: balls on the floor, the legend above. The balls are absolute in .split, whose width
+   sets the biggest ball; the legend rows widen back to the full slide. */
+:root[data-style="bauhaus"] [data-slide="sports"] {
+  padding-bottom: 8px;
+}
+:root[data-style="bauhaus"] [data-slide="sports"] .grow:last-child {
+  display: none;
+}
+:root[data-style="bauhaus"] .split {
+  position: relative;
+  width: 50%;
+  gap: 6px;
+  padding-bottom: 56%;
+}
+:root[data-style="bauhaus"] .split > div {
+  width: 200%;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  font-size: 15px;
+  font-weight: 700;
+}
+:root[data-style="bauhaus"] .split em {
+  font-weight: 700;
+}
+:root[data-style="bauhaus"] .split s {
+  position: absolute;
+  bottom: 0;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+:root[data-style="bauhaus"] .split > div:nth-child(1) s {
+  left: 0;
+}
+:root[data-style="bauhaus"] .split > div:nth-child(2) s {
+  left: 104%;
+}
+:root[data-style="bauhaus"] .split > div:nth-child(3) s {
+  left: 104%;
+  bottom: 25cqw;
+}
+:root[data-style="bauhaus"] .split > div:nth-child(4) s {
+  left: 160%;
+}
+:root[data-style="bauhaus"] .split > div:nth-child(5) s {
+  left: 162%;
+  bottom: 19cqw;
+}
+:root[data-style="bauhaus"] .split > div:nth-child(6) s {
+  left: 170%;
+  bottom: 33cqw;
+}
+/* month, weekday: the name in a pill, the values as dots, four to a row */
+:root[data-style="bauhaus"] [data-slide="month"] .big,
+:root[data-style="bauhaus"] [data-slide="weekday"] .big {
+  align-self: flex-start;
+  padding: 0.12em 0.42em 0.16em;
+  border-radius: 999px;
+  background: var(--c);
+  color: var(--panel);
+  font-size: clamp(32px, 11.5cqw, 56px);
+  line-height: 1.1;
+}
+:root[data-style="bauhaus"] .cols,
+:root[data-style="bauhaus"] .cols.months,
+:root[data-style="bauhaus"] .cols.days {
+  height: auto;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+:root[data-style="bauhaus"] .cols span {
+  height: 26cqw;
+  grid-template-rows: minmax(0, 1fr) 16px;
+  justify-items: center;
+  font-size: 12px;
+  color: var(--text);
+}
+:root[data-style="bauhaus"] .cols s {
+  align-self: center;
+  width: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 70%, var(--bg));
+}
+:root[data-style="bauhaus"] .cols s.top {
+  background: var(--c);
+}
+/* streak: the number in a sun off the right edge */
+:root[data-style="bauhaus"] [data-slide="streak"] .big {
+  align-self: flex-end;
+  width: 80cqw;
+  aspect-ratio: 1;
+  margin: 6px calc(-24px - 24cqw) 0 0;
+  display: flex;
+  align-items: center;
+  padding-left: 9cqw;
+  border-radius: 50%;
+  background: var(--c);
+  color: var(--panel);
+  font-size: 21cqw;
+  line-height: 1;
+}
+:root[data-style="bauhaus"] [data-slide="streak"] p:nth-of-type(1) {
+  align-self: flex-start;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg);
+}
+/* longest: the time inside a running track, a stadium */
+:root[data-style="bauhaus"] [data-slide="longest"] .big {
+  padding: 10cqw 6cqw;
+  border-radius: 999px;
+  background: var(--c);
+  color: var(--panel);
+  text-align: center;
+  font-size: clamp(40px, 13.5cqw, 62px);
+  line-height: 1;
+}
+:root[data-style="bauhaus"] [data-slide="longest"] .sub {
+  align-self: center;
+  font-weight: 700;
+  font-size: 18px;
+}
+:root[data-style="bauhaus"] [data-slide="longest"] .foot {
+  align-self: center;
+}
+/* bests: a board of shapes, one a distance */
+:root[data-style="bauhaus"] .pr {
+  align-self: center;
+  width: min(100%, 86cqw);
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+:root[data-style="bauhaus"] .pr > div {
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 6px;
+  border-bottom: 0;
+  text-align: center;
+  color: var(--panel);
+  background: var(--c);
+}
+:root[data-style="bauhaus"] .pr span {
+  font-size: 12px;
+  white-space: nowrap;
+  hyphens: none;
+  font-weight: 700;
+  line-height: 1.2;
+}
+:root[data-style="bauhaus"] .pr b {
+  color: var(--panel);
+  font-size: clamp(22px, 7.5cqw, 32px);
+  font-weight: 700;
+}
+:root[data-style="bauhaus"] .pr small {
+  color: var(--panel);
+  font-size: 12px;
+}
+:root[data-style="bauhaus"] .pr > div:nth-child(1),
+:root[data-style="bauhaus"] .pr > div:nth-child(4) {
+  border-radius: 50%;
+}
+:root[data-style="bauhaus"] .pr > div:nth-child(2) {
+  background: var(--text);
+}
+:root[data-style="bauhaus"] .pr > div:nth-child(3) {
+  border-radius: 0 50% 0 50%;
+  background: var(--warn);
+}
+:root[data-style="bauhaus"] .pr > div:nth-child(4) {
+  background: var(--accent);
+}
+:root[data-style="bauhaus"] .pr > div:nth-child(5) {
+  border-radius: 50% 0 0 50%;
+  background: var(--text);
+}
+/* summary: the sport shares as balls side by side on a line */
+:root[data-style="bauhaus"] .stripe {
+  height: auto;
+  align-items: flex-end;
+  gap: 0;
+  border-radius: 0;
+  overflow: visible;
+  padding-bottom: 6px;
+  border-bottom: 4px solid var(--text);
+}
+:root[data-style="bauhaus"] .stripe i {
+  flex: none;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}

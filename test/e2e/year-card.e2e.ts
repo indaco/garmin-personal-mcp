@@ -1227,8 +1227,9 @@ describe("the built pages", () => {
   });
 
   it("keeps the card page small, and the video code out of the dashboard", () => {
-    // minified; the MP4 and WebM writer (Mediabunny) is most of it: 339 KiB when it came in
-    expect(statSync("dist/year-card.html").size).toBeLessThan(360 * 1024);
+    // minified; the MP4 and WebM writer (Mediabunny) is most of it: 339 KiB when it came in;
+    // the seven style sheets add 35 KiB
+    expect(statSync("dist/year-card.html").size).toBeLessThan(400 * 1024);
     const dashboard = readFileSync("dist/dashboard.html", "utf8");
     for (const word of ["VideoEncoder", "wa.me/", "bsky.app"]) {
       expect(template()).toContain(word);

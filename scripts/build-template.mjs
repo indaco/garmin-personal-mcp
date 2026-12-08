@@ -35,13 +35,19 @@ function build(template, css, script, withId) {
   return withId ? withPageCodeId(page) : page;
 }
 
+// the style sheets of the year card, in the order of STYLES (src/card/card.ts) without classic:
+// test/year-card.test.ts keeps this list in step
+const STYLE_IDS = ["poster", "track", "mono", "topo", "scoreboard", "bauhaus", "watch"];
+const cardStyles = ["src/card/card.css", ...STYLE_IDS.map((id) => `src/card/styles/${id}.css`)]
+  .map((f) => readFileSync(f, "utf8"))
+  .join("");
 const pages = [
   // the dashboard keeps its page code id and lists its modules (Chart.js) for the notices
   ["dist/dashboard.html", "src/page/template.html", minify(styles), "dist/page", true],
   [
     "dist/year-card.html",
     "src/card/template.html",
-    minify(styles.slice(from, to) + readFileSync("src/card/card.css", "utf8")),
+    minify(styles.slice(from, to) + cardStyles),
     "dist/card",
     false,
   ],
