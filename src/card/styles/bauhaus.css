@@ -104,8 +104,9 @@
 :root[data-style="bauhaus"] [data-slide="summary"] .sub {
   font-weight: 700;
 }
-/* sports: balls on the floor, the legend above. The balls are absolute in .split, whose width
-   sets the biggest ball; the legend rows widen back to the full slide. */
+/* sports: balls on the floor, the legend above. The balls are absolute in .split, one slot of it
+   each, side by side: a ball's width is its share of the slot, so the biggest fills its slot and no
+   two meet. --k is the number of slots, at least 2; the legend rows widen back to the full slide. */
 :root[data-style="bauhaus"] [data-slide="sports"] {
   padding-bottom: 8px;
 }
@@ -113,13 +114,27 @@
   display: none;
 }
 :root[data-style="bauhaus"] .split {
+  --k: 2;
   position: relative;
-  width: 50%;
+  width: calc(100% / var(--k));
   gap: 6px;
-  padding-bottom: 56%;
+  /* the floor under the legend, as deep as the biggest ball and a little more */
+  padding-bottom: calc(112% / var(--k));
+}
+:root[data-style="bauhaus"] .split:has(> :nth-child(3)) {
+  --k: 3;
+}
+:root[data-style="bauhaus"] .split:has(> :nth-child(4)) {
+  --k: 4;
+}
+:root[data-style="bauhaus"] .split:has(> :nth-child(5)) {
+  --k: 5;
+}
+:root[data-style="bauhaus"] .split:has(> :nth-child(6)) {
+  --k: 6;
 }
 :root[data-style="bauhaus"] .split > div {
-  width: 200%;
+  width: calc(100% * var(--k));
   grid-template-columns: 22px minmax(0, 1fr) auto;
   font-size: 15px;
   font-weight: 700;
@@ -130,32 +145,28 @@
 :root[data-style="bauhaus"] .split s {
   position: absolute;
   bottom: 0;
+  left: 0;
   height: auto;
   aspect-ratio: 1;
   border-radius: 50%;
 }
-:root[data-style="bauhaus"] .split > div:nth-child(1) s {
-  left: 0;
-}
 :root[data-style="bauhaus"] .split > div:nth-child(2) s {
-  left: 104%;
+  left: 100%;
 }
 :root[data-style="bauhaus"] .split > div:nth-child(3) s {
-  left: 104%;
-  bottom: 25cqw;
+  left: 200%;
 }
 :root[data-style="bauhaus"] .split > div:nth-child(4) s {
-  left: 160%;
+  left: 300%;
 }
 :root[data-style="bauhaus"] .split > div:nth-child(5) s {
-  left: 162%;
-  bottom: 19cqw;
+  left: 400%;
 }
 :root[data-style="bauhaus"] .split > div:nth-child(6) s {
-  left: 170%;
-  bottom: 33cqw;
+  left: 500%;
 }
-/* month, weekday: the name in a pill, the values as dots, four to a row */
+/* month, weekday: the name in a pill, the values as dots on one row. A dot's height is its share
+   of the dot's cell, which is as tall as its column is wide: the biggest dot fills its column. */
 :root[data-style="bauhaus"] [data-slide="month"] .big,
 :root[data-style="bauhaus"] [data-slide="weekday"] .big {
   align-self: flex-start;
@@ -166,15 +177,21 @@
   font-size: clamp(32px, 11.5cqw, 56px);
   line-height: 1.1;
 }
-:root[data-style="bauhaus"] .cols,
-:root[data-style="bauhaus"] .cols.months,
-:root[data-style="bauhaus"] .cols.days {
+:root[data-style="bauhaus"] .cols {
+  --gap: 4px;
   height: auto;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: var(--gap);
+}
+:root[data-style="bauhaus"] .cols.months {
+  --n: 12;
+}
+:root[data-style="bauhaus"] .cols.days {
+  --n: 7;
+  --gap: 8px;
 }
 :root[data-style="bauhaus"] .cols span {
-  height: 26cqw;
+  /* the slide's width less its padding and the gaps, a column; then the gap and the label */
+  height: calc((100cqw - 48px - (var(--n) - 1) * var(--gap)) / var(--n) + 20px);
   grid-template-rows: minmax(0, 1fr) 16px;
   justify-items: center;
   font-size: 12px;
@@ -183,6 +200,7 @@
 :root[data-style="bauhaus"] .cols s {
   align-self: center;
   width: auto;
+  max-width: 100%;
   aspect-ratio: 1;
   border-radius: 50%;
   background: color-mix(in srgb, var(--text) 70%, var(--bg));

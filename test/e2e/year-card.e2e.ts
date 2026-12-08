@@ -5,7 +5,7 @@ import type { Browser, Frame, Page } from "playwright-core";
 import { build } from "tsdown";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CARD_BUILT_IN } from "../../src/card/i18n/built-in";
-import { STYLES } from "../../src/card/card";
+import { STYLES, type StyleId } from "../../src/card/card";
 import { cardEn } from "../../src/card/i18n/en";
 import { BUILT_IN } from "../../src/page/i18n/built-in";
 import type { Settings } from "../../src/page/settings";
@@ -782,11 +782,11 @@ const LOG_TEXTS = `{
     return stroke.apply(this, path);
   };
 }`;
-/** Makes the video of a card, and gives what it drew. */
-async function drawnIn(card: YearCard, settings: Settings = {}) {
+/** Makes the video of a card, in a style if given, and gives what it drew. */
+async function drawnIn(card: YearCard, settings: Settings = {}, style?: StyleId) {
   const { page } = await openCard(cardFile(card, settings), {
     reducedMotion: "reduce",
-    init: LOG_TEXTS,
+    init: style ? `${LOG_TEXTS} localStorage.setItem("garmin-card-style", "${style}");` : LOG_TEXTS,
   });
   await page.click(".ctl .video");
   await page.waitForSelector("dialog.vdlg[open]");
@@ -1113,6 +1113,176 @@ describe("the video", () => {
     expect(await status(page)).toBe("");
     expect(await busy(page)).toEqual([false, false]);
     await release(page);
+  });
+});
+
+/** The texts and hatched months of the shown slide that lie outside the card, for `$eval`. */
+function offCard(card: Element): string[] {
+  const slide = card.querySelector("[data-slide].on")!;
+  // the texts rise into place, even with reduced motion: measure where they end
+  for (const a of slide.getAnimations({ subtree: true })) a.finish();
+  const box = card.getBoundingClientRect();
+  const off = (q: DOMRect) =>
+    q.left < box.left - 1 ||
+    q.right > box.right + 1 ||
+    q.top < box.top - 1 ||
+    q.bottom > box.bottom + 1;
+  const out = [...slide.querySelectorAll("s.none")]
+    .filter((e) => off(e.getBoundingClientRect()))
+    .map(() => "a hatched month");
+  const walk = document.createTreeWalker(slide, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    if (node.textContent!.trim() && [...range.getClientRects()].some(off))
+      out.push(node.textContent!);
+  }
+  return out;
+}
+
+/** The pairs of texts or shapes of the shown sports slide that lie on each other, for `$eval`. */
+function sportsOverlaps(slide: Element): string[] {
+  for (const a of slide.getAnimations({ subtree: true })) a.finish();
+  const boxes = [...slide.querySelectorAll(".split span, .split em, .split s")].map(
+    (e) => [e.textContent || e.tagName, e.getBoundingClientRect()] as const,
+  );
+  return boxes.flatMap(([a, p], i) =>
+    boxes
+      .slice(i + 1)
+      .filter(
+        ([, q]) =>
+          p.left < q.right - 1 &&
+          q.left < p.right - 1 &&
+          p.top < q.bottom - 1 &&
+          q.top < p.bottom - 1,
+      )
+      .map(([b]) => `${a} on ${b}`),
+  );
+}
+
+/** Opens a card in a style and a language, at 320 px. */
+const openStyled = (card: YearCard, style: StyleId, lang = "de") =>
+  openCard(cardFile(card, { languages: [lang] }), {
+    reducedMotion: "reduce",
+    viewport: { width: 320, height: 900 },
+    init: `localStorage.setItem("garmin-card-style", "${style}");`,
+  });
+
+describe("the styles", () => {
+  /** A partial year with the longest words and figures of the card. */
+  const stress: YearCard = {
+    ...partial,
+    months: partial.months.map((m) => (m.month === "2025-09" ? { ...m, hours: 30 } : m)),
+    biggestMonth: { month: "2025-09", hours: 30 },
+    weekdays: [20, 25, 20, 40, 10, 30, 35],
+    topWeekday: 3,
+    longest: { ...full.longest!, hours: 45_296 / 3600 },
+    bests: full.bests.map((b) => ({ ...b, time: "12:34:56" })),
+  };
+  const empty: YearCard = {
+    ...full,
+    sports: [],
+    totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
+  };
+  const SPORTS = ["running", "cycling", "strengthTraining", "swimming", "racket", "hiking"];
+  it.each(STYLES)(
+    "keeps every text of every slide inside the card in the %s style, in German at 320 px",
+    async (style) => {
+      const { page, errors } = await openStyled(stress, style);
+      expect(await page.$$eval(".big", (els) => els.map((e) => e.textContent))).toEqual(
+        expect.arrayContaining(["September", "Donnerstag", "12:34:56"]),
+      );
+      expect(await page.$$eval("[data-slide] .cov", (els) => els.length)).toBe(2);
+      const problems: string[] = [];
+      for (const id of await slides(page)) {
+        expect(await shown(page)).toBe(id);
+        for (const text of await page.$eval(".card", offCard)) problems.push(`${id}: ${text}`);
+        await page.keyboard.press("ArrowRight");
+      }
+      expect(problems).toEqual([]);
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it("keeps the text of a year without sessions inside the card in every style", async () => {
+    const { page, errors } = await openStyled(empty, "classic");
+    expect(await slides(page)).toEqual(["empty"]);
+    const problems: string[] = [];
+    for (const style of STYLES) {
+      await pick(page, "style", `[data-id=${style}]`);
+      expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe(style);
+      for (const text of await page.$eval(".card", offCard)) problems.push(`${style}: ${text}`);
+    }
+    expect(problems).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it.each(
+    (["scoreboard", "bauhaus"] as const).flatMap((style) =>
+      [1, 2, 3, 4, 5, 6].map((count) => [count, style] as const),
+    ),
+  )("keeps %i sports apart and inside the card in the %s style", async (count, style) => {
+    const sports = SPORTS.slice(0, count).map((sport, i) => ({
+      sport,
+      sessions: 10,
+      km: null,
+      hours: 60 - i * 10,
+    }));
+    const { page, errors } = await openStyled({ ...full, sports }, style);
+    await page.keyboard.press("ArrowRight");
+    expect(await shown(page)).toBe("sports");
+    expect(await page.$$("[data-slide=sports] .split > div")).toHaveLength(count);
+    expect(await page.$eval(".card", offCard)).toEqual([]);
+    expect(await page.$eval("[data-slide=sports]", sportsOverlaps)).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it.each(STYLES)("draws the texts of every slide in the video in the %s style", async (style) => {
+    const { page, texts: drawn, strokes } = await drawnIn(full, {}, style);
+    for (const text of ["2025", "1,500", "180", cardEn["card.sessions"]])
+      expect(drawn).toContain(text);
+    // the distance passes through values between 0 and its end
+    const km = drawn.map((t) => Number(t.replaceAll(",", ""))).filter((x) => x > 200 && x < 1500);
+    expect(km.length).toBeGreaterThan(3);
+    // the texts of each slide on the page are drawn
+    const texts = await page.$$eval("[data-slide] .anim, [data-slide] h2", (els) =>
+      els.map((e) => (e as HTMLElement).innerText.trim()).filter(Boolean),
+    );
+    const all = drawn.join(" ");
+    for (const t of texts) for (const w of t.split(/\s+/)) expect(all).toContain(w);
+    // a whole year has no hatched month
+    expect(strokes).toBe(0);
+  });
+
+  it.each(STYLES)("draws a partial year in the video in the %s style", async (style) => {
+    const { page, texts, strokes } = await drawnIn(partial, {}, style);
+    // 3 months, several lines each, in each frame of the month slide
+    expect(strokes).toBeGreaterThan(3 * 90);
+    const cov = await page.$eval("[data-slide] .cov", (e) => e.textContent!);
+    for (const w of cov.split(/\s+/)) expect(texts.join(" ")).toContain(w);
+  });
+
+  it("lays the bauhaus month dots on one row", async () => {
+    const { page } = await openStyled(full, "bauhaus", "en");
+    for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowRight");
+    expect(await shown(page)).toBe("month");
+    const dots = await page.$$eval("[data-slide=month] .cols.months span", (els) => {
+      for (const a of els[0].closest("[data-slide]")!.getAnimations({ subtree: true })) a.finish();
+      return els.map((e) => {
+        const s = e.querySelector("s")!.getBoundingClientRect();
+        return {
+          top: e.getBoundingClientRect().top,
+          area: s.width * s.height,
+          isTop: e.querySelector("s.top") !== null,
+        };
+      });
+    });
+    expect(dots).toHaveLength(12);
+    expect(new Set(dots.map((d) => Math.round(d.top))).size).toBe(1);
+    const biggest = Math.max(...dots.map((d) => d.area));
+    expect(dots.find((d) => d.isTop)!.area).toBe(biggest);
+    // a smaller value gives a smaller dot
+    expect(dots[0].area).toBeLessThan(biggest / 2);
   });
 });
 

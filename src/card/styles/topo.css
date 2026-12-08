@@ -51,7 +51,8 @@
 }
 /* year and summary: the figures in the sky, the year or the sport shares as the ground */
 :root[data-style="topo"] .year {
-  padding: 18px 24px 0;
+  /* the bottom padding keeps the figures' descent inside the card */
+  padding: 18px 24px 0.14em;
   background: var(--c);
   color: var(--panel);
   font-weight: 800;
