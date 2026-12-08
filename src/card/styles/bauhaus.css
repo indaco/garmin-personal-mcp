@@ -62,11 +62,13 @@
   font-size: 13px;
   line-height: 1.2;
 }
+/* a circle that grows into a pill when the hours are long ("1.234") */
 :root[data-style="bauhaus"] .grid2 > div:nth-child(1) {
-  width: max(27cqw, 84px);
-  padding: 0;
+  justify-self: start;
+  min-width: max(27cqw, 84px);
+  padding: 0 12px;
   align-items: center;
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--c);
 }
 :root[data-style="bauhaus"] .grid2 > div:nth-child(2) {
@@ -79,7 +81,6 @@
 }
 :root[data-style="bauhaus"] .grid2 > div:nth-child(4) {
   border-radius: 999px 0 0 999px;
-  padding-left: 13cqw;
   background: var(--running);
 }
 /* year: the sun off the top and right edges, the year inside it; first in the column, so it overlaps no text (the video paints in DOM order) */
@@ -332,7 +333,7 @@
   min-height: 0;
 }
 :root[data-style="bauhaus"] .card.square .grid2 > div:nth-child(1) {
-  width: 72px;
+  min-width: 72px;
 }
 :root[data-style="bauhaus"] .card.square .grid2 .n {
   font-size: 26px;

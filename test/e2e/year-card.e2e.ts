@@ -1219,7 +1219,10 @@ describe("the video", () => {
   });
 });
 
-/** The texts and hatched months of the shown slide that lie outside the card, for `$eval`. */
+/**
+ * The texts and hatched months of the shown slide that lie outside the card, and the texts of a
+ * figure that run out of the sides of its own shape or tile, for `$eval`.
+ */
 function offCard(card: Element): string[] {
   const slide = card.querySelector("[data-slide].on")!;
   // the texts rise into place, even with reduced motion: measure where they end
@@ -1237,8 +1240,13 @@ function offCard(card: Element): string[] {
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     const range = document.createRange();
     range.selectNodeContents(node);
-    if (node.textContent!.trim() && [...range.getClientRects()].some(off))
-      out.push(node.textContent!);
+    const rects = [...range.getClientRects()];
+    const figure = node.parentElement!.closest(".grid2 > div")?.getBoundingClientRect();
+    if (!node.textContent!.trim()) continue;
+    if (rects.some(off)) out.push(node.textContent!);
+    // across only: a text box is as high as its font, taller than a figure set at line-height 1
+    else if (figure && rects.some((q) => q.left < figure.left - 1 || q.right > figure.right + 1))
+      out.push(`${node.textContent!} out of its figure`);
   }
   return out;
 }
@@ -1287,13 +1295,24 @@ describe("the styles", () => {
     sports: [],
     totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
   };
+  /** The stress card of a heavy year: the longest figures a real year can have. */
+  const bigTotals: YearCard = {
+    ...stress,
+    totals: { sessions: 999, activeDays: 365, km: 12_345, hours: 1234, ascentM: 123_456 },
+    longest: { ...stress.longest!, hours: 86_399 / 3600 },
+  };
   const SPORTS = ["running", "cycling", "strengthTraining", "swimming", "racket", "hiking"];
-  it.each(STYLES)(
-    "keeps every text of every slide inside the card in the %s style, in German at 320 px",
-    async (style) => {
-      const { page, errors } = await openStyled(stress, style);
+  it.each(
+    STYLES.flatMap((style) => [
+      [style, "the stress values", stress, "12:34:56"] as const,
+      [style, "big totals", bigTotals, "23:59:59"] as const,
+    ]),
+  )(
+    "keeps every text of every slide inside the card in the %s style, in German at 320 px, with %s",
+    async (style, _, card, longest) => {
+      const { page, errors } = await openStyled(card, style);
       expect(await page.$$eval(".big", (els) => els.map((e) => e.textContent))).toEqual(
-        expect.arrayContaining(["September", "Donnerstag", "12:34:56"]),
+        expect.arrayContaining(["September", "Donnerstag", longest]),
       );
       expect(await page.$$eval("[data-slide] .cov", (els) => els.length)).toBe(2);
       const problems: string[] = [];
@@ -1316,6 +1335,7 @@ describe("the styles", () => {
         ["partial", stress],
         // one sport: the biggest share of the sports bar
         ["one sport", { ...stress, sports: stress.sports.slice(0, 1) }],
+        ["big totals", bigTotals],
         ["empty", empty],
       ] as const) {
         const { page, errors } = await openStyled(card, style);
