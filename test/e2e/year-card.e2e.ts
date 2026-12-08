@@ -9,7 +9,7 @@ import { cardEn } from "../../src/card/i18n/en";
 import { BUILT_IN } from "../../src/page/i18n/built-in";
 import type { Settings } from "../../src/page/settings";
 import { cardPage, type YearCard } from "../../src/year-card";
-import { closePages, launch, open } from "./page";
+import { bestsProblems, closePages, launch, open } from "./page";
 
 let browser: Browser;
 let host: string;
@@ -164,6 +164,54 @@ describe("the card page", () => {
       els.map((e) => e.textContent),
     );
     expect(rows).toEqual(["5 km22:10was 23:05", "10 km47:00first of the year"]);
+  });
+
+  // The bests had three columns, and on a phone an h:mm:ss time ran over "first of the year":
+  // each language, with all six distances and the longest times and captions, on cards of 232 px
+  // (a 320 px phone on the site), 288, 343 and 420 px (the width the video lays a slide out at).
+  const ALL_BESTS = ["1k", "mile", "5k", "10k", "half", "marathon"];
+  const LANGS = ["en", ...Object.keys(CARD_BUILT_IN)];
+  describe.each([
+    ["an earlier time", "10:59:59"],
+    ["no earlier time", null],
+  ])("the bests with %s", (_, beat) => {
+    const card: YearCard = {
+      ...full,
+      bests: ALL_BESTS.map((distance) => ({
+        distance,
+        date: "2025-04-01",
+        time: "10:59:59",
+        beat,
+      })),
+    };
+    it.each(LANGS.flatMap((lang) => [264, 320, 375, 460].map((width) => [lang, width] as const)))(
+      "keeps each text apart and every row on the card, in %s at %i px",
+      async (lang, width) => {
+        const { page, errors } = await openCard(cardFile(card, { languages: [lang] }), {
+          reducedMotion: "reduce",
+          // tall enough that the width sets the card's size
+          viewport: { width, height: 900 },
+        });
+        for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+        expect(await shown(page)).toBe("bests");
+        const problems = await page.$eval("[data-slide=bests]", bestsProblems);
+        expect(problems).toEqual([]);
+        expect(await page.$$("[data-slide=bests] .pr > div")).toHaveLength(6);
+        expect(errors).toEqual([]);
+      },
+    );
+  });
+
+  it("puts the earlier time under the new one, both on the right", async () => {
+    const { page } = await openCard(cardFile());
+    for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+    const [name, time, note] = await page.$$eval(
+      "[data-slide=bests] .pr > div:first-child > *",
+      (els) => els.map((e) => e.getBoundingClientRect().toJSON() as DOMRect),
+    );
+    expect(note.top).toBeGreaterThanOrEqual(time.bottom - 1);
+    expect(Math.abs(note.right - time.right)).toBeLessThan(1);
+    expect(name.right).toBeLessThan(time.left);
   });
 
   it("shows a session without distance with its sport only", async () => {

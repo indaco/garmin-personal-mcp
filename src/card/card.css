@@ -282,24 +282,38 @@ main {
 }
 .pr {
   display: grid;
-  gap: 10px;
+  /* the sizes follow the card down from 420 px: six rows fit the card of a 320 px phone screen */
+  gap: clamp(3px, 1.4cqw, 6px);
+  /* the earlier time goes under the new one: three columns left no room for an h:mm:ss time on a phone */
   & > div {
     display: grid;
-    grid-template-columns: 6.5em 1fr auto;
-    align-items: baseline;
-    gap: 10px;
+    grid-template-columns: 1fr auto;
+    gap: 0 10px;
     border-bottom: 1px solid var(--line);
-    padding-bottom: 8px;
+    padding-bottom: clamp(3px, 1.4cqw, 6px);
+  }
+  & span {
+    font-size: clamp(13px, 3.8cqw, 16px);
+    /* a long name ("Halbmarathon") breaks on a narrow card, hyphenated where the browser can */
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    grid-row: span 2;
+    align-self: center;
+  }
+  & b,
+  & small {
+    justify-self: end;
+    line-height: 1.15;
   }
   & b {
-    font-size: 26px;
+    font-size: clamp(18px, 6.2cqw, 26px);
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     color: var(--c);
   }
   & small {
     color: var(--muted);
-    font-size: 13px;
+    font-size: clamp(11px, 3.1cqw, 13px);
     white-space: nowrap;
   }
 }

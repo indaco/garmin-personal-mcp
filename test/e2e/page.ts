@@ -69,6 +69,36 @@ export async function open(
 
 export const launch = () => chromium.launch();
 
+/** What is wrong with the rows of the bests slide of a year card, for `$eval`: a text wider than its
+ * element (the old time ran out of its column), texts on each other, or a row out of the card. */
+export function bestsProblems(slide: Element): string[] {
+  const out: string[] = [];
+  const range = document.createRange();
+  // the bar at the foot of the slide (.slide::after) is 8 px high
+  const floor = slide.getBoundingClientRect().bottom - 8;
+  for (const row of slide.querySelectorAll(".pr > div")) {
+    const what = row.textContent;
+    const box = row.getBoundingClientRect();
+    const els = [...row.children];
+    const rects = els.map((e) => e.getBoundingClientRect());
+    for (const [i, el] of els.entries()) {
+      range.selectNodeContents(el);
+      if (range.getBoundingClientRect().width > rects[i].width + 0.5)
+        out.push(`${what}: ${el.tagName} too wide`);
+      if (rects[i].left < box.left || rects[i].right > box.right)
+        out.push(`${what}: ${el.tagName} out of row`);
+      for (const [j, r] of rects.entries()) {
+        const q = rects[i];
+        const apart =
+          q.right <= r.left || r.right <= q.left || q.bottom <= r.top || r.bottom <= q.top;
+        if (j > i && !apart) out.push(`${what}: ${el.tagName} on ${els[j].tagName}`);
+      }
+    }
+    if (box.bottom > floor) out.push(`${what}: below the card`);
+  }
+  return out;
+}
+
 /** Closes the pages of a test. Each test opens a new context, and open contexts stay in the browser
  * until it closes: the 300 tests of a file filled the 16 GB of the CI runner, which then stopped. */
 export const closePages = (browser: Browser | undefined) =>
