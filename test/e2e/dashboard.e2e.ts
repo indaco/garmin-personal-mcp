@@ -2082,6 +2082,9 @@ const SPORT_TOKENS = [
   "swimming",
   "racket",
   "generic",
+  "hiit",
+  "ball",
+  "snow",
 ];
 
 /** The sport colours and the panel of a theme, as RGB: a 1 px canvas turns any CSS colour into RGB. */
@@ -2117,8 +2120,41 @@ function contrast(a: number[], b: number[]): number {
   return (x + 0.05) / (y + 0.05);
 }
 
+/** The OKLab coordinates of an RGB colour: a distance there follows how different two colours look. */
+function oklab(c: number[]): number[] {
+  const [r, g, b] = c.map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
 describe("chart colours", () => {
-  it("gives each theme its own sport colours, all different and with 3:1 contrast against the tile", async () => {
+  it("keeps the sport colours of each theme far enough apart to tell them apart in a chart", async () => {
+    const { page, errors } = await open(browser, pageFile());
+    const close: string[] = [];
+    for (const { id } of THEMES.filter((x) => x.id !== "system")) {
+      const lab = (await themeColours(page, id)).sports.map(oklab);
+      lab.forEach((a, i) =>
+        lab.slice(i + 1).forEach((b, k) => {
+          const d = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+          if (d < 0.05)
+            close.push(`${id} ${SPORT_TOKENS[i]} ${SPORT_TOKENS[i + 1 + k]}: ${d.toFixed(3)}`);
+        }),
+      );
+    }
+    expect(close).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it("gives each theme its own sport colours, all different and with 3:1 contrast against the tile, 7:1 in a high-contrast theme", async () => {
     const { page, errors } = await open(browser, pageFile());
     const palettes: Record<string, string> = {};
     const failures: string[] = [];
@@ -2129,7 +2165,8 @@ describe("chart colours", () => {
         failures.push(`${id}: two sports share a colour`);
       sports.forEach((c, i) => {
         const r = contrast(c, panel);
-        if (r < 3) failures.push(`${id} ${SPORT_TOKENS[i]}: ${r.toFixed(2)}:1`);
+        if (r < (id.startsWith("hc") ? 7 : 3))
+          failures.push(`${id} ${SPORT_TOKENS[i]}: ${r.toFixed(2)}:1`);
       });
     }
     expect(failures).toEqual([]);

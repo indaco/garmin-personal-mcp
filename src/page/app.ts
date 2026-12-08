@@ -29,7 +29,7 @@ import {
 } from "./charts";
 import { announce, h, keepFocus } from "./dom";
 import { dragTile, keyMove, resizeTile } from "./edit-drag";
-import { icon, logo } from "./icons";
+import { colourToken, icon, logo } from "./icons";
 import { screen, toggleFullscreen } from "./mcp-app";
 import {
   addLanguages,
@@ -801,7 +801,7 @@ function tabBar(data: Data): HTMLElement {
           "data-tab": tab,
           "aria-selected": String(tab === view.tab),
           tabindex: tab === view.tab ? "0" : "-1",
-          class: `tab tab-${tab}`,
+          class: `tab tab-${tab}${isActivityTab(tab) && tab !== "all" ? ` c-${colourToken(tab)}` : ""}`,
           onclick: () => select(tab),
         },
         icon(tab),
@@ -1134,7 +1134,7 @@ function ctxFor(data: Data, inst: Instance): Ctx {
         height,
         ctx.weeks.map((w) => weekLabel(ctx, w)),
       ),
-    color: (name: string) => token(name) || token("generic"),
+    color: (name: string) => token(name) || token(colourToken(name)),
     text: (key, params = {}) =>
       (widgetText(widget(inst.widget)?.texts, lang, key) ?? key).replace(
         /\{(\w+)\}/g,

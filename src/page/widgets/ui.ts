@@ -4,7 +4,7 @@ import type { Totals } from "../../analytics/metrics";
 import { h } from "../dom";
 import { en } from "../i18n/en";
 import type { Key, T } from "../i18n";
-import { icon } from "../icons";
+import { colourToken, icon } from "../icons";
 import type { Ctx } from "../registry";
 import { store } from "../theme";
 
@@ -147,7 +147,7 @@ export function sessionTable(
 /** The type of an activity with its icon (decorative) and label. */
 export function typeCell(ctx: Ctx, a: Activity): HTMLElement {
   const g = groupOf(a);
-  return h("span", { class: `type type-${g}` }, icon(g), typeName(ctx.t, g));
+  return h("span", { class: `type type-${g} c-${colourToken(g)}` }, icon(g), typeName(ctx.t, g));
 }
 
 /** A week label; the last week is marked with * while it is in progress. */

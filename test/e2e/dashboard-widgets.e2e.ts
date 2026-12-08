@@ -665,6 +665,40 @@ describe("walk, hike, bike, swim and racket sport boards", () => {
     expect(await d("alpineSkiing")).not.toBe(await d("generic"));
   });
 
+  it("colours a sport icon in its tab and its table, and a family sport in the family colour", async () => {
+    const { page, errors } = await open(browser, more(), { hash: "#alpineSkiing" });
+    const colour = (selector: string) => page.$eval(selector, (el) => getComputedStyle(el).color);
+    const token = (name: string) =>
+      page.evaluate((n) => {
+        const el = document.body.appendChild(document.createElement("i"));
+        el.style.color = `var(--${n})`;
+        const value = getComputedStyle(el).color;
+        el.remove();
+        return value;
+      }, name);
+    expect(await colour("[data-tab=running] .icon")).toBe(await token("running"));
+    expect(await colour("[data-tab=alpineSkiing] .icon")).toBe(await token("snow"));
+    expect(await colour("[data-tab=generic] .icon")).toBe(await token("generic"));
+    expect(await colour(".type-alpineSkiing .icon")).toBe(await token("snow"));
+    expect(await token("snow")).not.toBe(await token("generic"));
+    // the bars of the sport on the All board
+    await page.click("[data-tab=all]");
+    const bar = await page.evaluate(
+      () =>
+        Object.values(window.Chart!.instances)
+          .flatMap((c) => c.data.datasets)
+          .find((d) => d.label === "Alpine skiing")?.backgroundColor,
+    );
+    expect(bar).toBe(
+      await page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue("--snow").trim(),
+      ),
+    );
+    await page.click("[data-tab=running]");
+    expect(await colour(".type-running .icon")).toBe(await token("running"));
+    expect(errors).toEqual([]);
+  });
+
   it("gives a new sport the board of the Other tab", async () => {
     const { page, errors } = await open(browser, more(), { hash: "#alpineSkiing" });
     expect(await tiles(page)).toEqual([
