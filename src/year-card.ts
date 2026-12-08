@@ -215,7 +215,7 @@ export function registerYearCard(
       description: [
         "A shareable card of a calendar year, from the local cache, with no Garmin call: animated slides",
         "(hours, km, sessions, sports, the biggest month, streaks, the longest session, running bests,",
-        "the favourite weekday) and buttons that save it as an image. It has no activity names, places,",
+        "the favourite weekday) and buttons that save it as a video or an image. It has no activity names, places,",
         "loads, HRV or resting HR. Writes the card as a file, garmin-year-<year>.html in the data dir, and",
         "shows it in the chat in clients that show apps. Returns the file path and `missing`, the days of",
         "the year before today that the cache does not have: the card then says which days it covers. To add them,",

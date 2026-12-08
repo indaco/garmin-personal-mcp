@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, Frame, Page } from "playwright-core";
@@ -71,6 +71,15 @@ const full: YearCard = {
   topWeekday: 5,
   topTimeOfDay: "morning",
 };
+/** A card of March to November only. */
+const partial: YearCard = {
+  ...full,
+  complete: false,
+  covered: { from: "2025-03-01", to: "2025-11-30" },
+  months: MONTHS.map((m, i) => (i < 2 || i === 11 ? { ...m, covered: "none", hours: null } : m)),
+  biggestMonth: { month: "2025-11", hours: 20 },
+};
+
 const ALL_SLIDES = ["year", "sports", "month", "streak", "longest", "bests", "weekday", "summary"];
 
 /** A card file, filled as the server fills it. */
@@ -90,6 +99,12 @@ const slides = (page: Page | Frame) =>
   page.$$eval("[data-slide]", (els) => els.map((e) => (e as HTMLElement).dataset.slide));
 const shown = (page: Page | Frame) =>
   page.$eval("[data-slide].on", (e) => (e as HTMLElement).dataset.slide);
+
+/** Opens a menu of the controls and picks an entry. */
+async function pick(page: Page | Frame, button: string, entry: string): Promise<void> {
+  await page.click(`.ctl .${button}`);
+  await page.click(`.menu:popover-open ${entry}`);
+}
 
 describe("the card page", () => {
   it("shows every slide that has data, in order, with the first one shown", async () => {
@@ -171,16 +186,7 @@ describe("the card page", () => {
   });
 
   it("says which days the card covers, and hatches the months without data", async () => {
-    const card: YearCard = {
-      ...full,
-      complete: false,
-      covered: { from: "2025-03-01", to: "2025-11-30" },
-      months: MONTHS.map((m, i) =>
-        i < 2 || i === 11 ? { ...m, covered: "none", hours: null } : m,
-      ),
-      biggestMonth: { month: "2025-11", hours: 20 },
-    };
-    const { page } = await openCard(cardFile(card));
+    const { page } = await openCard(cardFile(partial));
     expect(await page.$$eval(".cov", (els) => els.map((e) => e.textContent))).toEqual([
       "Mar 1 to Nov 30 only",
       "Mar 1 to Nov 30 only",
@@ -249,19 +255,50 @@ describe("moving between the slides", () => {
     await page.keyboard.press("Control+ArrowRight");
     await page.keyboard.press("Meta+ArrowRight");
     expect(await shown(page)).toBe("year");
-    await page.click(".save-square");
+    await pick(page, "image", ".save-square");
     await page.waitForSelector("dialog[open]");
     await page.keyboard.press("ArrowRight");
     expect(await shown(page)).toBe("year");
   });
 
-  it("does not move while a menu has the focus", async () => {
+  it("does not move while a menu has the focus: the keys move between its entries", async () => {
     const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }));
-    await page.focus("select[aria-label=Theme]");
+    const focused = () => page.evaluate(() => document.activeElement?.textContent);
+    await page.click(".ctl .theme");
+    const names = await page.$$eval(".menu:popover-open button", (els) =>
+      els.map((e) => e.textContent),
+    );
+    expect(names.length).toBeGreaterThan(2);
+    expect(await focused()).toBe(names[0]);
     await page.keyboard.press("ArrowRight");
+    expect(await focused()).toBe(names[1]);
+    await page.keyboard.press("ArrowDown");
+    expect(await focused()).toBe(names[2]);
     await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowUp");
+    expect(await focused()).toBe(names[0]);
+    // round the ends, and Home and End
+    await page.keyboard.press("ArrowUp");
+    expect(await focused()).toBe(names.at(-1));
+    await page.keyboard.press("ArrowDown");
+    expect(await focused()).toBe(names[0]);
+    await page.keyboard.press("End");
+    expect(await focused()).toBe(names.at(-1));
+    await page.keyboard.press("Home");
+    expect(await focused()).toBe(names[0]);
+    // another key does nothing in the menu, and does not reach the slides
+    await page.keyboard.press("a");
+    expect(await focused()).toBe(names[0]);
     expect(await shown(page)).toBe("year");
+    // Escape closes the menu and gives the focus back to its button
+    await page.keyboard.press("Escape");
+    expect(await page.$(".menu:popover-open")).toBeNull();
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.classList.contains("theme")))
+      .toBe(true);
+    await expect.poll(() => page.getAttribute(".ctl .theme", "aria-expanded")).toBe("false");
+    await page.keyboard.press("ArrowRight");
+    expect(await shown(page)).toBe("sports");
   });
 
   it("moves with a tap on the right or the left part of the card", async () => {
@@ -285,18 +322,23 @@ describe("moving between the slides", () => {
 
   it("pauses with the button and with the space bar", async () => {
     const { page } = await openCard(cardFile());
-    expect(await page.innerText(".pause")).toBe("Pause");
+    const label = () =>
+      page.$eval(".pause", (e) => [e.ariaLabel, e.getAttribute("title"), e.innerHTML]);
+    const [pauseLabel, pauseTitle, pauseIcon] = await label();
+    expect([pauseLabel, pauseTitle]).toEqual(["Pause", "Pause"]);
     await page.click(".pause");
     expect(await page.$eval(".card", (e) => e.classList.contains("paused"))).toBe(true);
-    expect(await page.innerText(".pause")).toBe("Play");
+    const [playLabel, playTitle, playIcon] = await label();
+    expect([playLabel, playTitle]).toEqual(["Play", "Play"]);
+    expect(playIcon).not.toBe(pauseIcon);
     // the space bar on the page toggles; on the focused button it presses the button only once
     await page.$eval(".pause", (e) => (e as HTMLElement).blur());
     await page.keyboard.press(" ");
     expect(await page.$eval(".card", (e) => e.classList.contains("paused"))).toBe(false);
-    expect(await page.innerText(".pause")).toBe("Pause");
+    expect(await label()).toEqual([pauseLabel, pauseTitle, pauseIcon]);
     await page.focus(".pause");
     await page.keyboard.press(" ");
-    expect(await page.innerText(".pause")).toBe("Play");
+    expect((await label())[0]).toBe("Play");
   });
 
   it("pauses while the card is held, without moving to the next slide", async () => {
@@ -341,7 +383,11 @@ describe("saving the image", () => {
     [".save-square", "square", 1080],
   ])("saves %s as a PNG of 1080 wide, and shows it", async (button, kind, height) => {
     const { page, errors } = await openCard(cardFile());
-    const [download] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
+    expect(await page.getAttribute(".ctl .image", "aria-label")).toBe("Save image");
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      pick(page, "image", button),
+    ]);
     expect(download.suggestedFilename()).toBe(`garmin-year-2025-${kind}.png`);
     await page.waitForSelector("dialog[open]");
     await page.waitForFunction(
@@ -380,7 +426,7 @@ describe("saving the image", () => {
           return fill.call(this, text, ...rest);
         };
       });
-      await Promise.all([page.waitForEvent("download"), page.click(".save-story")]);
+      await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
       const drawn = await page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
       expect(drawn).toContain("2025");
       expect(drawn.filter((t) => t.endsWith(" only"))).toEqual(want);
@@ -394,7 +440,7 @@ describe("saving the image", () => {
       totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
     };
     const { page, errors } = await openCard(cardFile(card));
-    await Promise.all([page.waitForEvent("download"), page.click(".save-story")]);
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
     await page.waitForFunction(
       () => document.querySelector<HTMLImageElement>("dialog img")?.complete,
     );
@@ -406,33 +452,626 @@ describe("saving the image", () => {
 describe("the menus", () => {
   it("shows the theme and language menus when the page has more than one of each", async () => {
     const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }));
-    expect(await page.$$eval(".ctl select", (els) => els.map((e) => e.ariaLabel))).toEqual([
-      "Theme",
-      "Language",
-    ]);
-    await page.selectOption("select[aria-label=Theme]", "paper");
+    expect(await page.$$eval(".ctl [aria-haspopup]", (els) => els.map((e) => e.ariaLabel))).toEqual(
+      ["Save image", "Share", "Theme", "Language"],
+    );
+    const checked = () =>
+      page.$$eval(".menu [aria-checked=true]", (els) => els.map((e) => e.textContent));
+    await page.click(".ctl .theme");
+    expect(await page.getAttribute(".ctl .theme", "aria-expanded")).toBe("true");
+    expect(await checked()).toEqual(["Midnight"]);
+    await page.click(".menu:popover-open [data-id=paper]");
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("paper");
     expect(await page.evaluate(() => localStorage.getItem("garmin-theme"))).toBe("paper");
+    expect(await page.$(".menu:popover-open")).toBeNull();
+    await expect.poll(() => page.getAttribute(".ctl .theme", "aria-expanded")).toBe("false");
+    expect(await checked()).toEqual(["Paper"]);
+    // the menu is made once: the second opening shows the same entries
+    await page.click(".ctl .theme");
+    expect(await page.$$(".menu")).toHaveLength(1);
+    expect(await checked()).toEqual(["Paper"]);
   });
 
   it("keeps the shown slide when the language changes", async () => {
     const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }));
     await page.keyboard.press("ArrowRight");
-    await page.selectOption("select[aria-label=Language]", "it");
+    await pick(page, "lang", "[data-id=it]");
     expect(await page.evaluate(() => document.documentElement.lang)).toBe("it");
     expect(await shown(page)).toBe("sports");
+    // the focus stays on the language button of the new controls
+    expect(await page.evaluate(() => document.activeElement?.classList.contains("lang"))).toBe(
+      true,
+    );
     // a card text and a page text, both from the languages block
-    expect(await page.innerText(".save-story")).toBe(CARD_BUILT_IN.it["card.saveStory"]);
+    expect(await page.getAttribute(".ctl .image", "aria-label")).toBe(
+      CARD_BUILT_IN.it["card.image"],
+    );
     expect(await page.innerText(".slide.on")).toContain(BUILT_IN.it["type.running"]);
     expect(await page.evaluate(() => localStorage.getItem("garmin-lang"))).toBe("it");
   });
 
   it("shows no menu with one theme and one language, and drops English when not listed", async () => {
     const { page } = await openCard(cardFile(full, { themes: ["paper"], languages: ["it"] }));
-    expect(await page.$$(".ctl select")).toHaveLength(0);
+    expect(await page.$$(".ctl :is(.theme, .lang)")).toHaveLength(0);
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("paper");
     expect(await page.evaluate(() => document.documentElement.lang)).toBe("it");
   });
+});
+
+/** The metadata of the video in the video window, once loaded. */
+const videoMeta = (page: Page | Frame) =>
+  page.$eval(
+    "dialog.vdlg[open] video",
+    (v: HTMLVideoElement) =>
+      new Promise<{ duration: number; width: number; height: number; autoplay: boolean }>(
+        (done) => {
+          const read = () =>
+            done({
+              duration: v.duration,
+              width: v.videoWidth,
+              height: v.videoHeight,
+              autoplay: v.autoplay,
+            });
+          if (v.readyState >= 1) read();
+          else v.addEventListener("loadedmetadata", read, { once: true });
+        },
+      ),
+  );
+
+const status = (page: Page | Frame) => page.innerText(".status [role=status]");
+const busy = (page: Page | Frame) =>
+  page.$$eval(".status :is(progress, .cancel)", (els) =>
+    els.map((e) => !(e as HTMLElement).hidden),
+  );
+
+/** Waits for the video: it takes about a second, longer than a poll's default. */
+const ready = (page: Page | Frame, text = "The video is ready.") =>
+  expect.poll(() => status(page), { timeout: 20_000 }).toBe(text);
+
+/** Holds the video until the test calls \`release()\`, to act before it is ready. */
+const GATE = `{
+  const ok = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+  const gate = new Promise((r) => (window.release = r));
+  VideoEncoder.isConfigSupported = async (c) => (await gate, ok(c));
+}`;
+const release = (page: Page | Frame) =>
+  page.evaluate(() => (window as unknown as { release: () => void }).release());
+
+/** Holds the end of the video (the encoder's flush) until the test calls \`releaseEnd()\`. */
+const END_GATE = `{
+  const flush = VideoEncoder.prototype.flush;
+  const gate = new Promise((r) => (window.releaseEnd = r));
+  VideoEncoder.prototype.flush = async function () {
+    await gate;
+    await flush.call(this);
+  };
+  // the video's file is its last step: after it only promise callbacks run
+  const B = window.Blob;
+  window.videos = 0;
+  window.Blob = class extends B {
+    constructor(parts, options) {
+      super(parts, options);
+      if (options?.type?.startsWith("video/")) window.videos++;
+    }
+  };
+}`;
+/** Lets a held video end, and waits until its promises have settled. */
+async function releaseEnd(page: Page | Frame): Promise<void> {
+  await page.evaluate(() => (window as unknown as { releaseEnd: () => void }).releaseEnd());
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { videos: number }).videos))
+    .toBe(1);
+  // one task later, every promise callback of that end has run
+  await page.evaluate(() => new Promise((r) => setTimeout(r)));
+}
+
+/** Counts the video encoders made, to see a video made once. */
+const COUNT_ENCODERS = `{
+  const V = window.VideoEncoder;
+  window.encoders = 0;
+  window.shut = 0;
+  window.VideoEncoder = class extends V {
+    constructor(init) { super(init); window.encoders++; }
+    close() { window.shut++; return super.close(); }
+  };
+}`;
+const encoders = (page: Page | Frame) =>
+  page.evaluate(() => (window as unknown as { encoders: number }).encoders);
+
+/** Logs the texts drawn on a canvas of the video's size, and counts its plain strokes (a hatch). */
+const LOG_TEXTS = `{
+  window.drawn = [];
+  window.strokes = 0;
+  const video = (g) => g.canvas.width === 1080 && g.canvas.height === 1920;
+  const fill = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+    if (video(this)) window.drawn.push(text);
+    return fill.call(this, text, ...rest);
+  };
+  const stroke = CanvasRenderingContext2D.prototype.stroke;
+  CanvasRenderingContext2D.prototype.stroke = function (...path) {
+    if (video(this) && path.length === 0) window.strokes++;
+    return stroke.apply(this, path);
+  };
+}`;
+/** Makes the video of a card, and gives what it drew. */
+async function drawnIn(card: YearCard, settings: Settings = {}) {
+  const { page } = await openCard(cardFile(card, settings), {
+    reducedMotion: "reduce",
+    init: LOG_TEXTS,
+  });
+  await page.click(".ctl .video");
+  await page.waitForSelector("dialog.vdlg[open]");
+  const drawn = await page.evaluate(() => {
+    const w = window as unknown as { drawn: string[]; strokes: number };
+    return { texts: w.drawn, strokes: w.strokes };
+  });
+  return { page, ...drawn };
+}
+
+/** The colour of a pixel of the video at a time, and the colours of the page it should have. */
+async function pixels(page: Page, at: number) {
+  return page.$eval(
+    "dialog.vdlg[open] video",
+    async (v: HTMLVideoElement, t) => {
+      v.pause();
+      v.currentTime = t;
+      await new Promise((r) => v.addEventListener("seeked", r, { once: true }));
+      const c = document.createElement("canvas");
+      c.width = 1080;
+      c.height = 1920;
+      const g = c.getContext("2d")!;
+      g.drawImage(v, 0, 0);
+      const px = (x: number, y: number) => [...g.getImageData(x, y, 1, 1).data].slice(0, 3);
+      const slide = document.querySelector("[data-slide]")!;
+      const [pageBg, pageFoot] = [
+        getComputedStyle(document.querySelector(".card")!).backgroundColor,
+        getComputedStyle(slide, "::after").backgroundColor,
+      ].map((css) => css.match(/\d+/g)!.slice(0, 3).map(Number));
+      return { bg: px(4, 1000), foot: px(540, 1914), pageBg, pageFoot };
+    },
+    at,
+  );
+}
+const near = (a: number[], b: number[]) => a.every((x, i) => Math.abs(x - b[i]) <= 16);
+
+describe("the video", () => {
+  it("makes an MP4 story of 1080×1920, 3 s per slide, shows it and saves it", async () => {
+    const { page, errors } = await openCard(cardFile());
+    expect(await page.getAttribute(".ctl .video", "title")).toBe(cardEn["card.videoHint"]);
+    expect(await busy(page)).toEqual([false, false]);
+    await page.click(".ctl .video");
+    expect(await status(page)).toBe("Making the video…");
+    expect(await busy(page)).toEqual([true, true]);
+    await page.waitForSelector("dialog.vdlg[open]");
+    expect(await status(page)).toBe("The video is ready.");
+    expect(await busy(page)).toEqual([false, false]);
+    expect(await page.$eval(".status progress", (p) => (p as HTMLProgressElement).value)).toBe(1);
+    expect(await videoMeta(page)).toEqual({
+      duration: 24,
+      width: 1080,
+      height: 1920,
+      // the page asks for less motion
+      autoplay: false,
+    });
+    expect(await page.innerText("dialog.vdlg p")).toMatch(/^MP4, \d+\.\d MB, 24 s$/);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.click("dialog.vdlg .save-video"),
+    ]);
+    expect(download.suggestedFilename()).toBe("garmin-year-2025.mp4");
+    const bytes = readFileSync((await download.path())!);
+    // a few MB, as the guide says
+    expect(bytes.length).toBeGreaterThan(500_000);
+    expect(bytes.length).toBeLessThan(5_000_000);
+    expect(bytes.subarray(4, 8).toString()).toBe("ftyp");
+    // the window closes, and goes
+    await page.click("dialog.vdlg .close");
+    await expect.poll(() => page.$("dialog.vdlg")).toBeNull();
+    // the page's own policy lets the video play
+    expect(errors).toEqual([]);
+  });
+
+  it("plays the video on its own when the page allows motion", async () => {
+    const { page } = await openCard(cardFile(), {});
+    await page.click(".ctl .pause");
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    expect((await videoMeta(page)).autoplay).toBe(true);
+  });
+
+  it.each(["midnight", "light"])(
+    "draws the slides in the colours of the %s theme, with the foot strip",
+    async (theme) => {
+      const { page } = await openCard(cardFile(), {
+        reducedMotion: "reduce",
+        init: `localStorage.setItem("garmin-theme", "${theme}")`,
+      });
+      await page.click(".ctl .video");
+      await page.waitForSelector("dialog.vdlg[open]");
+      await videoMeta(page);
+      const p = await pixels(page, 2);
+      expect(near(p.bg, p.pageBg), `${p.bg} against ${p.pageBg}`).toBe(true);
+      expect(near(p.foot, p.pageFoot), `${p.foot} against ${p.pageFoot}`).toBe(true);
+      expect(near(p.bg, p.foot)).toBe(false);
+    },
+  );
+
+  it("draws the texts of every slide, and counts the numbers up", async () => {
+    const { page, texts: drawn, strokes } = await drawnIn(full);
+    for (const text of ["2025", "1,500", "180", cardEn["card.sessions"]])
+      expect(drawn).toContain(text);
+    // the distance passes through values between 0 and its end
+    const km = drawn.map((t) => Number(t.replaceAll(",", ""))).filter((x) => x > 200 && x < 1500);
+    expect(km.length).toBeGreaterThan(3);
+    // the texts of each slide on the page are drawn
+    const texts = await page.$$eval("[data-slide] .anim, [data-slide] h2", (els) =>
+      els.map((e) => (e as HTMLElement).innerText.trim()).filter(Boolean),
+    );
+    const all = drawn.join(" ");
+    for (const t of texts.slice(0, 5)) for (const w of t.split(/\s+/)) expect(all).toContain(w);
+    // a whole year has no hatched month
+    expect(strokes).toBe(0);
+  });
+
+  it("hatches the months without data", async () => {
+    const { strokes } = await drawnIn(partial);
+    // 3 months, several lines each, in each frame of the month slide
+    expect(strokes).toBeGreaterThan(3 * 90);
+  });
+
+  it("draws a text on the lines the page wrapped it into", async () => {
+    const text = CARD_BUILT_IN.es["card.weeksRow"];
+    const { page, texts } = await drawnIn(full, { languages: ["es"] });
+    const lines = await page.$eval(
+      "[data-slide=streak]",
+      (s, t) => {
+        s.classList.add("on");
+        const w = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+        for (let node = w.nextNode(); node; node = w.nextNode()) {
+          if (node.textContent !== t) continue;
+          const r = document.createRange();
+          r.selectNodeContents(node);
+          return r.getClientRects().length;
+        }
+        return 0;
+      },
+      text,
+    );
+    expect(lines).toBe(2);
+    expect(texts).not.toContain(text);
+    const parts = [...new Set(texts.filter((t) => t.length > 1 && text.includes(t)))];
+    expect(parts.length).toBeGreaterThanOrEqual(2);
+    expect(parts.some((t) => text.startsWith(t)) && parts.some((t) => text.endsWith(t))).toBe(true);
+  });
+
+  it("falls back to WebM when the browser cannot encode H.264", async () => {
+    const { page, errors } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: `{
+        const ok = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+        VideoEncoder.isConfigSupported = (c) =>
+          c.codec.startsWith("avc") ? Promise.resolve({ supported: false, config: c }) : ok(c);
+      }`,
+    });
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    expect(await page.innerText("dialog.vdlg p")).toMatch(/^WebM, \d+\.\d MB, 24 s$/);
+    expect((await videoMeta(page)).width).toBe(1080);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.click("dialog.vdlg .save-video"),
+    ]);
+    expect(download.suggestedFilename()).toBe("garmin-year-2025.webm");
+    // a WebM file, not an MP4 with another name
+    expect(readFileSync((await download.path())!).readUInt32BE(0)).toBe(0x1a45dfa3);
+    expect(errors).toEqual([]);
+  });
+
+  it.each([
+    ["has no encoder", "delete window.VideoEncoder", cardEn["card.noVideo"]],
+    [
+      "fails to encode",
+      "VideoEncoder.prototype.encode = function () { throw new Error('broken'); }",
+      cardEn["card.videoFailed"],
+    ],
+  ])("says so when the browser %s", async (_, init, text) => {
+    const { page } = await openCard(cardFile(), { reducedMotion: "reduce", init });
+    await page.click(".ctl .video");
+    await ready(page, text);
+    expect(await busy(page)).toEqual([false, false]);
+    expect(await page.$("dialog.vdlg")).toBeNull();
+  });
+
+  it("closes the encoder of a video that fails midway", async () => {
+    const { page } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: `${COUNT_ENCODERS}{
+        const add = CanvasRenderingContext2D.prototype.roundRect;
+        let n = 0;
+        CanvasRenderingContext2D.prototype.roundRect = function (...a) {
+          if (this.canvas.height === 1920 && ++n > 2000) throw new Error("broken");
+          return add.apply(this, a);
+        };
+      }`,
+    });
+    await page.click(".ctl .video");
+    await ready(page, cardEn["card.videoFailed"]);
+    expect(await encoders(page)).toBe(1);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { shut: number }).shut))
+      .toBe(1);
+  });
+
+  it.each([
+    ["Cancel", (page: Page) => page.click(".status .cancel")],
+    ["a change of theme", (page: Page) => pick(page, "theme", "[data-id=paper]")],
+  ])("keeps no video after %s while it ends", async (_, act) => {
+    const { page } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: COUNT_ENCODERS + END_GATE,
+    });
+    await page.click(".ctl .video");
+    // every frame is in: the video is ending
+    await expect
+      .poll(() => page.$eval(".status progress", (p) => (p as HTMLProgressElement).value), {
+        timeout: 20_000,
+      })
+      .toBe(1);
+    await act(page);
+    // at once, before the end: no status, no progress, no Cancel
+    expect(await status(page)).toBe("");
+    expect(await busy(page)).toEqual([false, false]);
+    await releaseEnd(page);
+    expect(await page.$("dialog.vdlg")).toBeNull();
+    expect(await status(page)).toBe("");
+    expect(await busy(page)).toEqual([false, false]);
+    await page.click(".ctl .share");
+    expect(await page.getAttribute(".menu:popover-open a", "aria-disabled")).toBe("true");
+    await page.keyboard.press("Escape");
+    // the next tap makes a new one
+    await page.click(".ctl .video");
+    await page.evaluate(() => (window as unknown as { releaseEnd: () => void }).releaseEnd());
+    await page.waitForSelector("dialog.vdlg[open]");
+    expect(await encoders(page)).toBe(2);
+  });
+
+  it("keeps the new video's status when an older one ends after it", async () => {
+    const { page } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: COUNT_ENCODERS + END_GATE,
+    });
+    await page.click(".ctl .video");
+    await expect
+      .poll(() => page.$eval(".status progress", (p) => (p as HTMLProgressElement).value), {
+        timeout: 20_000,
+      })
+      .toBe(1);
+    // a new theme, and a new video started before the old one ends
+    await pick(page, "theme", "[data-id=paper]");
+    await page.click(".ctl .video");
+    expect(await status(page)).toBe("Making the video…");
+    await releaseEnd(page);
+    expect(await status(page)).toBe("Making the video…");
+    expect(await busy(page)).toEqual([true, true]);
+    await page.waitForSelector("dialog.vdlg[open]");
+    expect(await status(page)).toBe("The video is ready.");
+    expect(await page.$$eval("dialog.vdlg", (d) => d.length)).toBe(1);
+  });
+
+  it("stops with Cancel, and starts again on the next tap", async () => {
+    const { page } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: COUNT_ENCODERS + GATE,
+    });
+    await page.click(".ctl .video");
+    await page.click(".status .cancel");
+    await release(page);
+    await expect.poll(() => busy(page)).toEqual([false, false]);
+    expect(await status(page)).toBe("");
+    expect(await page.$("dialog.vdlg")).toBeNull();
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    // the cancelled one stopped before its encoder
+    expect(await encoders(page)).toBe(1);
+  });
+
+  it("makes the video once, and again after a change of theme or language", async () => {
+    const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }), {
+      reducedMotion: "reduce",
+      init: COUNT_ENCODERS,
+    });
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    await page.click("dialog.vdlg .close");
+    // a second tap while it is ready, and two quick taps on a new one, make no other
+    await page.click(".ctl .video");
+    expect(await busy(page)).toEqual([false, false]);
+    await page.waitForSelector("dialog.vdlg[open]");
+    await page.click("dialog.vdlg .close");
+    expect(await encoders(page)).toBe(1);
+    await page.click(".ctl .share");
+    expect(await page.getAttribute(".menu:popover-open a", "aria-disabled")).toBeNull();
+    await page.keyboard.press("Escape");
+    await pick(page, "theme", "[data-id=paper]");
+    expect(await status(page)).toBe("");
+    expect(
+      await page.$$eval(".needs-video", (els) => els.map((e) => e.getAttribute("aria-disabled"))),
+    ).toEqual(["true", "true", "true", "true"]);
+    await page.click(".ctl .video");
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    expect(await encoders(page)).toBe(2);
+    // two taps while it was made, one window
+    expect(await page.$$eval("dialog.vdlg", (d) => d.length)).toBe(1);
+    await page.click("dialog.vdlg .close");
+    await pick(page, "lang", "[data-id=it]");
+    await page.click(".ctl .share");
+    expect(await page.getAttribute(".menu:popover-open a", "aria-disabled")).toBe("true");
+    await ready(page, CARD_BUILT_IN.it["card.ready"]);
+    expect(await encoders(page)).toBe(3);
+  });
+});
+
+/** Answers the post pages, so a test needs no network. */
+const offline = (page: Page) =>
+  page.context().route(/^https:/, (r) => r.fulfill({ contentType: "text/html", body: "ok" }));
+const NO_SHEET = "delete Navigator.prototype.canShare; delete Navigator.prototype.share;";
+const POSTS = [
+  "https://wa.me/?text=My%202025%20training%20year",
+  "https://x.com/intent/post?text=My%202025%20training%20year",
+  "https://www.threads.com/intent/post?text=My%202025%20training%20year",
+  "https://bsky.app/intent/compose?text=My%202025%20training%20year",
+];
+
+/** A share sheet that logs what it gets, and answers as `how` says. */
+const sheet = (how: "shares" | "closed" | "fails" | "no files") => `{
+  window.shared = [];
+  Navigator.prototype.canShare = (d) => !(${how === "no files"} && d && d.files);
+  Navigator.prototype.share = async (d) => {
+    const f = d.files[0];
+    window.shared.push({ name: f.name, type: f.type, size: f.size, title: d.title, text: d.text });
+    if (${how === "closed"}) throw new DOMException("closed", "AbortError");
+    if (${how === "fails"}) throw new TypeError("no sheet");
+  };
+}`;
+
+describe("sharing the video", () => {
+  it("offers the post links, which wait for the video, then save it and open the post page", async () => {
+    const { page, errors } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: NO_SHEET + GATE,
+    });
+    await offline(page);
+    let opened = 0;
+    let saved = 0;
+    page.context().on("page", () => opened++);
+    page.on("download", () => saved++);
+    await page.click(".ctl .share");
+    const menu = ".menu:popover-open";
+    expect(await page.$(`${menu} .sheet`)).toBeNull();
+    expect(await page.innerText(`${menu} p`)).toBe(cardEn["card.linksNote"]);
+    const entries = await page.$$eval(`${menu} a`, (els) =>
+      els.map((a) => [
+        a.getAttribute("href"),
+        a.getAttribute("target"),
+        a.getAttribute("rel"),
+        a.getAttribute("role"),
+        a.getAttribute("aria-disabled"),
+        a.textContent,
+      ]),
+    );
+    expect(entries).toEqual(
+      POSTS.map((url, i) => [
+        url,
+        "_blank",
+        "noopener noreferrer",
+        "menuitem",
+        "true",
+        ["WhatsApp", "X", "Threads", "Bluesky"][i],
+      ]),
+    );
+    // a tap before the video is ready does nothing
+    // (forced: a menu entry marked disabled is not clickable for Playwright)
+    await page.click(`${menu} a >> nth=0`, { force: true });
+    await release(page);
+    await ready(page);
+    // the tap opened nothing meanwhile
+    expect([opened, saved]).toEqual([0, 0]);
+    expect(await page.getAttribute(`${menu} a >> nth=0`, "aria-disabled")).toBeNull();
+    const [download, popup] = await Promise.all([
+      page.waitForEvent("download"),
+      page.context().waitForEvent("page"),
+      page.click(`${menu} a >> nth=0`),
+    ]);
+    expect(download.suggestedFilename()).toBe("garmin-year-2025.mp4");
+    expect(popup.url()).toBe(POSTS[0]);
+    // the post page gets no link back to the card
+    expect(await popup.evaluate(() => window.opener)).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it("shares the video file through the share sheet", async () => {
+    const { page, errors } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: sheet("shares") + GATE,
+    });
+    await page.click(".ctl .share");
+    const menu = ".menu:popover-open";
+    expect(await page.innerText(`${menu} p`)).toBe(cardEn["card.sheetNote"]);
+    expect(await page.$$eval(`${menu} [role=menuitem]`, (els) => els.length)).toBe(5);
+    expect(await page.getAttribute(`${menu} .sheet`, "aria-disabled")).toBe("true");
+    await page.click(`${menu} .sheet`, { force: true });
+    expect(await page.evaluate(() => (window as unknown as { shared: unknown[] }).shared)).toEqual(
+      [],
+    );
+    await release(page);
+    await ready(page);
+    expect(await page.getAttribute(`${menu} .sheet`, "aria-disabled")).toBeNull();
+    await page.click(`${menu} .sheet`);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { shared: unknown[] }).shared))
+      .toEqual([
+        {
+          name: "garmin-year-2025.mp4",
+          type: "video/mp4",
+          size: expect.any(Number),
+          title: "My 2025 training year",
+          text: "My 2025 training year",
+        },
+      ]);
+    expect(await status(page)).toBe("The video is ready.");
+    expect(errors).toEqual([]);
+  });
+
+  it.each([
+    ["closed", "The video is ready."],
+    ["fails", cardEn["card.shareFailed"]],
+    ["no files", cardEn["card.shareFailed"]],
+  ] as const)("says what happened when the sheet is %s", async (how, text) => {
+    const { page } = await openCard(cardFile(), { reducedMotion: "reduce", init: sheet(how) });
+    await page.click(".ctl .share");
+    await ready(page);
+    await page.click(".menu:popover-open .sheet");
+    await expect.poll(() => status(page)).toBe(text);
+  });
+
+  it.each(["image", "share", "theme", "lang"])("closes the %s menu on a second tap", async (b) => {
+    const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }));
+    await page.click(`.ctl .${b}`);
+    expect(await page.$$(".menu:popover-open")).toHaveLength(1);
+    await page.click(`.ctl .${b}`);
+    expect(await page.$$(".menu:popover-open")).toHaveLength(0);
+    await expect.poll(() => page.getAttribute(`.ctl .${b}`, "aria-expanded")).toBe("false");
+    await page.click(`.ctl .${b}`);
+    expect(await page.$$(".menu:popover-open")).toHaveLength(1);
+    // a press on the button, released off it: the menu closes, and a key opens it again
+    const { x, y, width, height } = (await (await page.$(`.ctl .${b}`))!.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    expect(await page.$$(".menu:popover-open")).toHaveLength(0);
+    await page.focus(`.ctl .${b}`);
+    await page.keyboard.press("Enter");
+    expect(await page.$$(".menu:popover-open")).toHaveLength(1);
+  });
+
+  it.each(["image", "share", "theme", "lang"])(
+    "keeps the %s menu inside a phone screen",
+    async (button) => {
+      const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }), {
+        reducedMotion: "reduce",
+        viewport: { width: 360, height: 640 },
+      });
+      await page.click(`.ctl .${button}`);
+      const box = await page.$eval(".menu:popover-open", (m) => m.getBoundingClientRect().toJSON());
+      expect(box.left).toBeGreaterThanOrEqual(8);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(352);
+      expect(box.bottom).toBeLessThanOrEqual(640);
+    },
+  );
 });
 
 describe("the built pages", () => {
@@ -445,24 +1084,112 @@ describe("the built pages", () => {
       for (const own of Object.values(CARD_BUILT_IN)) expect(card).not.toContain(own[key]);
     }
   });
+
+  it("keeps the card page small, and the video code out of the dashboard", () => {
+    // minified; the MP4 and WebM writer (Mediabunny) is most of it: 339 KiB when it came in
+    expect(statSync("dist/year-card.html").size).toBeLessThan(360 * 1024);
+    const dashboard = readFileSync("dist/dashboard.html", "utf8");
+    for (const word of ["VideoEncoder", "wa.me/", "bsky.app"]) {
+      expect(template()).toContain(word);
+      expect(dashboard).not.toContain(word);
+    }
+  });
 });
 
 describe("the size of the card", () => {
-  it("fits the card and its controls in a phone screen", async () => {
-    const { page } = await openCard(cardFile(), {
+  it.each([0, 27])(
+    "keeps the controls close to the card and to each other on a tall phone (a scrollbar of %d px)",
+    async (bar) => {
+      const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }), {
+        reducedMotion: "reduce",
+        viewport: { width: 430, height: 1100 },
+      });
+      // a classic scrollbar takes width from the page, not from the window (headless hides it)
+      await page.addStyleTag({ content: `html { padding-right: ${bar}px }` });
+      const fit = await page.evaluate(() => {
+        const card = document.querySelector(".card")!.getBoundingClientRect();
+        const b = [...document.querySelectorAll(".ctl button")].map((x) =>
+          x.getBoundingClientRect(),
+        );
+        return {
+          under: b[0].top - card.bottom,
+          above: card.top,
+          below: innerHeight - b[0].bottom,
+          gaps: b.slice(1).map((r, i) => r.left - b[i].right),
+        };
+      });
+      // one gap of 16 px between the card and the buttons
+      expect(fit.under).toBeCloseTo(16, 0);
+      // card and controls in the middle of the screen: below the buttons, the status row (20 px), a
+      // gap of 16 px and 4 px more padding than above the card
+      expect(fit.below - fit.above).toBeCloseTo(40, 0);
+      for (const g of fit.gaps) expect(g).toBeLessThanOrEqual(8);
+    },
+  );
+
+  it.each([
+    [740, 340],
+    [844, 300],
+  ])("keeps the top of the card in view on a low screen %dx%d", async (width, height) => {
+    const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }), {
       reducedMotion: "reduce",
-      viewport: { width: 390, height: 700 },
+      viewport: { width, height },
     });
     const fit = await page.evaluate(() => ({
-      card: document.querySelector(".card")!.getBoundingClientRect(),
-      ctl: document.querySelector(".ctl")!.getBoundingClientRect(),
-      scroll: document.documentElement.scrollWidth,
+      top: document.querySelector(".card")!.getBoundingClientRect().top,
+      scroll: document.documentElement.scrollHeight - innerHeight,
     }));
-    expect(fit.ctl.bottom).toBeLessThanOrEqual(700);
-    expect(fit.card.right).toBeLessThanOrEqual(390);
-    expect(fit.scroll).toBeLessThanOrEqual(390);
-    expect(fit.card.height / fit.card.width).toBeCloseTo(16 / 9, 1);
+    // the padding above it, and the rest a scroll away
+    expect(fit.top).toBeCloseTo(20, 0);
+    expect(fit.scroll).toBeGreaterThan(0);
   });
+
+  it.each([316, 360, 390])(
+    "fits the card, its controls on one row and the status in a phone %d wide",
+    async (width) => {
+      const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }), {
+        reducedMotion: "reduce",
+        viewport: { width, height: 700 },
+        init: GATE,
+      });
+      // the video being made: the status row shows its progress and Cancel
+      await page.click(".ctl .video");
+      const fit = await page.evaluate(() => {
+        const [card, ctl, row, cancel] = [".card", ".ctl", ".status", ".status .cancel"].map((s) =>
+          document.querySelector(s)!.getBoundingClientRect(),
+        );
+        const tops = [...document.querySelectorAll(".ctl button")].map(
+          (b) => b.getBoundingClientRect().top,
+        );
+        return {
+          buttons: [...document.querySelectorAll(".ctl button")].map((b) => {
+            const r = b.getBoundingClientRect();
+            return { main: b.classList.contains("main"), w: r.width, h: r.height };
+          }),
+          card,
+          ctl,
+          status: row,
+          cancel,
+          rows: new Set(tops.map(Math.round)).size,
+          scroll: document.documentElement.scrollWidth,
+        };
+      });
+      expect(fit.rows).toBe(1);
+      // round buttons stay round: none is squeezed; the Video button keeps its text from 380 wide
+      for (const b of fit.buttons) {
+        expect(b.h).toBe(40);
+        if (!b.main || width < 380) expect(b.w).toBe(40);
+        else expect(b.w).toBeGreaterThan(60);
+      }
+      expect(await page.getByRole("button", { name: "Video", exact: true }).count()).toBe(1);
+      expect(fit.ctl.bottom).toBeLessThanOrEqual(700);
+      expect(fit.status.bottom).toBeLessThanOrEqual(700);
+      expect(fit.cancel.right).toBeLessThanOrEqual(width);
+      expect(fit.card.right).toBeLessThanOrEqual(width);
+      expect(fit.scroll).toBeLessThanOrEqual(width);
+      expect(fit.card.height / fit.card.width).toBeCloseTo(16 / 9, 1);
+    },
+  );
 
   it("shows the card at 420 wide on a large screen", async () => {
     const { page } = await openCard(cardFile(), {
@@ -484,7 +1211,11 @@ async function inHost(
   ).newPage();
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-  await page.setContent("<!doctype html><body></body>");
+  // a secure page, as a host's: the video encoder is there only in a secure context
+  await page.route("https://host.test/", (r) =>
+    r.fulfill({ contentType: "text/html", body: "<!doctype html><body></body>" }),
+  );
+  await page.goto("https://host.test/");
   await page.addScriptTag({ content: host });
   await page.evaluate(
     ([html, b, f, d]) => window.showApp(html, b as Record<string, unknown> | null, undefined, f, d),
@@ -494,10 +1225,12 @@ async function inHost(
   await frame.waitForSelector("main");
   // the link fallback, logged: a sandboxed frame takes no download
   await frame.evaluate(() => {
-    const w = window as unknown as { links: string[] };
+    const w = window as unknown as { links: string[]; hrefs: string[] };
     w.links = [];
+    w.hrefs = [];
     HTMLAnchorElement.prototype.click = function () {
       w.links.push(this.download);
+      w.hrefs.push(this.href);
     };
   });
   return { page, frame, errors };
@@ -515,7 +1248,7 @@ describe("the card in the chat", () => {
       true,
     );
     expect(await frame.$eval(".card", (e) => e.getBoundingClientRect().width)).toBe(420);
-    await frame.click(".save-story");
+    await pick(frame, "image", ".save-story");
     await expect.poll(() => page.evaluate(() => window.hostLog.downloads.length)).toBe(1);
     const [file] = await page.evaluate(() => window.hostLog.downloads);
     expect(file.uri).toBe("file:///garmin-year-2025-story.png");
@@ -536,7 +1269,7 @@ describe("the card in the chat", () => {
   it("falls back to a link when the host does not offer to save a file", async () => {
     const { page, frame } = await inHost(blocks());
     await frame.waitForSelector(".card");
-    await frame.click(".save-square");
+    await pick(frame, "image", ".save-square");
     await expect.poll(() => links(frame)).toEqual(["garmin-year-2025-square.png"]);
     expect(await page.evaluate(() => window.hostLog.downloads)).toEqual([]);
   });
@@ -544,9 +1277,80 @@ describe("the card in the chat", () => {
   it("falls back to a link when the host does not save the file", async () => {
     const { page, frame } = await inHost(blocks(), "refuses");
     await frame.waitForSelector(".card");
-    await frame.click(".save-story");
+    await pick(frame, "image", ".save-story");
     await expect.poll(() => links(frame)).toEqual(["garmin-year-2025-story.png"]);
     expect(await page.evaluate(() => window.hostLog.downloads)).toHaveLength(1);
+  });
+
+  it("asks the host to save the video", async () => {
+    const { page, frame, errors } = await inHost(blocks(), "saves");
+    await frame.waitForSelector(".card");
+    await frame.click(".ctl .video");
+    await frame.waitForSelector("dialog.vdlg[open]");
+    await frame.click("dialog.vdlg .save-video");
+    await expect.poll(() => page.evaluate(() => window.hostLog.downloads.length)).toBe(1);
+    const [file] = await page.evaluate(() => window.hostLog.downloads);
+    expect(file.uri).toBe("file:///garmin-year-2025.mp4");
+    expect(file.mimeType).toBe("video/mp4");
+    expect(file.bytes).toBeGreaterThan(100_000);
+    expect(await links(frame)).toEqual([]);
+    await frame.click("dialog.vdlg .close");
+    await expect.poll(() => frame.$("dialog.vdlg")).toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it("saves the video as a link that still works after a change of theme and a minute", async () => {
+    const { page, frame } = await inHost(blocks(), "refuses");
+    await frame.waitForSelector(".card");
+    // the theme menu built, then closed
+    await frame.click(".ctl .theme");
+    await page.keyboard.press("Escape");
+    await frame.click(".ctl .video");
+    await frame.waitForSelector("dialog.vdlg[open]");
+    // the theme changes while the host answers that it does not save the file; a wait of a
+    // minute or more passes at once
+    await frame.evaluate(() => {
+      const wait = window.setTimeout;
+      window.setTimeout = ((f: () => void, ms = 0) =>
+        wait(f, ms >= 60_000 ? 0 : ms)) as typeof window.setTimeout;
+      document.querySelector<HTMLElement>("dialog.vdlg .save-video")!.click();
+      document.querySelector<HTMLElement>(".menu [data-id=paper]")!.click();
+    });
+    await expect.poll(() => links(frame)).toEqual(["garmin-year-2025.mp4"]);
+    // the link still opens: a player reads the video from it
+    const play = (i: number) =>
+      frame.evaluate((at) => {
+        const href = (window as unknown as { hrefs: string[] }).hrefs[at];
+        const v = document.createElement("video");
+        return new Promise<number | string>((ok) => {
+          v.addEventListener("loadedmetadata", () => ok(v.duration));
+          v.addEventListener("error", () => ok("no video"));
+          v.src = href;
+        });
+      }, i);
+    expect(await play(0)).toBeCloseTo(24, 0);
+    // the next save replaces the link: only the new one is kept
+    await frame.click("dialog.vdlg .save-video");
+    await expect.poll(() => links(frame)).toHaveLength(2);
+    expect(await play(0)).toBe("no video");
+    expect(await play(1)).toBeCloseTo(24, 0);
+  });
+
+  it("saves the video as a link, and opens a post page through the host once it is ready", async () => {
+    const { page, frame } = await inHost(blocks());
+    await frame.waitForSelector(".card");
+    await frame.evaluate(() => {
+      delete (Navigator.prototype as Partial<Navigator>).canShare;
+    });
+    await frame.click(".ctl .share");
+    const first = ".menu:popover-open a >> nth=0";
+    // before the video is ready, a tap opens nothing in the host either
+    await frame.click(first, { force: true });
+    expect(await page.evaluate(() => window.hostLog.links)).toEqual([]);
+    await ready(frame);
+    await frame.click(first);
+    await expect.poll(() => page.evaluate(() => window.hostLog.links)).toEqual([POSTS[0]]);
+    expect(await links(frame)).toEqual(["garmin-year-2025.mp4"]);
   });
 
   it("shows the error of a failed call", async () => {

@@ -33,5 +33,22 @@
   "card.saveSquare": "Quadratisches Bild speichern",
   "card.saveHint": "Wenn keine Datei gespeichert wurde, klicke mit der rechten Maustaste auf das Bild oder halte es gedrückt, um es zu speichern.",
   "card.close": "Schließen",
-  "card.failed": "Die Jahreskarte konnte nicht geöffnet werden."
+  "card.failed": "Die Jahreskarte konnte nicht geöffnet werden.",
+  "card.controls": "Steuerung der Karte",
+  "card.image": "Bild speichern",
+  "card.video": "Video",
+  "card.videoHint": "Ein Video der Folien erstellen",
+  "card.share": "Teilen",
+  "card.shareSheet": "Video teilen…",
+  "card.shareText": "Mein Trainingsjahr {year}",
+  "card.sheetNote": "Instagram, TikTok und Facebook sind im Teilen-Menü.",
+  "card.linksNote": "Ein Link speichert das Video und öffnet dann die Seite zum Posten: Füge dort die gespeicherte Datei hinzu.",
+  "card.making": "Video wird erstellt…",
+  "card.cancel": "Abbrechen",
+  "card.ready": "Das Video ist fertig.",
+  "card.videoMeta": "{format}, {size} MB, {seconds} s",
+  "card.save": "Speichern",
+  "card.noVideo": "Dieser Browser kann kein Video erstellen. Speichere stattdessen ein Bild.",
+  "card.videoFailed": "Das Video konnte nicht erstellt werden.",
+  "card.shareFailed": "Das Teilen-Menü hat sich nicht geöffnet: Speichere das Video und teile die Datei."
 }

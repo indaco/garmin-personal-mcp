@@ -47,7 +47,8 @@ export default defineConfig([
     outDir: "dist/card",
     dts: false,
     minify: true,
-    // only the page's own code: no library, so no module list for the notices
+    // Mediabunny inside: its module list goes to the notices, as the dashboard's
     deps: { alwaysBundle: [/.*/], onlyBundle: false },
+    plugins: [moduleList],
   },
 ]);

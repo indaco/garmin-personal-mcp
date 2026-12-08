@@ -33,5 +33,22 @@
   "card.saveSquare": "Enregistrer l'image carrée",
   "card.saveHint": "Si aucun fichier n'a été enregistré, fais un clic droit ou un appui long sur l'image pour l'enregistrer.",
   "card.close": "Fermer",
-  "card.failed": "La carte de l'année n'a pas pu s'ouvrir."
+  "card.failed": "La carte de l'année n'a pas pu s'ouvrir.",
+  "card.controls": "Commandes de la carte",
+  "card.image": "Enregistrer l'image",
+  "card.video": "Vidéo",
+  "card.videoHint": "Créer une vidéo des diapositives",
+  "card.share": "Partager",
+  "card.shareSheet": "Partager la vidéo…",
+  "card.shareText": "Mon année d'entraînement {year}",
+  "card.sheetNote": "Instagram, TikTok et Facebook sont dans le menu de partage.",
+  "card.linksNote": "Un lien enregistre la vidéo, puis ouvre la page de publication : ajoutez-y le fichier enregistré.",
+  "card.making": "Création de la vidéo…",
+  "card.cancel": "Annuler",
+  "card.ready": "La vidéo est prête.",
+  "card.videoMeta": "{format}, {size} Mo, {seconds} s",
+  "card.save": "Enregistrer",
+  "card.noVideo": "Ce navigateur ne peut pas créer de vidéo. Enregistrez plutôt une image.",
+  "card.videoFailed": "La vidéo n'a pas pu être créée.",
+  "card.shareFailed": "Le menu de partage ne s'est pas ouvert : enregistrez la vidéo et partagez le fichier."
 }

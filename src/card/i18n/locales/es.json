@@ -33,5 +33,22 @@
   "card.saveSquare": "Guardar imagen cuadrada",
   "card.saveHint": "Si no se guardó ningún archivo, haz clic derecho o mantén pulsada la imagen para guardarla.",
   "card.close": "Cerrar",
-  "card.failed": "La tarjeta del año no se pudo abrir."
+  "card.failed": "La tarjeta del año no se pudo abrir.",
+  "card.controls": "Controles de la tarjeta",
+  "card.image": "Guardar imagen",
+  "card.video": "Vídeo",
+  "card.videoHint": "Crear un vídeo de las diapositivas",
+  "card.share": "Compartir",
+  "card.shareSheet": "Compartir vídeo…",
+  "card.shareText": "Mi año de entrenamiento {year}",
+  "card.sheetNote": "Instagram, TikTok y Facebook están en el menú de compartir.",
+  "card.linksNote": "Un enlace guarda el vídeo y abre la página para publicar: añade allí el archivo guardado.",
+  "card.making": "Creando el vídeo…",
+  "card.cancel": "Cancelar",
+  "card.ready": "El vídeo está listo.",
+  "card.videoMeta": "{format}, {size} MB, {seconds} s",
+  "card.save": "Guardar",
+  "card.noVideo": "Este navegador no puede crear un vídeo. Guarda una imagen en su lugar.",
+  "card.videoFailed": "No se pudo crear el vídeo.",
+  "card.shareFailed": "El menú de compartir no se abrió: guarda el vídeo y comparte el archivo."
 }

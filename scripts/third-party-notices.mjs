@@ -1,9 +1,9 @@
 // Writes THIRD-PARTY-NOTICES.md: the license of every package that tsdown bundled into dist/index.js
-// and into the dashboard page. The build runs it last, so the file follows each dependency update.
+// and into the dashboard and year card pages. The build runs it last, so the file follows each dependency update.
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// the minified page has no module paths: the build lists them in dist/page-modules.json
+// the minified pages have no module paths: the build lists them in dist/page-modules.json
 const pageModules = JSON.parse(readFileSync("dist/page-modules.json", "utf8")).join("\n");
 rmSync("dist/page-modules.json");
 const bundle = [

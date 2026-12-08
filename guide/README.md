@@ -16,7 +16,7 @@ The guide tells how to use garmin-personal-mcp after the
   token, laps and sets from the .FIT files, and the caches.
 - [Prompts](prompts.md): each prompt, its arguments, and what it compares.
 - [Year review](year-review.md): the recap of a calendar year, its form and its limits.
-- [Year card](year-card.md): a card of a calendar year to share, as slides and as an image.
+- [Year card](year-card.md): a card of a calendar year to share, as slides, a video and an image.
 
 ## The dashboard
 

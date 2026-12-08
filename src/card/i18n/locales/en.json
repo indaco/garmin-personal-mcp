@@ -33,5 +33,22 @@
   "card.saveSquare": "Save square image",
   "card.saveHint": "If no file was saved, right-click or long-press the image to save it.",
   "card.close": "Close",
-  "card.failed": "The year card could not open."
+  "card.failed": "The year card could not open.",
+  "card.controls": "Card controls",
+  "card.image": "Save image",
+  "card.video": "Video",
+  "card.videoHint": "Make a video of the slides",
+  "card.share": "Share",
+  "card.shareSheet": "Share video…",
+  "card.shareText": "My {year} training year",
+  "card.sheetNote": "Instagram, TikTok and Facebook are in the share sheet.",
+  "card.linksNote": "A link saves the video, then opens the post page: add the saved file there.",
+  "card.making": "Making the video…",
+  "card.cancel": "Cancel",
+  "card.ready": "The video is ready.",
+  "card.videoMeta": "{format}, {size} MB, {seconds} s",
+  "card.save": "Save",
+  "card.noVideo": "This browser cannot make a video. Save an image instead.",
+  "card.videoFailed": "The video could not be made.",
+  "card.shareFailed": "The share sheet did not open: save the video and share the file."
 }

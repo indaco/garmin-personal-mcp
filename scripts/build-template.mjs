@@ -46,11 +46,14 @@ const pages = [
     false,
   ],
 ];
+const modules = [];
 for (const [out, template, css, dir, dashboard] of pages) {
   const page = build(template, css, scriptOf(dir), dashboard);
   writeFileSync(out, page);
   // the page script lives only inside the page; the module list is for the notices, which remove it
-  if (dashboard) writeFileSync("dist/page-modules.json", readFileSync(`${dir}/modules.json`));
+  modules.push(...JSON.parse(readFileSync(`${dir}/modules.json`, "utf8")));
   rmSync(dir, { recursive: true });
   console.log(`${out} written (${Math.round(page.length / 1024)} KB)`);
 }
+// both pages' modules, for the notices
+writeFileSync("dist/page-modules.json", JSON.stringify(modules));

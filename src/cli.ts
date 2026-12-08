@@ -116,8 +116,8 @@ Flags:
   "year-card": `Usage: garmin-personal-mcp year-card [year] [dashboard.html]
 
 Write the year card: a page with slides of one calendar year (hours, sessions, sports, streaks,
-running bests), and buttons that save it as an image to share. It has no activity names, places,
-HRV or resting HR. It reads only the local data and makes no Garmin request, so a year that the
+running bests), and buttons that save it as a video or an image to share. It has no activity
+names, places, HRV or resting HR. It reads only the local data and makes no Garmin request, so a year that the
 local data does not fully have gets a card of the days it has.
 It writes <data-dir>/garmin-year-<year>.html and shows its path.
 
