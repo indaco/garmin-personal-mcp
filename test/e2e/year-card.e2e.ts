@@ -634,6 +634,20 @@ describe("the menus", () => {
     expect(errors).toEqual([]);
   });
 
+  it.each([
+    ["the saved pick", `localStorage.setItem("garmin-card-style", "mono")`, "mono"],
+    ["classic with none saved", "", "classic"],
+  ])("falls back to %s when the style of the card is not a string", async (_, init, expected) => {
+    for (const style of [5, {}]) {
+      const { page, errors } = await openCard(cardFile(full, {}, {}, style as unknown as StyleId), {
+        reducedMotion: "reduce",
+        init,
+      });
+      expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe(expected);
+      expect(errors).toEqual([]);
+    }
+  });
+
   it("opens in the classic style when the stored style is unknown", async () => {
     const { page, errors } = await openCard(cardFile(), {
       reducedMotion: "reduce",
