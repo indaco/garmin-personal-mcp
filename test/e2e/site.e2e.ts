@@ -485,7 +485,7 @@ describe("site demo", () => {
     // English, in the site's theme, with the language menu
     expect(await page.evaluate(() => document.documentElement.lang)).toBe("en");
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("munichDark");
-    expect(await page.$("select[aria-label=Language]")).not.toBeNull();
+    expect(await page.$(".ctl .lang[aria-label=Language]")).not.toBeNull();
     expect(errors).toEqual([]);
   });
 
@@ -493,7 +493,11 @@ describe("site demo", () => {
     const { page, errors } = await site({ reducedMotion: "reduce" });
     const frame = page.locator("#year-card iframe");
     expect(await frame.getAttribute("src")).toBe("demo/year-card.html");
-    expect(await frame.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
+    expect(await frame.getAttribute("sandbox")).toBe(
+      "allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox",
+    );
+    // the share sheet works inside the frame
+    expect(await frame.getAttribute("allow")).toBe("web-share");
     await frame.scrollIntoViewIfNeeded();
     const card = page.frameLocator("#year-card iframe");
     await card.locator(".card").waitFor();
@@ -505,6 +509,49 @@ describe("site demo", () => {
     const screen = (await page.locator("#year-card .screen").boundingBox())!;
     const ctl = (await card.locator(".ctl").boundingBox())!;
     expect(ctl.y + ctl.height).toBeLessThanOrEqual(screen.y + screen.height);
+    // the buttons stay round in the narrow phone: none is squeezed into an oval
+    const sizes = await card
+      .locator(".ctl button")
+      .evaluateAll((bs) => bs.map((b) => [b.clientWidth, b.clientHeight].join("x")));
+    expect(new Set(sizes)).toEqual(new Set(["38x38"]));
+    // the image window closes inside the frame's sandbox, which drops a form's submit
+    await card.locator(".ctl .image").click();
+    await card.locator(".menu:popover-open .save-story").click();
+    await card.locator("dialog[open] .close").click();
+    await expect.poll(() => card.locator("dialog[open]").count()).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  it("opens a post page from the year card in the phone, outside the frame's sandbox", async () => {
+    const { page, errors } = await site({ reducedMotion: "reduce" });
+    // no network: the post page is a blank page of the site
+    await page
+      .context()
+      .route("https://wa.me/**", (r) =>
+        r.fulfill({ contentType: "text/html", body: "<p>post</p>" }),
+      );
+    await page.locator("#year-card iframe").scrollIntoViewIfNeeded();
+    const card = page.frameLocator("#year-card iframe");
+    await card.locator(".card").waitFor();
+    // the links of the menu, as in a browser without a share sheet
+    await page
+      .frame({ url: /year-card\.html$/ })!
+      .evaluate(() => delete (Navigator.prototype as Partial<Navigator>).canShare);
+    await card.locator(".ctl .video").click();
+    await card.locator("dialog.vdlg[open]").waitFor({ timeout: 30_000 });
+    await card.locator("dialog.vdlg .close").click();
+    await expect.poll(() => card.locator("dialog[open]").count()).toBe(0);
+    await card.locator(".ctl .share").click();
+    const [popup] = await Promise.all([
+      page.context().waitForEvent("page"),
+      card.locator(".menu:popover-open a[href^='https://wa.me/']").click(),
+    ]);
+    await popup.waitForLoadState();
+    expect(popup.url()).toMatch(/^https:\/\/wa\.me\/\?text=My%20\d{4}%20training%20year$/);
+    // the post page has its own origin: it is not sandboxed as the frame is
+    expect(await popup.evaluate(() => window.origin)).toBe("https://wa.me");
+    // and no handle back to the card (noopener)
+    expect(await popup.evaluate(() => window.opener)).toBeNull();
     expect(errors).toEqual([]);
   });
 

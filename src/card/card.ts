@@ -19,6 +19,10 @@ import { en } from "../page/i18n/en";
 import { type CardKey, cardEn } from "./i18n/en";
 import { colourToken, icon, iconPath } from "../page/icons";
 import { downloadFile, inChat } from "../page/mcp-app";
+import { postLinks, videoName } from "./share";
+import { BRANDS, type Brand, UI_ICONS, type UiIcon } from "./ui-icons";
+import { makeVideo, NoEncoder, type Video } from "./video";
+import { SLIDE_S } from "./motion";
 import { readSettings, type Settings } from "../page/settings";
 import { openingTheme, store, THEMES, themeKey, token } from "../page/theme";
 
@@ -120,23 +124,6 @@ const figure = (n: Node, label: string) =>
 const col = (name: string) => token(name) || "#888";
 
 /** A menu of the options, left out when there is only one. */
-const select = (
-  label: string,
-  value: string,
-  options: [string, string][],
-  on: (v: string) => void,
-) =>
-  options.length > 1
-    ? h(
-        "select",
-        {
-          "aria-label": label,
-          onChange: (e: Event) => on((e.target as HTMLSelectElement).value),
-        },
-        ...options.map(([id, name]) => h("option", { value: id, selected: id === value }, name)),
-      )
-    : false;
-
 /** The slides that the card has data for, in order; a slide without data is left out. */
 export function slidesOf(v: View): Slide[] {
   const { card, t, fmt, lang } = v;
@@ -516,8 +503,30 @@ export function showCard(blocks: Blocks): void {
   root.dataset.theme = openingTheme(settings, store.get("garmin-theme"));
   let choice = store.get("garmin-lang") ?? settings.language ?? "auto";
   const state = { at: 0, paused: false };
+  /** The video made, and the one being made, with the language and theme they show. */
+  let made: (Video & { key: string; url: string }) | null = null;
+  let making: {
+    key: string;
+    promise: Promise<Video & { key: string; url: string }>;
+    stop: AbortController;
+  } | null = null;
+  /**
+   * The link of the last video saved as a link download. A browser that asks where to save reads
+   * it only after the answer, so it is kept until the next one.
+   */
+  let savedUrl = "";
+  /** Drops the video, made or being made: the language or the theme changed. */
+  const forget = () => {
+    making?.stop.abort();
+    making = null;
+    if (made) URL.revokeObjectURL(made.url);
+    made = null;
+    for (const x of document.querySelectorAll(".needs-video"))
+      x.setAttribute("aria-disabled", "true");
+  };
 
   const render = () => {
+    forget();
     let lang = pickLang(choice, navigator.languages ?? [navigator.language]);
     if (!(lang in LANGUAGE_NAMES) || !(lang in CATALOGUES)) lang = Object.keys(LANGUAGE_NAMES)[0];
     root.lang = lang;
@@ -572,57 +581,309 @@ export function showCard(blocks: Blocks): void {
         }),
       ),
     );
-    const pause = h("button", {
-      type: "button",
-      class: "pause",
-      onClick: () => setPaused(!state.paused),
-    });
-    // a button, not a form: a sandbox without allow-forms (the website demo, the chat) drops a submit
-    const close = h("button", { type: "button", class: "close" }, t("card.close"));
+    const pause = iconButton("pause", t("card.pause"), () => setPaused(!state.paused));
+    pause.classList.add("pause");
     const dialog = h(
       "dialog",
       {},
       h("img", { alt: "" }),
       h("p", {}, t("card.saveHint")),
-      h("div", {}, close),
+      h("div", { class: "acts" }, closeButton()),
     );
-    close.addEventListener("click", () => dialog.close());
+    /** Closes its window: a button, not a form, as a sandbox without allow-forms drops a submit. */
+    function closeButton(): HTMLElement {
+      const b = h("button", { type: "button", class: "close" }, t("card.close"));
+      b.addEventListener("click", () => b.closest("dialog")!.close());
+      return b;
+    }
+    const status = h("span", { role: "status" });
+    const progress = h("progress", { max: 1, value: 0, hidden: true });
+    const cancel = h(
+      "button",
+      { type: "button", class: "cancel", hidden: true, onClick: () => stopVideo() },
+      t("card.cancel"),
+    );
+    /** Drops the video being made at once, with its status: a Cancel or a change of theme. */
+    function stopVideo(): void {
+      forget();
+      status.textContent = "";
+      progress.hidden = true;
+      cancel.hidden = true;
+    }
+    const menuButton = (name: UiIcon, label: string, menu: () => HTMLElement) => {
+      let built: HTMLElement | null = null;
+      const b = iconButton(name, label, (click) => {
+        if (!built) {
+          built = menu();
+          built.addEventListener("toggle", (e) => {
+            if ((e as ToggleEvent).newState !== "closed") return;
+            // the focus goes back to the button on its own (a popover's hide)
+            b.setAttribute("aria-expanded", "false");
+          });
+          main.append(built);
+        }
+        // a second tap closes it; a pointer closes it already on pointerdown (light dismiss).
+        // A key (detail 0) has no pointerdown: an old one, released off the button, does not count.
+        if (built.matches(":popover-open")) built.hidePopover();
+        else if (!wasOpen || click.detail === 0) openMenu(b, built);
+        wasOpen = false;
+      });
+      let wasOpen = false;
+      b.addEventListener("pointerdown", () => (wasOpen = built?.matches(":popover-open") ?? false));
+      b.setAttribute("aria-haspopup", "menu");
+      b.setAttribute("aria-expanded", "false");
+      return b;
+    };
+    const image = menuButton("image", t("card.image"), () =>
+      menuOf([
+        menuItem("story", t("card.saveStory"), () => void save(v, false, dialog), {
+          class: "save-story",
+        }),
+        menuItem("square", t("card.saveSquare"), () => void save(v, true, dialog), {
+          class: "save-square",
+        }),
+      ]),
+    );
+    image.classList.add("image");
+    const videoButton = h(
+      "button",
+      { type: "button", class: "main video", title: t("card.videoHint") },
+      uiIcon("video"),
+      h("span", {}, t("card.video")),
+    );
+    videoButton.addEventListener("click", () => {
+      void film().then(showVideo, () => {});
+    });
+    const share = menuButton("share", t("card.share"), shareMenu);
+    share.classList.add("share");
+    // the first tap starts the video; the menu's entries switch on when it is ready
+    share.addEventListener("click", () => void film().catch(() => {}));
     const themes = THEMES.filter(({ id }) => !settings.themes || settings.themes.includes(id));
+    const themeButton =
+      themes.length > 1 &&
+      menuButton("palette", t("menu.theme"), () => {
+        const m = menuOf(
+          themes.map(({ id }) =>
+            menuItem(
+              null,
+              t(themeKey(id)),
+              () => {
+                root.dataset.theme = id;
+                store.set("garmin-theme", id);
+                // the video has the colours of the theme it was made in
+                stopVideo();
+                for (const x of m.querySelectorAll<HTMLElement>("[role=menuitemradio]")) {
+                  x.setAttribute("aria-checked", String(x.dataset.id === id));
+                }
+                m.hidePopover();
+              },
+              { checked: root.dataset.theme === id, id },
+            ),
+          ),
+        );
+        return m;
+      });
+    const languages = Object.entries(LANGUAGE_NAMES);
+    const languageButton =
+      languages.length > 1 &&
+      menuButton("globe", t("menu.language"), () =>
+        menuOf(
+          languages.map(([code, name]) =>
+            menuItem(
+              null,
+              name,
+              () => {
+                choice = code;
+                store.set("garmin-lang", code);
+                render();
+                document.querySelector<HTMLElement>(".ctl .lang")?.focus();
+              },
+              { checked: code === lang, id: code },
+            ),
+          ),
+        ),
+      );
+    if (themeButton) themeButton.classList.add("theme");
+    if (languageButton) languageButton.classList.add("lang");
     const controls = h(
       "div",
-      { class: "ctl" },
-      pause,
-      h(
-        "button",
-        { type: "button", class: "main save-story", onClick: () => void save(v, false, dialog) },
-        t("card.saveStory"),
-      ),
-      h(
-        "button",
-        { type: "button", class: "save-square", onClick: () => void save(v, true, dialog) },
-        t("card.saveSquare"),
-      ),
-      select(
-        t("menu.theme"),
-        root.dataset.theme ?? "",
-        themes.map(({ id }) => [id, t(themeKey(id))]),
-        (id) => {
-          root.dataset.theme = id;
-          store.set("garmin-theme", id);
-        },
-      ),
-      select(t("menu.language"), lang, Object.entries(LANGUAGE_NAMES), (code) => {
-        choice = code;
-        store.set("garmin-lang", code);
-        render();
-      }),
+      { class: "ctl", role: "group", "aria-label": t("card.controls") },
+      h("div", { class: "grp" }, pause),
+      h("div", { class: "grp" }, image, videoButton, share),
+      h("div", { class: "grp" }, themeButton, languageButton),
     );
-    app.replaceChildren(h("main", {}, h("div", { class: "stage" }, cardEl), controls, dialog));
+    const main = h(
+      "main",
+      {},
+      h("div", { class: "stage" }, cardEl),
+      controls,
+      h("div", { class: "status" }, status, progress, cancel),
+      dialog,
+    );
+    app.replaceChildren(main);
+
+    /** The video of the card in this language and theme: made once, then kept. */
+    function film(): Promise<Video & { url: string }> {
+      const key = `${lang}|${root.dataset.theme}`;
+      if (made?.key === key) return Promise.resolve(made);
+      if (making?.key === key) return making.promise;
+      forget();
+      const stop = new AbortController();
+      status.textContent = t("card.making");
+      progress.value = 0;
+      progress.hidden = false;
+      cancel.hidden = false;
+      const promise = makeVideo(
+        views,
+        { track: col("text"), fill: col("text") },
+        (n, d) => v.fmt.num(n, d),
+        stop.signal,
+        (done) => {
+          if (!stop.signal.aborted) progress.value = done;
+        },
+      )
+        .then((video) => {
+          // cancelled, or forgotten (a change of theme), while it finished: not kept
+          if (stop.signal.aborted || making?.promise !== promise)
+            throw new DOMException("The video was cancelled.", "AbortError");
+          made = { key, ...video, url: URL.createObjectURL(video.blob) };
+          status.textContent = t("card.ready");
+          for (const x of main.querySelectorAll(".needs-video")) x.removeAttribute("aria-disabled");
+          return made;
+        })
+        .catch((e: unknown) => {
+          if (making?.promise === promise)
+            status.textContent =
+              e instanceof DOMException && e.name === "AbortError"
+                ? ""
+                : t(e instanceof NoEncoder ? "card.noVideo" : "card.videoFailed");
+          throw e;
+        })
+        .finally(() => {
+          if (making?.promise !== promise) return;
+          making = null;
+          progress.hidden = true;
+          cancel.hidden = true;
+        });
+      making = { key, promise, stop };
+      return promise;
+    }
+
+    /** Saves the video: through the host in the chat when it offers it, else as a link download. */
+    async function saveVideo(video: Video & { url: string }): Promise<void> {
+      const name = videoName(v.card.year, video.type);
+      const saved = inChat() && (await downloadFile(name, video.type, await base64(video.blob)));
+      if (saved) return;
+      // its own link: the video's may be revoked meanwhile (a change of theme)
+      URL.revokeObjectURL(savedUrl);
+      savedUrl = URL.createObjectURL(video.blob);
+      h("a", { href: savedUrl, download: name }).click();
+    }
+
+    function showVideo(video: Video & { url: string }): void {
+      // two taps while it was being made: one window
+      if (main.querySelector("dialog.vdlg")) return;
+      const mb = (video.blob.size / 1e6).toFixed(1);
+      const d = h(
+        "dialog",
+        { class: "vdlg" },
+        h("video", {
+          src: video.url,
+          controls: true,
+          muted: true,
+          loop: true,
+          playsinline: true,
+          autoplay: !reduced(),
+        }),
+        h(
+          "p",
+          {},
+          t("card.videoMeta", {
+            format: video.type === "video/mp4" ? "MP4" : "WebM",
+            size: v.fmt.num(Number(mb), 1),
+            seconds: views.length * SLIDE_S,
+          }),
+        ),
+        h(
+          "div",
+          { class: "acts" },
+          h(
+            "button",
+            {
+              type: "button",
+              class: "main save-video",
+              onClick: () => void saveVideo(video),
+            },
+            t("card.save"),
+          ),
+          closeButton(),
+        ),
+      );
+      d.addEventListener("close", () => d.remove());
+      main.append(d);
+      d.showModal();
+    }
+
+    function shareMenu(): HTMLElement {
+      const text = t("card.shareText", { year: v.card.year });
+      const items: HTMLElement[] = [];
+      if (typeof navigator.canShare === "function") {
+        items.push(
+          menuItem(
+            "share",
+            t("card.shareSheet"),
+            () => {
+              if (made) void shareFile(made, text);
+            },
+            { class: "sheet" },
+          ),
+        );
+      }
+      for (const link of postLinks(text)) {
+        const a = h(
+          "a",
+          { href: link.url, target: "_blank", rel: "noopener noreferrer", role: "menuitem" },
+          brandIcon(link.brand, link.colour),
+          h("span", {}, link.name),
+        );
+        a.addEventListener("click", (e) => {
+          // before the video is ready the link does nothing, also in the chat
+          if (!made) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
+          void saveVideo(made);
+        });
+        items.push(a);
+      }
+      const m = menuOf(items, items.length > 4 ? t("card.sheetNote") : t("card.linksNote"));
+      for (const x of items) x.classList.add("needs-video");
+      if (!made) for (const x of items) x.setAttribute("aria-disabled", "true");
+      return m;
+    }
+
+    async function shareFile(video: Video & { url: string }, text: string): Promise<void> {
+      const file = new File([video.blob], videoName(v.card.year, video.type), {
+        type: video.type,
+      });
+      try {
+        if (!navigator.canShare({ files: [file] })) throw new Error("no file sharing");
+        await navigator.share({ files: [file], title: text, text });
+      } catch (e) {
+        // the user closed the sheet: nothing to say
+        if (e instanceof DOMException && e.name === "AbortError") return;
+        status.textContent = t("card.shareFailed");
+      }
+    }
 
     function setPaused(p: boolean): void {
       state.paused = p;
       cardEl.classList.toggle("paused", p);
-      pause.textContent = t(p ? "card.play" : "card.pause");
+      const label = t(p ? "card.play" : "card.pause");
+      pause.replaceChildren(uiIcon(p ? "play" : "pause"));
+      pause.setAttribute("aria-label", label);
+      pause.title = label;
     }
     function go(i: number): void {
       if (i < 0 || i >= slides.length) return;
@@ -684,8 +945,9 @@ export function showCard(blocks: Blocks): void {
 
   document.addEventListener("keydown", (e) => {
     if (document.querySelector("dialog[open]") || e.altKey || e.ctrlKey || e.metaKey) return;
-    // the arrow keys of a menu change its choice, not the slide
-    if (e.target instanceof HTMLSelectElement) return;
+    // the arrow keys of a menu move between its entries, not between the slides
+    const menu = e.target instanceof Element ? e.target.closest(".menu") : null;
+    if (menu) return moveInMenu(menu, e);
     if (e.key === "ArrowRight") keys.go(keys.at() + 1);
     else if (e.key === "ArrowLeft") keys.go(keys.at() - 1);
     else if (
@@ -705,3 +967,107 @@ const keys: { go: (i: number) => void; at: () => number; toggle: () => void } = 
   at: () => 0,
   toggle: () => {},
 };
+
+const SVG = "http://www.w3.org/2000/svg";
+
+function svgOf(viewBox: string, cls: string, d: string): SVGElement {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", cls);
+  const path = document.createElementNS(SVG, "path");
+  path.setAttribute("d", d);
+  svg.append(path);
+  return svg;
+}
+
+const uiIcon = (name: UiIcon) => svgOf("0 0 16 16", "ui", UI_ICONS[name]);
+
+/** A brand mark in its colour; a black mark takes the text colour, so it shows on a dark theme. */
+function brandIcon(brand: Brand, colour: string | null): SVGElement {
+  const svg = svgOf("0 0 24 24", "brand", BRANDS[brand]);
+  svg.setAttribute("style", `--b:${colour ?? "var(--text)"}`);
+  return svg;
+}
+
+/** A round button with an icon; its label is for a screen reader and the hover tip. */
+function iconButton(
+  name: UiIcon,
+  label: string,
+  onClick: (e: MouseEvent) => void,
+): HTMLButtonElement {
+  return h("button", { type: "button", "aria-label": label, title: label, onClick }, uiIcon(name));
+}
+
+/** A menu entry; `checked` makes it one choice of several. */
+function menuItem(
+  name: UiIcon | null,
+  label: string,
+  onClick: () => void,
+  { checked, id, class: cls }: { checked?: boolean; id?: string; class?: string } = {},
+): HTMLButtonElement {
+  return h(
+    "button",
+    {
+      type: "button",
+      class: cls,
+      "data-id": id,
+      role: checked === undefined ? "menuitem" : "menuitemradio",
+      "aria-checked": checked === undefined ? undefined : String(checked),
+      onClick,
+    },
+    name && uiIcon(name),
+    h("span", {}, label),
+  );
+}
+
+function menuOf(items: HTMLElement[], note?: string): HTMLElement {
+  const m = h("div", { class: "menu", popover: "auto", role: "menu" }, ...items);
+  if (note) m.append(h("p", {}, note));
+  return m;
+}
+
+/** Opens a menu next to its button, inside the screen, with the focus on its first entry. */
+function openMenu(button: HTMLElement, menu: HTMLElement): void {
+  menu.showPopover({ source: button });
+  const r = button.getBoundingClientRect();
+  const { offsetWidth: mw, offsetHeight: mh } = menu;
+  menu.style.left = `${Math.max(8, Math.min(innerWidth - mw - 8, r.left + r.width / 2 - mw / 2))}px`;
+  // above the button when it fits, else below it, never past the bottom of the screen
+  const above = r.top - mh - 8;
+  const top = above >= 8 ? above : Math.min(r.bottom + 8, innerHeight - mh - 8);
+  menu.style.top = `${Math.max(8, top)}px`;
+  menu.style.maxHeight = `${innerHeight - 16}px`;
+  button.setAttribute("aria-expanded", "true");
+  menu.querySelector<HTMLElement>("button, a")?.focus();
+}
+
+/** The arrow keys, Home and End move between the entries of a menu. */
+function moveInMenu(menu: Element, e: KeyboardEvent): void {
+  const items = [...menu.querySelectorAll<HTMLElement>("button, a")];
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  const to =
+    e.key === "ArrowDown" || e.key === "ArrowRight"
+      ? (at + 1) % items.length
+      : e.key === "ArrowUp" || e.key === "ArrowLeft"
+        ? (at - 1 + items.length) % items.length
+        : e.key === "Home"
+          ? 0
+          : e.key === "End"
+            ? items.length - 1
+            : -1;
+  if (to < 0) return;
+  e.preventDefault();
+  items[to].focus();
+}
+
+/** The base64 of a file, for the host's download. */
+async function base64(blob: Blob): Promise<string> {
+  const url = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.addEventListener("load", () => resolve(r.result as string));
+    r.addEventListener("error", () => reject(r.error));
+    r.readAsDataURL(blob);
+  });
+  return url.slice(url.indexOf(",") + 1);
+}

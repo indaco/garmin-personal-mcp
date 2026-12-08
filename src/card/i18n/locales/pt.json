@@ -33,5 +33,22 @@
   "card.saveSquare": "Salvar imagem quadrada",
   "card.saveHint": "Se nenhum arquivo foi salvo, clique com o botão direito ou mantenha pressionada a imagem para salvá-la.",
   "card.close": "Fechar",
-  "card.failed": "O cartão do ano não abriu."
+  "card.failed": "O cartão do ano não abriu.",
+  "card.controls": "Controles do cartão",
+  "card.image": "Salvar imagem",
+  "card.video": "Vídeo",
+  "card.videoHint": "Criar um vídeo dos slides",
+  "card.share": "Compartilhar",
+  "card.shareSheet": "Compartilhar vídeo…",
+  "card.shareText": "Meu ano de treino {year}",
+  "card.sheetNote": "Instagram, TikTok e Facebook estão no menu de compartilhamento.",
+  "card.linksNote": "Um link salva o vídeo e abre a página de publicação: adicione lá o arquivo salvo.",
+  "card.making": "Criando o vídeo…",
+  "card.cancel": "Cancelar",
+  "card.ready": "O vídeo está pronto.",
+  "card.videoMeta": "{format}, {size} MB, {seconds} s",
+  "card.save": "Salvar",
+  "card.noVideo": "Este navegador não consegue criar um vídeo. Salve uma imagem em vez disso.",
+  "card.videoFailed": "Não foi possível criar o vídeo.",
+  "card.shareFailed": "O menu de compartilhamento não abriu: salve o vídeo e compartilhe o arquivo."
 }

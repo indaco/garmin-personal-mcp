@@ -5,7 +5,7 @@
         <h2 id="yc-h">your year, as a story to share.</h2>
         <p>
           Ask "make my year card". The server makes a card of animated slides from your local data,
-          and saves it as an image for a story or a post.
+          and saves it as a video or an image for a story or a post.
         </p>
       </div>
       <figure class="phone">
@@ -15,7 +15,8 @@
               src="demo/year-card.html"
               title="The year card, with demo data: tap the right side for the next slide"
               loading="lazy"
-              sandbox="allow-scripts allow-downloads"
+              sandbox="allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox"
+              allow="web-share"
             ></iframe>
           </div>
         </div>
@@ -34,7 +35,7 @@
         <li><b>your longest session</b> its time and distance</li>
         <li><b>running bests</b> the best 5 km, 10 km, half and more, and what they beat</li>
         <li><b>your favourite day</b> and the time of day you train most</li>
-        <li><b>the year in one card</b> to save as an image</li>
+        <li><b>the year in one card</b> to save as an image, or all the slides as a video</li>
       </ol>
       <dl class="facts yc-facts">
         <div>
@@ -46,8 +47,12 @@
           <dd>No activity names, places, routes, HRV, resting HR or loads.</dd>
         </div>
         <div>
-          <dt>two image sizes</dt>
-          <dd>A story of 1080 × 1920 and a square of 1080 × 1080, in your dashboard theme.</dd>
+          <dt>a video and two images</dt>
+          <dd>
+            A 1080 × 1920 video story with every slide (MP4, or WebM in a browser without H.264), a
+            story image and a square of 1080 × 1080, in your dashboard theme. Share it from the
+            page, or post it on WhatsApp, X, Threads or Bluesky.
+          </dd>
         </div>
         <div>
           <dt>honest about gaps</dt>

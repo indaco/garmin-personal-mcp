@@ -15,14 +15,24 @@ body {
     Roboto,
     sans-serif;
 }
-/* the card takes the height that the controls leave: card and controls fit one screen, a phone included */
+/* cqw: the page width without a scrollbar, which vw includes */
+body {
+  container-type: inline-size;
+}
+/* the card takes the height that the controls leave: card and controls fit one screen, a phone
+   included. The row grows no taller than the card at its full width (1px over, as the layout rounds
+   down), and card and controls stay together in the middle of a tall screen. */
 main {
   display: grid;
-  grid-template-rows: minmax(280px, 1fr) auto;
+  grid-template-rows:
+    minmax(280px, calc(min(420px, 100cqw - 2 * max(16px, 4cqw)) * 16 / 9 + 1px))
+    auto auto;
+  /* safe: a screen lower than card and controls keeps their top in view, to scroll to the rest */
+  align-content: safe center;
   justify-items: center;
   gap: 16px;
   height: 100svh;
-  padding: 20px max(16px, 4vw) 24px;
+  padding: 20px max(16px, 4cqw) 24px;
 }
 .stage {
   container-type: size;
@@ -380,30 +390,159 @@ main {
 }
 .ctl {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
   justify-content: center;
+  gap: 8px;
   width: min(420px, 100%);
-  & :is(button, select) {
+  & .grp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & button {
     font: inherit;
-    font-size: 16px;
-    min-height: 44px;
-    padding: 0 14px;
-    border-radius: 12px;
+    display: inline-grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
     border: 1px solid color-mix(in srgb, var(--muted) 80%, var(--panel));
     background: var(--panel);
     color: var(--text);
     cursor: pointer;
+    &:hover {
+      border-color: var(--text);
+    }
+    &[aria-expanded="true"] {
+      background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+    }
   }
   & .main {
+    width: auto;
+    grid-auto-flow: column;
+    gap: 6px;
+    padding: 0 16px 0 13px;
+    border-radius: 20px;
     background: var(--accent);
-    color: var(--bg);
     border-color: var(--accent);
+    color: var(--bg);
     font-weight: 800;
+    font-size: 15px;
   }
-  & :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+  /* a narrow screen (the phone of the website): the Video button keeps its round shape, and its
+     name for a screen reader */
+  @media (width < 380px) {
+    & .main {
+      width: 40px;
+      padding: 0;
+      border-radius: 50%;
+      & span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+  }
+}
+:is(.ctl, .menu) .ui {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:is(.ctl, .menu, .status, dialog) :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.menu {
+  margin: 0;
+  inset: auto;
+  position: fixed;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 10px 30px #0006;
+  overflow: auto;
+  & :is(button, a) {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: 9px;
+    font-size: 15px;
+    cursor: pointer;
+    &:is(:hover, :focus-visible) {
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+    &[aria-checked="true"]::after {
+      content: "✓";
+      margin-left: auto;
+      color: var(--accent);
+    }
+    &[aria-disabled="true"] {
+      opacity: 0.45;
+      cursor: progress;
+    }
+    & svg {
+      width: 20px;
+      height: 20px;
+      flex: none;
+    }
+  }
+  & p {
+    margin: 4px 10px 8px;
+    max-width: 240px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  & .brand {
+    fill: var(--b);
+  }
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(420px, 100%);
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--muted);
+  & progress {
+    flex: 1;
+    height: 6px;
+    accent-color: var(--accent);
+  }
+  & button {
+    all: unset;
+    cursor: pointer;
+    color: var(--accent);
+  }
+  & [hidden] {
+    display: none;
+  }
+}
+.vdlg {
+  & video {
+    display: block;
+    aspect-ratio: 9 / 16;
+    height: min(64svh, 560px);
+    margin: 0 auto 4px;
+    border-radius: 10px;
+    background: #000;
   }
 }
 dialog {
@@ -426,6 +565,27 @@ dialog {
   & p {
     font-size: 14px;
     color: var(--muted);
+  }
+  & .acts {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  & .acts button {
+    font: inherit;
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 20px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+    &.main {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--bg);
+      font-weight: 800;
+    }
   }
 }
 .error {
