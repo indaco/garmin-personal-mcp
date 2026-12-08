@@ -83,8 +83,8 @@ assistant chooses the tools and can combine their data. Some examples:
   coach, with your own widgets and languages. See [Dashboard](#dashboard).
 - **The dashboard in the chat**: in Claude Desktop, ask "show my training dashboard" and the page
   opens in the reply, with new data. See [Dashboard in the chat](#dashboard-in-the-chat).
-- **A year card to share**: your year as animated slides and an image, made on your computer
-  from the local data. See [Year card](#year-card).
+- **A year card to share**: your year as animated slides, a video and an image, made on your
+  computer from the local data. See [Year card](#year-card).
 - **Coach prompts**: a review of one run, strength session, swim or ride against its planned
   workout, a review of the week or of the calendar year, a readiness check before a race or a swim
   event, and a check of today. See [Coach prompts](#coach-prompts).
@@ -299,8 +299,9 @@ of animated slides from the local cache: your hours, sessions and kilometres, yo
 biggest month, your longest streak, the longest session, your running bests and your favourite
 weekday. Tap or use the arrow keys to move between the slides.
 
-- **Save as an image**: two buttons save the card as a PNG, story size (1080 × 1920) or square
-  (1080 × 1080), in the theme of your dashboard.
+- **Save as a video or an image**: save every slide as a video story of 1080 × 1920 (MP4, or WebM
+  in a browser without H.264), or the card as a PNG, story or square size, in the theme of your
+  dashboard. Share the video from the page.
 - **Made on your computer**: the server reads only its local cache, with no Garmin request. No
   service gets your data to draw the card.
 - **Safe to share**: the card has no activity names, places, routes, HRV, resting HR or loads.
