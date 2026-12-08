@@ -11,6 +11,15 @@
   height: 14px;
   background: var(--panel);
 }
+/* without a condensed face (Linux): a wide face, shrunk to the width of DIN Condensed */
+@font-face {
+  font-family: "Poster Wide";
+  src:
+    local("DejaVu Sans Bold"), local("DejaVuSans-Bold"), local("Liberation Sans Bold"),
+    local("LiberationSans-Bold");
+  font-weight: 700;
+  size-adjust: 56%;
+}
 /* condensed faces by family name: the video's canvas font has no font-stretch */
 :root[data-style="poster"] .big,
 :root[data-style="poster"] .year,
@@ -18,7 +27,7 @@
 :root[data-style="poster"] .pr b {
   font-family:
     "DIN Condensed", "Bahnschrift Condensed", "Avenir Next Condensed", "Roboto Condensed",
-    "DejaVu Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+    "DejaVu Sans Condensed", "Arial Narrow", "Poster Wide", system-ui, sans-serif;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -72,6 +81,10 @@
 :root[data-style="poster"] .slide p {
   color: var(--panel);
   font-weight: 600;
+}
+/* 12 px: one line with DejaVu Sans too, whose only face for 600 is its bold */
+:root[data-style="poster"] .foot {
+  font-size: 12px;
 }
 :root[data-style="poster"] .year {
   font-size: clamp(150px, 60cqw, 250px);
