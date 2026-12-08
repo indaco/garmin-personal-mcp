@@ -65,96 +65,99 @@ export function snapshot(section: HTMLElement, num: (n: number, digits: number) 
   }
   stage.append(s);
   document.body.append(stage);
-  const base = s.getBoundingClientRect();
-  const rel = (r: DOMRect): Box => ({
-    x: r.left - base.left,
-    y: r.top - base.top,
-    w: r.width,
-    h: r.height,
-  });
-  const groups = new Map<Element, Group>();
-  const groupOf = (el: Element): Group | null => {
-    const g = el.closest(RISE);
-    if (!g || !s.contains(g)) return null;
-    let group = groups.get(g);
-    if (!group) {
-      const parent = g.parentElement!;
-      const grid = parent.classList.contains("grid2");
-      group = {
-        pop: g.classList.contains("badge"),
-        delay: grid ? [...parent.children].indexOf(g) * 0.1 : 0,
-        box: rel(g.getBoundingClientRect()),
-      };
-      groups.set(g, group);
-    }
-    return group;
-  };
   const items: Item[] = [];
-  for (const el of s.querySelectorAll("*")) {
-    const cs = getComputedStyle(el);
-    if (cs.display === "none" || cs.visibility === "hidden") continue;
-    const r = rel(el.getBoundingClientRect());
-    const group = groupOf(el);
-    if (el.matches(".cols s.none")) {
-      items.push({ kind: "hatch", ...r, group, colour: token("line") });
-    } else if (!clear(cs.backgroundColor) && el.tagName !== "svg") {
-      const radii = [
-        cs.borderTopLeftRadius,
-        cs.borderTopRightRadius,
-        cs.borderBottomRightRadius,
-        cs.borderBottomLeftRadius,
-      ].map((p) => Math.min(parseFloat(p) || 0, r.h / 2, r.w / 2));
-      const grow = el.matches(".split s") ? "x" : el.matches(".cols s") ? "y" : null;
-      items.push({ kind: "rect", ...r, group, radii, fill: cs.backgroundColor, grow });
+  try {
+    const base = s.getBoundingClientRect();
+    const rel = (r: DOMRect): Box => ({
+      x: r.left - base.left,
+      y: r.top - base.top,
+      w: r.width,
+      h: r.height,
+    });
+    const groups = new Map<Element, Group>();
+    const groupOf = (el: Element): Group | null => {
+      const g = el.closest(RISE);
+      if (!g || !s.contains(g)) return null;
+      let group = groups.get(g);
+      if (!group) {
+        const parent = g.parentElement!;
+        const grid = parent.classList.contains("grid2");
+        group = {
+          pop: g.classList.contains("badge"),
+          delay: grid ? [...parent.children].indexOf(g) * 0.1 : 0,
+          box: rel(g.getBoundingClientRect()),
+        };
+        groups.set(g, group);
+      }
+      return group;
+    };
+    for (const el of s.querySelectorAll("*")) {
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") continue;
+      const r = rel(el.getBoundingClientRect());
+      const group = groupOf(el);
+      if (el.matches(".cols s.none")) {
+        items.push({ kind: "hatch", ...r, group, colour: token("line") });
+      } else if (!clear(cs.backgroundColor) && el.tagName !== "svg") {
+        const radii = [
+          cs.borderTopLeftRadius,
+          cs.borderTopRightRadius,
+          cs.borderBottomRightRadius,
+          cs.borderBottomLeftRadius,
+        ].map((p) => Math.min(parseFloat(p) || 0, r.h / 2, r.w / 2));
+        const grow = el.matches(".split s") ? "x" : el.matches(".cols s") ? "y" : null;
+        items.push({ kind: "rect", ...r, group, radii, fill: cs.backgroundColor, grow });
+      }
+      const bw = parseFloat(cs.borderBottomWidth);
+      if (bw > 0 && !clear(cs.borderBottomColor)) {
+        items.push({
+          kind: "rect",
+          ...r,
+          y: r.y + r.h - bw,
+          h: bw,
+          group,
+          radii: [0, 0, 0, 0],
+          fill: cs.borderBottomColor,
+          grow: null,
+        });
+      }
+      const svg = el.closest("svg");
+      if (el.tagName === "path" && svg) {
+        items.push({
+          kind: "path",
+          ...rel(svg.getBoundingClientRect()),
+          group,
+          d: el.getAttribute("d") ?? "",
+          stroke: cs.stroke === "none" ? cs.color : cs.stroke,
+          width: parseFloat(cs.strokeWidth) || 1.4,
+        });
+      }
+      for (const node of el.childNodes) {
+        const text = node.nodeType === Node.TEXT_NODE ? node.textContent!.trim() : "";
+        if (!text) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const e = el as HTMLElement;
+        items.push({
+          kind: "text",
+          ...r,
+          group,
+          text,
+          rects: [...range.getClientRects()].map(rel),
+          font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
+          fill: cs.color,
+          spacing: cs.letterSpacing === "normal" ? "0px" : cs.letterSpacing,
+          count:
+            e.classList.contains("count") && e.dataset.n
+              ? { end: Number(e.dataset.n), digits: Number(e.dataset.d) }
+              : null,
+          ellipsis: cs.textOverflow === "ellipsis",
+        });
+      }
     }
-    const bw = parseFloat(cs.borderBottomWidth);
-    if (bw > 0 && !clear(cs.borderBottomColor)) {
-      items.push({
-        kind: "rect",
-        ...r,
-        y: r.y + r.h - bw,
-        h: bw,
-        group,
-        radii: [0, 0, 0, 0],
-        fill: cs.borderBottomColor,
-        grow: null,
-      });
-    }
-    const svg = el.closest("svg");
-    if (el.tagName === "path" && svg) {
-      items.push({
-        kind: "path",
-        ...rel(svg.getBoundingClientRect()),
-        group,
-        d: el.getAttribute("d") ?? "",
-        stroke: cs.stroke === "none" ? cs.color : cs.stroke,
-        width: parseFloat(cs.strokeWidth) || 1.4,
-      });
-    }
-    for (const node of el.childNodes) {
-      const text = node.nodeType === Node.TEXT_NODE ? node.textContent!.trim() : "";
-      if (!text) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const e = el as HTMLElement;
-      items.push({
-        kind: "text",
-        ...r,
-        group,
-        text,
-        rects: [...range.getClientRects()].map(rel),
-        font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`,
-        fill: cs.color,
-        spacing: cs.letterSpacing === "normal" ? "0px" : cs.letterSpacing,
-        count:
-          e.classList.contains("count") && e.dataset.n
-            ? { end: Number(e.dataset.n), digits: Number(e.dataset.d) }
-            : null,
-        ellipsis: cs.textOverflow === "ellipsis",
-      });
-    }
+  } finally {
+    stage.remove();
   }
-  stage.remove();
   // every slide has its own opaque background (card.css)
   const after = getComputedStyle(section, "::after");
   return {

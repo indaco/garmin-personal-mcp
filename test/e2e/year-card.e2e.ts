@@ -434,8 +434,13 @@ describe("moving between the slides", () => {
 /** Records the texts that the page draws on a canvas, from now on. */
 async function recordDrawn(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const w = window as unknown as { drawn: string[] };
+    const w = window as unknown as { drawn: string[]; ground?: string };
     w.drawn = [];
+    const rect = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (...a) {
+      w.ground ??= String(this.fillStyle);
+      return rect.apply(this, a);
+    };
     const fill = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
       w.drawn.push(text);
@@ -519,21 +524,7 @@ describe("saving the image", () => {
     expect(errors).toEqual([]);
   });
 
-  it("draws the image of a year without sessions", async () => {
-    const card: YearCard = {
-      ...full,
-      sports: [],
-      totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
-    };
-    const { page, errors } = await openCard(cardFile(card));
-    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
-    await page.waitForFunction(
-      () => document.querySelector<HTMLImageElement>("dialog img")?.complete,
-    );
-    expect(await page.$eval("dialog img", (e) => (e as HTMLImageElement).naturalHeight)).toBe(1920);
-    expect(errors).toEqual([]);
-  });
-
+  const grounds: Record<string, string> = {};
   it.each(STYLES)("draws the story image in the %s style from the last slide", async (style) => {
     const { page, errors } = await openCard(cardFile());
     await pick(page, "style", `[data-id=${style}]`);
@@ -544,7 +535,15 @@ describe("saving the image", () => {
     expect(await drawnTexts(page)).toEqual(
       expect.arrayContaining(["2025 in one card", cardEn["card.made"]]),
     );
+    // every style draws these texts: the first fill, the ground of the slide, tells the styles apart
+    grounds[style] = await page.evaluate(() => (window as unknown as { ground: string }).ground);
     expect(errors).toEqual([]);
+  });
+
+  it("paints the ground of the story image in the style, not in the classic one", () => {
+    expect(grounds.classic).toBeTruthy();
+    const differing = STYLES.filter((s) => grounds[s] !== grounds.classic);
+    expect(differing).toEqual(expect.arrayContaining(["poster", "mono", "topo", "bauhaus"]));
   });
 
   it("draws the story image of a year without sessions in every style", async () => {
@@ -554,13 +553,40 @@ describe("saving the image", () => {
       totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
     };
     const { page, errors } = await openCard(cardFile(card));
+    await recordDrawn(page);
     for (const style of STYLES) {
       await pick(page, "style", `[data-id=${style}]`);
+      await page.evaluate(() => ((window as unknown as { drawn: string[] }).drawn = []));
       await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
       expect(await storySize(page)).toEqual([1080, 1920]);
+      // not a blank canvas: the year and the text of an empty year
+      // the long text wraps into several draws
+      const drawn = await drawnTexts(page);
+      expect(drawn).toContain("2025");
+      expect(drawn.join(" ")).toContain(cardEn["card.empty"].replace("{year}", "2025"));
       await page.click("dialog button");
     }
     expect(errors).toEqual([]);
+  });
+
+  it("leaves no off-screen stage behind after saving the story image", async () => {
+    const { page, errors } = await openCard(cardFile());
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+    expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  it("removes the off-screen stage when the measuring fails", async () => {
+    const { page, errors } = await openCard(cardFile());
+    await page.evaluate(() => {
+      Range.prototype.getClientRects = () => {
+        throw new Error("measure failed");
+      };
+    });
+    await pick(page, "image", ".save-story");
+    await expect.poll(() => errors.length).toBe(1);
+    expect(errors[0]).toContain("measure failed");
+    expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
   });
 });
 
@@ -1745,6 +1771,14 @@ const links = (frame: Frame) =>
   frame.evaluate(() => (window as unknown as { links: string[] }).links);
 
 describe("the card in the chat", () => {
+  it("opens in the style of the data", async () => {
+    const styled = cardPage(template(), full, {}, { units: "metric" }, "topo").blocks;
+    const { frame, errors } = await inHost(styled);
+    await frame.waitForSelector(".card");
+    expect(await frame.evaluate(() => document.documentElement.dataset.style)).toBe("topo");
+    expect(errors).toEqual([]);
+  });
+
   it("shows the card at its fixed width, and asks the host to save the image", async () => {
     const { page, frame, errors } = await inHost(blocks(), "saves");
     await frame.waitForSelector(".card");
