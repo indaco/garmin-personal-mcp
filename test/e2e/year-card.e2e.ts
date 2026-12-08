@@ -766,7 +766,8 @@ const COUNT_ENCODERS = `{
 const encoders = (page: Page | Frame) =>
   page.evaluate(() => (window as unknown as { encoders: number }).encoders);
 
-/** Logs the texts drawn on a canvas of the video's size, and counts its plain strokes (a hatch). */
+/** Logs the texts drawn on a canvas of the video's size, counts its plain strokes (a hatch), and
+ * logs the boxes of its hatches. */
 const LOG_TEXTS = `{
   window.drawn = [];
   window.strokes = 0;
@@ -781,6 +782,19 @@ const LOG_TEXTS = `{
     if (video(this) && path.length === 0) window.strokes++;
     return stroke.apply(this, path);
   };
+  // a hatch is the one shape the video clips to: log the box of each clip
+  window.hatches = [];
+  let box = null;
+  const roundRect = CanvasRenderingContext2D.prototype.roundRect;
+  CanvasRenderingContext2D.prototype.roundRect = function (...args) {
+    if (video(this)) box = args.slice(0, 4);
+    return roundRect.apply(this, args);
+  };
+  const clip = CanvasRenderingContext2D.prototype.clip;
+  CanvasRenderingContext2D.prototype.clip = function (...args) {
+    if (video(this)) window.hatches.push(box);
+    return clip.apply(this, args);
+  };
 }`;
 /** Makes the video of a card, in a style if given, and gives what it drew. */
 async function drawnIn(card: YearCard, settings: Settings = {}, style?: StyleId) {
@@ -791,8 +805,8 @@ async function drawnIn(card: YearCard, settings: Settings = {}, style?: StyleId)
   await page.click(".ctl .video");
   await page.waitForSelector("dialog.vdlg[open]");
   const drawn = await page.evaluate(() => {
-    const w = window as unknown as { drawn: string[]; strokes: number };
-    return { texts: w.drawn, strokes: w.strokes };
+    const w = window as unknown as { drawn: string[]; strokes: number; hatches: number[][] };
+    return { texts: w.drawn, strokes: w.strokes, hatches: w.hatches };
   });
   return { page, ...drawn };
 }
@@ -1270,13 +1284,45 @@ describe("the styles", () => {
     expect(strokes).toBe(0);
   });
 
-  it.each(STYLES)("draws a partial year in the video in the %s style", async (style) => {
-    const { page, texts, strokes } = await drawnIn(partial, {}, style);
-    // 3 months, several lines each, in each frame of the month slide
-    expect(strokes).toBeGreaterThan(3 * 90);
-    const cov = await page.$eval("[data-slide] .cov", (e) => e.textContent!);
-    for (const w of cov.split(/\s+/)) expect(texts.join(" ")).toContain(w);
-  });
+  it.each(STYLES)(
+    "hatches the months without data on the page and in the video in the %s style",
+    async (style) => {
+      const { page, texts, strokes, hatches } = await drawnIn(partial, {}, style);
+      // 3 months, several lines each, in each frame of the month slide
+      expect(strokes).toBeGreaterThan(3 * 90);
+      const cov = await page.$eval("[data-slide] .cov", (e) => e.textContent!);
+      for (const w of cov.split(/\s+/)) expect(texts.join(" ")).toContain(w);
+      // the page: the month slide laid out as the video lays it, 420 px wide
+      const months = await page.$eval(".card", (card) => {
+        (card as HTMLElement).style.width = "420px";
+        const slide = card.querySelector("[data-slide=month]")!;
+        for (const s of card.querySelectorAll("[data-slide]"))
+          s.classList.toggle("on", s === slide);
+        for (const a of slide.getAnimations({ subtree: true })) a.finish();
+        const base = slide.getBoundingClientRect();
+        const top = getComputedStyle(slide.querySelector("s.top")!).backgroundColor;
+        return [...slide.querySelectorAll("s.none")].map((e) => {
+          const cs = getComputedStyle(e);
+          const r = e.getBoundingClientRect();
+          return {
+            hatched: cs.backgroundImage.includes("repeating-linear-gradient"),
+            likeTop: cs.backgroundColor === top,
+            box: [r.left - base.left, r.top - base.top, r.width, r.height],
+          };
+        });
+      });
+      expect(months).toHaveLength(3);
+      for (const m of months) expect([m.hatched, m.likeTop]).toEqual([true, false]);
+      // the video hatches the same boxes: a disc on the page is its square in the video
+      const boxes = [...new Set(hatches.map((h) => JSON.stringify(h)))].map(
+        (h) => JSON.parse(h) as number[],
+      );
+      expect(boxes).toHaveLength(3);
+      boxes.forEach((box, i) =>
+        box.forEach((v, j) => expect(Math.abs(v - months[i].box[j])).toBeLessThan(1)),
+      );
+    },
+  );
 
   it("lays the bauhaus month dots in two rows of six, big, in the free middle", async () => {
     const { page } = await openStyled(full, "bauhaus", "en", 420);

@@ -126,6 +126,8 @@
 }
 :root[data-style="mono"] .cols s.none {
   width: 7px;
+  /* the hatch of card.css, as the video draws it */
+  background: repeating-linear-gradient(45deg, var(--line) 0 3px, transparent 3px 7px);
 }
 :root[data-style="mono"] .pr {
   gap: 0;

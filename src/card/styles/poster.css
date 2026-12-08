@@ -123,6 +123,10 @@
 :root[data-style="poster"] .cols s.top {
   background: var(--panel);
 }
+/* a month without data: the hatch of card.css, as the video draws it */
+:root[data-style="poster"] .cols s.none {
+  background: repeating-linear-gradient(45deg, var(--line) 0 3px, transparent 3px 7px);
+}
 :root[data-style="poster"] .pr > div {
   border-bottom: 3px solid var(--panel);
   padding-bottom: 4px;

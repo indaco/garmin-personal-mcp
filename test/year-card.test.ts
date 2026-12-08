@@ -511,10 +511,14 @@ describe("the style sheets", () => {
 
   it("stays in what the video can draw", () => {
     // the video draws solid fills, borders and text: a gradient, shadow, filter, transform or url() would show on the page only
+    const banned = /gradient\(|box-shadow|filter:|transform:|text-transform|writing-mode|url\(/;
+    // the one exception: the video hatches a month without data, so its rule may hatch it on the page
+    const none = /[^{}]*s\.none[^{}]*\{[^}]*\}/g;
     for (const id of sheets) {
-      expect(noComments(read(id)), id).not.toMatch(
-        /gradient\(|box-shadow|filter:|transform:|text-transform|writing-mode|url\(/,
-      );
+      const css = noComments(read(id));
+      expect(css.replace(none, ""), id).not.toMatch(banned);
+      for (const rule of css.match(none) ?? [])
+        expect(rule.replaceAll("repeating-linear-gradient(", ""), id).not.toMatch(banned);
     }
   });
 });

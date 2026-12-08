@@ -206,6 +206,10 @@
 :root[data-style="bauhaus"] .cols s.top {
   background: var(--c);
 }
+/* a month without data: a hatched disc (the video hatches its square) */
+:root[data-style="bauhaus"] .cols s.none {
+  background: repeating-linear-gradient(45deg, var(--line) 0 3px, transparent 3px 7px);
+}
 /* streak: the number in a sun off the right edge */
 :root[data-style="bauhaus"] [data-slide="streak"] .big {
   align-self: flex-end;
