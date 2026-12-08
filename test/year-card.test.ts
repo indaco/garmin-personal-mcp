@@ -351,10 +351,19 @@ describe("YearCards", () => {
     const page = readFileSync(r.path, "utf8");
     expect(readBlock(page, "data")).toEqual({ card: r.card, units: "statute_uk" });
     expect(r.blocks.data).toEqual({ card: r.card, units: "statute_uk" });
-    expect(statSync(r.path).mode & 0o777).toBe(0o600);
     expect(api.getJson).not.toHaveBeenCalled();
     expect(JSON.stringify(page)).not.toMatch(/Secret/);
   });
+
+  // Windows has no owner-only mode bits: a file reads as 0o666 there
+  it.skipIf(process.platform === "win32")(
+    "writes the card readable by its owner only",
+    async () => {
+      saveCache();
+      const r = await parts().cards.write({ year: 2026 });
+      expect(statSync(r.path).mode & 0o777).toBe(0o600);
+    },
+  );
 
   it("names the days the cache does not have", async () => {
     saveCache("2026-03-01");
