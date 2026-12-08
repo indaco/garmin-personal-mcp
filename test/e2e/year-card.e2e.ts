@@ -481,33 +481,38 @@ describe("saving the image", () => {
   });
 
   it.each([
-    [false, ["Mar 1 to Nov 30 only"]],
-    [true, []],
+    [false, ".save-story", ["Mar 1 to Nov 30 only"]],
+    [true, ".save-story", []],
+    [false, ".save-square", ["Mar 1 to Nov 30 only"]],
+    [true, ".save-square", []],
   ])(
-    "draws the covered days on the image of a partial year only (complete %s)",
-    async (complete, want) => {
+    "draws the covered days on the image of a partial year only (complete %s, %s)",
+    async (complete, button, want) => {
       const card: YearCard = {
         ...full,
         complete,
         covered: { from: "2025-03-01", to: "2025-11-30" },
       };
       const { page } = await openCard(cardFile(card));
-      // the texts drawn on the canvas
-      await page.evaluate(() => {
-        const w = window as unknown as { drawn: string[] };
-        w.drawn = [];
-        const fill = CanvasRenderingContext2D.prototype.fillText;
-        CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
-          w.drawn.push(text);
-          return fill.call(this, text, ...rest);
-        };
-      });
-      await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
-      const drawn = await page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
-      expect(drawn).toContain("2025 in one card");
+      await recordDrawn(page);
+      await Promise.all([page.waitForEvent("download"), pick(page, "image", button)]);
+      const drawn = await drawnTexts(page);
+      // the story draws the summary slide; the square draws its own layout
+      if (button === ".save-story") expect(drawn).toContain("2025 in one card");
       expect(drawn.filter((t) => t.endsWith(" only"))).toEqual(want);
     },
   );
+
+  it("draws the story image in the language chosen on the page", async () => {
+    const { page, errors } = await openCard(cardFile(full, { languages: ["en", "it"] }));
+    await pick(page, "lang", "[data-id=it]");
+    await recordDrawn(page);
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+    expect(await drawnTexts(page)).toEqual(
+      expect.arrayContaining(["Il 2025 in una scheda", CARD_BUILT_IN.it["card.made"]]),
+    );
+    expect(errors).toEqual([]);
+  });
 
   it("draws the image of a year without sessions", async () => {
     const card: YearCard = {
