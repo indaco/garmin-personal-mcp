@@ -81,8 +81,8 @@ pick in that browser. On a phone narrower than 440 px the buttons are smaller.
 | Bauhaus    | circles and pills                                             |
 | Watch      | each slide a screen of a sports watch                         |
 
-Poster, Bauhaus and Watch use fonts that come with macOS and iOS. Elsewhere they fall back to the
-system font.
+Poster, Bauhaus and Watch ask for a condensed or geometric font that differs by system. A system
+without it uses another font, so the look changes a little. Only macOS was tried.
 
 ## Save and share
 
