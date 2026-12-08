@@ -92,6 +92,9 @@
     --swimming: #22d3ee;
     --racket: #fbbf24;
     --generic: #94a3b8;
+    --hiit: #e189c5;
+    --ball: #d299a5;
+    --snow: #b1a0d7;
     color-scheme: dark;
   }
   :root[data-theme="light"] {
@@ -165,6 +168,9 @@
     --generic: #3c4a57;
     --corner: 0;
     --lift: none;
+    --hiit: #984780;
+    --ball: #8b5863;
+    --snow: #695ca3;
     color-scheme: light;
   }
   :root[data-theme="munichDark"] {
@@ -217,6 +223,9 @@
     --swimming: #0e7490;
     --racket: #a16207;
     --generic: #475569;
+    --hiit: #984780;
+    --ball: #8b5863;
+    --snow: #695ca3;
     color-scheme: light;
   }
   /* Type colours of the other themes, from each theme's own colours, so a chart changes with the
@@ -250,6 +259,7 @@
     --swimming: #5fd1bd;
     --racket: #e9c46a;
     --generic: #8ea596;
+    --snow: #93a5f6;
   }
   :root[data-theme="plum"] {
     --running: #ff8fa3;
@@ -292,14 +302,17 @@
     --generic: #566474;
   }
   :root[data-theme="hcLight"] {
-    --running: #b02500;
+    --running: #a72606;
     --strengthTraining: #6a00c0;
-    --walking: #006b2c;
+    --walking: #036547;
     --hiking: #3d5c00;
     --cycling: #0040c0;
     --swimming: #005f6b;
-    --racket: #7a5200;
+    --racket: #77510a;
     --generic: #222;
+    --hiit: #8b3b74;
+    --ball: #7c4a55;
+    --snow: #525196;
   }
   @media (prefers-color-scheme: light) {
     :root[data-theme="system"] {
@@ -311,6 +324,9 @@
       --swimming: #0e7490;
       --racket: #a16207;
       --generic: #475569;
+      --hiit: #984780;
+      --ball: #8b5863;
+      --snow: #695ca3;
       color-scheme: light;
     }
   }
@@ -574,28 +590,38 @@
     stroke-linejoin: round;
     flex: none;
   }
-  .tab-running .icon {
+  /* The icon of a sport in a tab or a table, in its colour token (colourToken in icons.ts). */
+  .c-running .icon {
     color: var(--running);
   }
-  .tab-strengthTraining .icon {
+  .c-strengthTraining .icon {
     color: var(--strengthTraining);
   }
-  .tab-walking .icon {
+  .c-walking .icon {
     color: var(--walking);
   }
-  .tab-hiking .icon {
+  .c-hiking .icon {
     color: var(--hiking);
   }
-  .tab-cycling .icon {
+  .c-cycling .icon {
     color: var(--cycling);
   }
-  .tab-swimming .icon {
+  .c-swimming .icon {
     color: var(--swimming);
   }
-  .tab-racket .icon {
+  .c-racket .icon {
     color: var(--racket);
   }
-  .tab-generic .icon {
+  .c-hiit .icon {
+    color: var(--hiit);
+  }
+  .c-ball .icon {
+    color: var(--ball);
+  }
+  .c-snow .icon {
+    color: var(--snow);
+  }
+  .c-generic .icon {
     color: var(--generic);
   }
   /* The grid: 3 columns, 2 on a tablet, 1 on a phone */
@@ -1101,30 +1127,6 @@
     align-items: center;
     gap: 6px;
     white-space: nowrap;
-  }
-  .type-run .icon {
-    color: var(--running);
-  }
-  .type-strength .icon {
-    color: var(--strengthTraining);
-  }
-  .type-walk .icon {
-    color: var(--walking);
-  }
-  .type-hike .icon {
-    color: var(--hiking);
-  }
-  .type-bike .icon {
-    color: var(--cycling);
-  }
-  .type-swim .icon {
-    color: var(--swimming);
-  }
-  .type-racket .icon {
-    color: var(--racket);
-  }
-  .type-other .icon {
-    color: var(--generic);
   }
   .tag {
     margin-left: 6px;

@@ -1044,7 +1044,8 @@ describe("Sports of the year", () => {
     expect(others).toEqual([]);
     expect(chart.labels).toEqual(["Run", "Alpine skiing"]);
     expect(chart.sets.map((d) => [d.label, d.data, d.fill])).toEqual([
-      ["Time", [40.2, 2], [await colour(page, "running"), await colour(page, "generic")]],
+      // a sport of an icon family takes the family colour, not the generic one
+      ["Time", [40.2, 2], [await colour(page, "running"), await colour(page, "snow")]],
     ]);
     expect(chart).toMatchObject({ horizontal: true, legend: false, xTitle: "h" });
     expect(chart.x.min).toBe(0);

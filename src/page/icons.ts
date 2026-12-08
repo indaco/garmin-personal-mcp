@@ -97,6 +97,38 @@ const FAMILY = new Map(
   }).flatMap(([family, sports]) => sports.map((sport) => [sport, family] as const)),
 );
 
+/** The sports and families with a colour token of their own in every theme (styles.css). */
+const COLOURS = new Set([
+  "running",
+  "strengthTraining",
+  "walking",
+  "hiking",
+  "cycling",
+  "swimming",
+  "racket",
+  "hiit",
+  "ball",
+  "snow",
+]);
+
+/** The families without a colour token: they take the colour of a related sport. */
+const SHARED = new Map([
+  ["fight", "hiit"],
+  ["dance", "hiit"],
+  ["golf", "ball"],
+  ["water", "swimming"],
+  ["air", "cycling"],
+]);
+
+/**
+ * The colour token of a sport: its own, else the one of its icon family, else `generic`. A theme has
+ * room for few colours that look different, so a family without a token shares a related one.
+ */
+export function colourToken(sport: string): string {
+  const family = COLOURS.has(sport) ? sport : (FAMILY.get(sport) ?? "generic");
+  return COLOURS.has(family) ? family : (SHARED.get(family) ?? "generic");
+}
+
 export function icon(name: string): SVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
