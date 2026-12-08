@@ -6,6 +6,8 @@ interface HostLog {
   sizes: number[];
   links: string[];
   modes: string[];
+  /** The files that the page asked the host to save. */
+  downloads: { uri: string; mimeType: string; bytes: number }[];
 }
 
 declare global {
@@ -15,13 +17,14 @@ declare global {
       structuredContent: Record<string, unknown> | null,
       modes?: ("inline" | "fullscreen")[],
       failure?: string,
+      download?: "saves" | "refuses",
     ): Promise<HostLog>;
     hostLog: HostLog;
   }
 }
 
-window.showApp = async (html, structuredContent, modes, failure) => {
-  const log: HostLog = { sizes: [], links: [], modes: [] };
+window.showApp = async (html, structuredContent, modes, failure, download) => {
+  const log: HostLog = { sizes: [], links: [], modes: [], downloads: [] };
   window.hostLog = log;
   const frame = document.createElement("iframe");
   // no allow-same-origin: the page gets an opaque origin, without storage
@@ -31,7 +34,8 @@ window.showApp = async (html, structuredContent, modes, failure) => {
   const bridge = new AppBridge(
     null,
     { name: "test-host", version: "1" },
-    { openLinks: {} },
+    // a host offers downloadFile only when asked: the default host has no such capability
+    { openLinks: {}, ...(download ? { downloadFile: {} } : {}) },
     { hostContext: modes ? { displayMode: "inline", availableDisplayModes: modes } : {} },
   );
   bridge.onsizechange = ({ height }) => {
@@ -41,6 +45,14 @@ window.showApp = async (html, structuredContent, modes, failure) => {
   bridge.onopenlink = async ({ url }) => {
     log.links.push(url);
     return {};
+  };
+  bridge.ondownloadfile = async ({ contents }) => {
+    for (const item of contents) {
+      if (item.type !== "resource" || !("blob" in item.resource)) continue;
+      const { uri, mimeType = "", blob } = item.resource;
+      log.downloads.push({ uri, mimeType, bytes: atob(blob).length });
+    }
+    return download === "refuses" ? { isError: true } : {};
   };
   bridge.onrequestdisplaymode = async ({ mode }) => {
     log.modes.push(mode);

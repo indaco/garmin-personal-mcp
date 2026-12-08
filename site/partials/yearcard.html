@@ -1,0 +1,63 @@
+<section class="block yc" id="year-card" aria-labelledby="yc-h">
+  <div class="wrap bands">
+    <div class="grid">
+      <div class="head">
+        <h2 id="yc-h">your year, as a story to share.</h2>
+        <p>
+          Ask "make my year card". The server makes a card of animated slides from your local data,
+          and saves it as an image for a story or a post.
+        </p>
+      </div>
+      <figure class="phone">
+        <div class="phone-frame">
+          <div class="screen">
+            <iframe
+              src="demo/year-card.html"
+              title="The year card, with demo data: tap the right side for the next slide"
+              loading="lazy"
+              sandbox="allow-scripts allow-downloads"
+            ></iframe>
+          </div>
+        </div>
+        <figcaption>
+          A live year card, with demo data.
+          <a href="demo/year-card.html" target="_blank" rel="noopener"
+            >open it full size<span class="sr-only"> (opens in a new tab)</span></a
+          >
+        </figcaption>
+      </figure>
+      <ol class="slides" aria-label="The slides of the card">
+        <li><b>your training year</b> hours, sessions, kilometres and active days</li>
+        <li><b>where the hours went</b> each sport, with its icon and colour</li>
+        <li><b>your biggest month</b> the hours of each month</li>
+        <li><b>streak</b> the longest run of weeks with training</li>
+        <li><b>your longest session</b> its time and distance</li>
+        <li><b>running bests</b> the best 5 km, 10 km, half and more, and what they beat</li>
+        <li><b>your favourite day</b> and the time of day you train most</li>
+        <li><b>the year in one card</b> to save as an image</li>
+      </ol>
+      <dl class="facts yc-facts">
+        <div>
+          <dt>made on your computer</dt>
+          <dd>From the local cache, with no Garmin request. No service gets your data.</dd>
+        </div>
+        <div>
+          <dt>safe to share</dt>
+          <dd>No activity names, places, routes, HRV, resting HR or loads.</dd>
+        </div>
+        <div>
+          <dt>two image sizes</dt>
+          <dd>A story of 1080 × 1920 and a square of 1080 × 1080, in your dashboard theme.</dd>
+        </div>
+        <div>
+          <dt>honest about gaps</dt>
+          <dd>A day without data is never a rest day: the card says which days it covers.</dd>
+        </div>
+        <div>
+          <dt>also from a terminal</dt>
+          <dd><code>year-card 2025</code> writes the same card as a file.</dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+</section>

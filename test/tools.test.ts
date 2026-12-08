@@ -1222,6 +1222,7 @@ describe("MCP tools", () => {
       "getYearReview",
       "scheduleDashboardRefresh",
       "showDashboard",
+      "showYearCard",
       "writeDashboard",
     ];
     for (const t of listed) {

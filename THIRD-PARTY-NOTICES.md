@@ -3,7 +3,7 @@
 `dist/index.js` and `dist/dashboard.html` include the packages below. Each package keeps its own license.
 The build writes this file (`scripts/third-party-notices.mjs`). Do not edit it by hand.
 
-## @garmin/fitsdk 21.222.0
+## @garmin/fitsdk 21.223.0
 
 License: SEE LICENSE IN LICENSE.txt
 Source: <https://github.com/garmin/fit-javascript-sdk>
@@ -815,7 +815,7 @@ CC-BY-4.0. See https://creativecommons.org/licenses/by/4.0/legalcode for
 the full license text.
 ```
 
-## chart.js 4.6.2
+## chart.js 4.6.3
 
 License: MIT
 Source: <https://github.com/chartjs/Chart.js>
@@ -832,7 +832,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## fflate 0.8.3
+## fflate 0.8.4
 
 License: MIT
 Source: <https://github.com/101arrowz/fflate>
@@ -924,7 +924,7 @@ Released under the MIT License
 ```
 
 ```text
-Chart.js v4.6.2
+Chart.js v4.6.3
 https://www.chartjs.org
 (c) 2026 Chart.js Contributors
 Released under the MIT License

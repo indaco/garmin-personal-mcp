@@ -1,31 +1,56 @@
-// Writes dist/dashboard.html, the page template that writeDashboard fills: the HTML shell with the styles
-// and the page script inline, so the page works offline from a single file.
+// Writes dist/dashboard.html, the page template that writeDashboard fills, and dist/year-card.html, the
+// page that showYearCard fills: each an HTML shell with its styles and script inline, so the page works
+// offline from a single file.
 import { withPageCodeId } from "./page-code-id.mjs";
-import { copyFileSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
-const dir = "dist/page";
-const script = readFileSync(`${dir}/${readdirSync(dir).find((f) => f.endsWith(".js"))}`, "utf8");
+const scriptOf = (dir) =>
+  readFileSync(`${dir}/${readdirSync(dir).find((f) => f.endsWith(".js"))}`, "utf8");
 // no comments, and no whitespace that the browser does not need
-const css = readFileSync("src/page/styles.css", "utf8")
-  .replace(/\/\*[\s\S]*?\*\//g, "")
-  .replace(/\s+/g, " ")
-  .replace(/\s*([{};,>])\s*/g, "$1")
-  .trim();
-if (/<\/script/i.test(script) || /<\/style/i.test(css)) {
-  throw new Error("the page script or styles contain a closing tag: they cannot be inlined");
-}
+const minify = (css) =>
+  css
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s*([{};,>])\s*/g, "$1")
+    .trim();
+const styles = readFileSync("src/page/styles.css", "utf8");
+// the year card shares the theme tokens of the dashboard: the part from their comment to the page styles
+const from = styles.indexOf("/* Theme tokens.");
+const to = styles.indexOf("/* Page */");
+if (from < 0 || to < from)
+  throw new Error("styles.css: the theme tokens are not between their markers");
 // the home-screen icon of a page saved on a phone: iOS takes only a PNG, Android the 192 px icon
 const png = `data:image/png;base64,${readFileSync("assets/logo-192.png").toString("base64")}`;
 const touchIcon = `<link rel="apple-touch-icon" href="${png}" />\n    <link rel="icon" sizes="192x192" href="${png}" />`;
-// the id is the hash of the finished page, so any change to the script, styles or shell gives another id
-const page = withPageCodeId(
-  readFileSync("src/page/template.html", "utf8")
+
+function build(template, css, script, withId) {
+  if (/<\/script/i.test(script) || /<\/style/i.test(css)) {
+    throw new Error("a page script or style contains a closing tag: it cannot be inlined");
+  }
+  const page = readFileSync(template, "utf8")
     .replace("<!--touch-icon-->", () => touchIcon)
     .replace("<!--style-->", () => `<style>${css}</style>`)
-    .replace("<!--script-->", () => `<script>\n${script}</script>`),
-);
-writeFileSync("dist/dashboard.html", page);
-// the page script lives only inside the template; the module list is for the notices, which remove it
-copyFileSync(`${dir}/modules.json`, "dist/page-modules.json");
-rmSync(dir, { recursive: true });
-console.log(`dist/dashboard.html written (${Math.round(page.length / 1024)} KB)`);
+    .replace("<!--script-->", () => `<script>\n${script}</script>`);
+  // the id is the hash of the finished page, so any change to the script, styles or shell gives another id
+  return withId ? withPageCodeId(page) : page;
+}
+
+const pages = [
+  // the dashboard keeps its page code id and lists its modules (Chart.js) for the notices
+  ["dist/dashboard.html", "src/page/template.html", minify(styles), "dist/page", true],
+  [
+    "dist/year-card.html",
+    "src/card/template.html",
+    minify(styles.slice(from, to) + readFileSync("src/card/card.css", "utf8")),
+    "dist/card",
+    false,
+  ],
+];
+for (const [out, template, css, dir, dashboard] of pages) {
+  const page = build(template, css, scriptOf(dir), dashboard);
+  writeFileSync(out, page);
+  // the page script lives only inside the page; the module list is for the notices, which remove it
+  if (dashboard) writeFileSync("dist/page-modules.json", readFileSync(`${dir}/modules.json`));
+  rmSync(dir, { recursive: true });
+  console.log(`${out} written (${Math.round(page.length / 1024)} KB)`);
+}

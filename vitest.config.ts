@@ -9,6 +9,7 @@ export default defineConfig({
       exclude: [
         "src/page/{app,charts,dom,edit-drag,icons,main,registry,theme}.ts",
         "src/page/widgets/**",
+        "src/card/{card,main}.ts",
       ],
       // lcov for Codecov, text-summary for the terminal and the CI log
       reporter: ["text-summary", "lcov"],

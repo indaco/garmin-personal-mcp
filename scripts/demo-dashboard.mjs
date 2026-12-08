@@ -3,7 +3,8 @@
 // Seeded: the same seed and end date give the same data. The end date is fixed (DEMO_END), so the
 // website demo and the README GIF show the same data. With a page path it also fills the page
 // template (`pnpm build` first) and puts a sample-data note at the top. Without paths it writes the
-// demo of the website: dist-site/demo/demo-data.json and dist-site/demo/index.html.
+// demo of the website: dist-site/demo/demo-data.json, dist-site/demo/index.html and
+// dist-site/demo/year-card.html.
 // `node scripts/demo-dashboard.mjs [--weeks 52] [--end yyyy-MM-dd] [--seed 7] [data.json [page.html]]`
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -672,7 +673,7 @@ const recovery = [...older, ...recent];
 
 /** The exports of a TypeScript module of the server: plain node cannot import its extensionless imports. */
 async function bundled(input) {
-  const { output } = await Rolldown.build({ input, write: false });
+  const { output } = await Rolldown.build({ input, platform: "node", write: false });
   return import(`data:text/javascript,${encodeURIComponent(output[0].code)}`);
 }
 
@@ -791,4 +792,21 @@ if (outHtml) {
     page.replace('<div id="app"></div>', () => NOTE),
   );
   console.log(`${outHtml} written`);
+}
+
+// the website demo also gets a year card of the same recap, as showYearCard writes it: the card of the
+// demo's year, in the colours of the site, with every language and theme in its menus
+if (positionals.length === 0) {
+  const { cardOf, cardPage } = await bundled("src/year-card.ts");
+  const settings = { theme: "munichDark", languages: ["en", "de", "es", "fr", "it", "pt"] };
+  const { page } = cardPage(readFileSync("dist/year-card.html", "utf8"), cardOf(year), settings, {
+    units: "metric",
+    locale: "en",
+  });
+  const card = page.replace(
+    /<title>[^<]*<\/title>/,
+    '<title>Year card demo - garmin-personal-mcp</title>\n    <meta name="robots" content="noindex" />',
+  );
+  writeFileSync("dist-site/demo/year-card.html", card);
+  console.log("dist-site/demo/year-card.html written");
 }

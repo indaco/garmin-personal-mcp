@@ -27,6 +27,7 @@ const STYLES = [
   "hero",
   "ask",
   "dashboard",
+  "yearcard",
   "start",
   "tools",
   "whats-new",

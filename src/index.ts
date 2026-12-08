@@ -9,7 +9,17 @@ const [command, ...args] = process.argv.slice(2);
 
 if (command !== undefined) {
   const config = loadConfig();
-  const r = await cli(command, args, new AutoRefresh(config), () => createParts(config).writer);
+  let parts: ReturnType<typeof createParts> | undefined;
+  const made = () => (parts ??= createParts(config));
+  const r = await cli(
+    command,
+    args,
+    new AutoRefresh(config),
+    () => made().writer,
+    undefined,
+    config,
+    () => made().cards,
+  );
   if (r.stdout) {
     // a pipe and a file have no hasColors; in a terminal it is false with NO_COLOR
     const text = process.stdout.hasColors?.() ? styled(command, r.stdout) : r.stdout;

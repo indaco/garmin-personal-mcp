@@ -4,6 +4,7 @@
   .data,
   .head,
   .dash .head,
+  .yc .head,
   .shot,
   .facts,
   .update,
@@ -27,11 +28,31 @@
   .tools {
     columns: 1;
   }
+  .phone {
+    grid-column: 1 / 6;
+  }
+  .slides,
+  .yc-facts {
+    grid-column: 6 / -1;
+  }
+  .yc-facts {
+    grid-row: 3;
+    margin-top: 24px;
+  }
   .release-text {
     margin-top: 12px;
   }
 }
 @media (max-width: 720px) {
+  .phone,
+  .slides,
+  .yc-facts {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .slides {
+    margin-top: 32px;
+  }
   /* on a phone the shape of the GIF crops the page in the chat: the chat takes its own height */
   .chat {
     aspect-ratio: auto;
@@ -146,8 +167,12 @@
 }
 /* icons only: one row of six equal tabs on phones and tablets in portrait */
 @media (max-width: 900px) {
+  /* nine header links fit down to 721 px, where the menu button takes over */
+  .top {
+    gap: 18px;
+  }
   .top nav {
-    gap: 20px;
+    gap: 15px;
   }
   .tab span {
     display: none;

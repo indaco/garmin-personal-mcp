@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { colourToken } from "../../src/page/icons";
+import { colourToken, iconPath } from "../../src/page/icons";
 
 describe("colourToken", () => {
   it.each([
@@ -33,4 +33,32 @@ describe("colourToken", () => {
   ])("gives %s the token %s", (sport, token) => {
     expect(colourToken(sport)).toBe(token);
   });
+});
+
+describe("iconPath", () => {
+  const generic = iconPath("generic");
+
+  it("gives a sport its own icon", () => {
+    expect(iconPath("running")).toMatch(/^M/);
+    expect(iconPath("running")).not.toBe(generic);
+  });
+
+  it.each([
+    ["tennis", "racket"],
+    ["boxing", "fight"],
+    ["soccer", "ball"],
+    ["alpineSkiing", "snow"],
+    ["rowing", "water"],
+    ["discGolf", "golf"],
+  ])("gives %s the icon of its family %s", (sport, family) => {
+    expect(iconPath(sport)).toBe(iconPath(family));
+    expect(iconPath(sport)).not.toBe(generic);
+  });
+
+  it.each(["unknownSport", "constructor", "__proto__", "toString", "", "Running"])(
+    "gives %j the generic icon, not an Object property",
+    (name) => {
+      expect(iconPath(name)).toBe(generic);
+    },
+  );
 });
