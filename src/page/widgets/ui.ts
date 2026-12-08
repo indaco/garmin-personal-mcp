@@ -10,6 +10,27 @@ import { store } from "../theme";
 
 /** Small building blocks that the built-in widgets share. */
 
+/** The last 14 days of the recovery data: the 14-day Recovery charts show them, and they zoom together. */
+export const recoveryDays = (recovery: Record<string, unknown>[]) => recovery.slice(-14);
+
+/** The x labels of the 14-day Recovery charts. */
+export const dayLabels = (ctx: Pick<Ctx, "fmt">, rows: Record<string, unknown>[]) =>
+  rows.map((r) => ctx.fmt.day(String(r.date)));
+
+/**
+ * The days on the x axis of the 14-day charts, oldest first: the last 14 days of the recovery data
+ * and the last 14 HRV nights, which can go further back when a night has no HRV.
+ */
+export const chartDays = (data: Pick<Ctx["data"], "hrv" | "recovery">): string[] =>
+  [
+    ...new Set(
+      [...recoveryDays(data.recovery), ...data.hrv.slice(-14)]
+        .map((r) => r.date)
+        // a row without a date has no place on the axis
+        .filter((d): d is string => typeof d === "string"),
+    ),
+  ].toSorted();
+
 /** The name of a board in the page language; every SDK sport has a text, so the key shows only for unknown data. */
 export const typeName = (t: T, g: string) => (`type.${g}` in en ? t(`type.${g}` as Key) : g);
 

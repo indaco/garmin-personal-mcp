@@ -378,6 +378,7 @@ out. To add one:
 | `cal.week` | Week of {date} |
 | `zoom.reset` | Reset |
 | `zoom.range` | {from} – {to} ({n} week)\|{from} – {to} ({n} weeks) |
+| `zoom.days` | {from} – {to} ({n} day)\|{from} – {to} ({n} days) |
 | `cal.activeDays` | {n} active day\|{n} active days |
 | `m.label` | Measure |
 | `skip` | Skip to the board |

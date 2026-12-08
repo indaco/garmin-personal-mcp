@@ -19,11 +19,12 @@ import {
   Chart,
   chart,
   destroyCharts,
-  hasWeekly,
+  hasZoom,
   onZoom,
   setZoom,
   themeCharts,
   type Zoom,
+  type ZoomAxis,
   zoomed,
   zoomWindow,
 } from "./charts";
@@ -81,7 +82,7 @@ import {
 } from "./registry";
 import { type Settings, readSettings } from "./settings";
 import { formatHash, parseHash, type View } from "./state";
-import { rangeDays, typeName, weekLabel } from "./widgets/ui";
+import { chartDays, rangeDays, typeName, weekLabel } from "./widgets/ui";
 import { DEFAULT_THEME, openingTheme, store, THEMES, themeKey, token } from "./theme";
 import "./widgets";
 
@@ -149,6 +150,8 @@ function watchStickyBar(bar: HTMLElement): void {
 }
 let tabs: string[] = [];
 let weeks: string[] = [];
+/** The days on the x axis of the 14-day charts. */
+let days: string[] = [];
 // the refresh record when this browser has not closed it yet
 let news: News | undefined;
 // closed in this tab: storage may be blocked
@@ -217,9 +220,9 @@ export function start(): void {
     if (menu) {
       menu.open = false;
       menu.querySelector("summary")!.focus();
-    } else if (zoomed() && hasWeekly() && !document.querySelector("dialog[open]")) {
-      // before edit mode: Escape shows all weeks again, a second one leaves edit mode
-      setZoom(null);
+    } else if (zoomedAxes().length > 0 && !document.querySelector("dialog[open]")) {
+      // before edit mode: Escape shows all weeks and days again, a second one leaves edit mode
+      for (const axis of zoomedAxes()) setZoom(axis, null);
     } else if (editing && !document.querySelector("dialog[open]")) {
       e.preventDefault(); // else the same key closes the dialog that discard opens
       discard();
@@ -251,8 +254,14 @@ function render(): void {
   const app = document.getElementById("app")!;
   destroyCharts();
   themeCharts(lang);
-  // a new week window shows all its weeks again; a theme, language or tab keeps the zoom
-  zoomWindow(`${view.from}_${view.to}`);
+  // a new week window shows all its weeks again, and new data all its days; a theme, language or tab
+  // keeps the zoom
+  days = G.data ? chartDays(G.data) : [];
+  zoomWindow(
+    `${view.from}_${view.to}`,
+    days,
+    days.map((d) => fmt.day(d)),
+  );
   document.title = pageTitle();
   if (!G.data) {
     app.replaceChildren(
@@ -621,43 +630,55 @@ function windowBar(inProgress: boolean): HTMLElement {
     ),
     inProgress && h("span", { class: "muted small" }, t("inProgress")),
   );
-  return h("div", { class: "window" }, toggle, bar, zoomChip());
+  const chips = { week: zoomChip("week"), day: zoomChip("day") };
+  onZoom((axis, z) => chips[axis].fill(z));
+  return h("div", { class: "window" }, toggle, bar, chips.week.chip, chips.day.chip);
 }
 
-/** The weeks that a drag on a weekly chart zoomed into, and Reset: outside the bar that a phone folds. */
-function zoomChip(): HTMLElement {
-  const shown = weeks.filter((w) => w >= view.from && w <= view.to);
+/** The axes whose charts show on the board and are zoomed. */
+const zoomedAxes = (): ZoomAxis[] =>
+  (["week", "day"] as const).filter((a) => zoomed(a) !== null && hasZoom(a));
+
+/**
+ * The weeks or days that a drag on a chart zoomed into, and Reset: outside the bar that a phone folds.
+ * fill shows a zoom change.
+ */
+function zoomChip(axis: ZoomAxis): { chip: HTMLElement; fill: (zoom: Zoom) => void } {
+  const shown = axis === "week" ? weeks.filter((w) => w >= view.from && w <= view.to) : days;
   // the live region has the weeks only, so a screen reader does not read the button
   const range = h("span", { role: "status" });
   const reset = h(
     "button",
-    { type: "button", class: "chip", onclick: () => setZoom(null) },
+    { type: "button", class: "chip", onclick: () => setZoom(axis, null) },
     t("zoom.reset"),
   );
   const chip = h("div", { class: "zoom" }, range, reset);
   const fill = (zoom: Zoom) => {
-    // a board without a weekly chart has nothing to zoom: the zoom stays, but the line does not show
-    const z = hasWeekly() ? zoom : null;
+    // a board without a chart of the axis has nothing to zoom: the zoom stays, but the line does not show
+    const z = hasZoom(axis) ? zoom : null;
     // Reset goes away with the zoom: keep the focus in the window bar
     const back = chip.contains(document.activeElement) && !z;
     // a live region that shows up with its text is often not read: it stays, out of sight
     chip.classList.toggle("sr-only", !z);
     reset.hidden = !z;
-    range.textContent = z
-      ? t("zoom.range", {
-          from: fmt.day(shown[z.lo]),
-          to: fmt.day(shown[z.hi]),
-          n: z.hi - z.lo + 1,
-        })
-      : "";
+    const [from, to] = z ? [shown[z.lo]!, shown[z.hi]!] : ["", ""];
+    range.textContent = !z
+      ? ""
+      : axis === "week"
+        ? t("zoom.range", { from: fmt.day(from), to: fmt.day(to), n: z.hi - z.lo + 1 })
+        : t("zoom.days", {
+            from: fmt.day(from),
+            to: fmt.day(to),
+            // the calendar days: a day of the axis can be missing from the data
+            n: Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1,
+          });
     if (back)
       [...document.querySelectorAll<HTMLElement>(".window button")]
         .find((b) => b.offsetParent !== null)
         ?.focus();
   };
-  fill(zoomed());
-  onZoom(fill);
-  return chip;
+  fill(zoomed(axis));
+  return { chip, fill };
 }
 
 /** The activity names to show, e.g. the sessions of a training plan; none shows every activity. */
@@ -1127,12 +1148,13 @@ function ctxFor(data: Data, inst: Instance): Ctx {
     fmt,
     calc: { ...calc, ...metrics, ...running, ...strength, ...sports },
     // the week labels make a weekly chart zoom with the others
-    chart: (el, config, height) =>
+    chart: (el, config, height, options) =>
       chart(
         el,
         config,
         height,
         ctx.weeks.map((w) => weekLabel(ctx, w)),
+        options?.zoom === "day",
       ),
     color: (name: string) => token(name) || token(colourToken(name)),
     text: (key, params = {}) =>

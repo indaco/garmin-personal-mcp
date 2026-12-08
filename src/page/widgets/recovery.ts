@@ -2,7 +2,7 @@ import type { SignDay } from "../../analytics/metrics";
 import { append, h } from "../dom";
 import { register } from "../registry";
 import type { Ctx } from "../registry";
-import { alpha, kpi, kpiRow, note, weekLabel } from "./ui";
+import { alpha, dayLabels, kpi, kpiRow, note, recoveryDays, weekLabel } from "./ui";
 
 /** The recovery widgets show the last 14 days of the data: today's state, so the week window does not change them. */
 
@@ -10,13 +10,8 @@ type Row = Record<string, unknown>;
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const series = (rows: Row[], field: string) => rows.map((r) => num(r[field]));
 
-function recoveryDays(ctx: Ctx): Row[] {
-  return ctx.data.recovery.slice(-14);
-}
-
-function labels(ctx: Ctx, rows: Row[]): string[] {
-  return rows.map((r) => ctx.fmt.day(String(r.date)));
-}
+const lastDays = (ctx: Ctx): Row[] => recoveryDays(ctx.data.recovery);
+const labels = dayLabels;
 
 function noRows(el: HTMLElement, ctx: Ctx, rows: Row[]): boolean {
   if (rows.length === 0) ctx.empty(el, ctx.fmt.na);
@@ -38,47 +33,52 @@ register({
     const rows = ctx.data.hrv.slice(-14);
     if (noRows(el, ctx, rows)) return;
     const hrv = series(rows, "hrv");
-    ctx.chart(el, {
-      type: "line",
-      data: {
-        labels: labels(ctx, rows),
-        datasets: [
-          {
-            label: t("hrv.low"),
-            data: series(rows, "low"),
-            borderColor: "transparent",
-            pointRadius: 0,
-            fill: false,
-          },
-          {
-            label: t("hrv.band"),
-            data: series(rows, "high"),
-            borderColor: "transparent",
-            backgroundColor: `${ctx.color("good")}22`,
-            pointRadius: 0,
-            fill: "-1",
-          },
-          {
-            label: t("hrv.nightly"),
-            data: hrv,
-            borderColor: ctx.color("accent"),
-            pointRadius: 2,
-            spanGaps: true,
-          },
-          {
-            label: t("hrv.avg"),
-            data: calc.rolling(hrv, 7),
-            borderColor: ctx.color("text"),
-            borderDash: [4, 3],
-            pointRadius: 0,
-          },
-        ],
+    ctx.chart(
+      el,
+      {
+        type: "line",
+        data: {
+          labels: labels(ctx, rows),
+          datasets: [
+            {
+              label: t("hrv.low"),
+              data: series(rows, "low"),
+              borderColor: "transparent",
+              pointRadius: 0,
+              fill: false,
+            },
+            {
+              label: t("hrv.band"),
+              data: series(rows, "high"),
+              borderColor: "transparent",
+              backgroundColor: `${ctx.color("good")}22`,
+              pointRadius: 0,
+              fill: "-1",
+            },
+            {
+              label: t("hrv.nightly"),
+              data: hrv,
+              borderColor: ctx.color("accent"),
+              pointRadius: 2,
+              spanGaps: true,
+            },
+            {
+              label: t("hrv.avg"),
+              data: calc.rolling(hrv, 7),
+              borderColor: ctx.color("text"),
+              borderDash: [4, 3],
+              pointRadius: 0,
+            },
+          ],
+        },
+        options: {
+          scales: { y: { title: { display: true, text: "ms" } } },
+          plugins: { legend: { labels: { filter: (i) => i.text !== t("hrv.low") } } },
+        },
       },
-      options: {
-        scales: { y: { title: { display: true, text: "ms" } } },
-        plugins: { legend: { labels: { filter: (i) => i.text !== t("hrv.low") } } },
-      },
-    });
+      undefined,
+      { zoom: "day" },
+    );
     rec14(el, ctx);
   },
 });
@@ -86,24 +86,29 @@ register({
 register({
   id: "restingHr",
   render(el, ctx) {
-    const rows = recoveryDays(ctx);
+    const rows = lastDays(ctx);
     if (noRows(el, ctx, rows)) return;
-    ctx.chart(el, {
-      type: "line",
-      data: {
-        labels: labels(ctx, rows),
-        datasets: [
-          {
-            label: ctx.t("w.restingHr"),
-            data: series(rows, "rhr"),
-            borderColor: ctx.color("bad"),
-            pointRadius: 2,
-            spanGaps: true,
-          },
-        ],
+    ctx.chart(
+      el,
+      {
+        type: "line",
+        data: {
+          labels: labels(ctx, rows),
+          datasets: [
+            {
+              label: ctx.t("w.restingHr"),
+              data: series(rows, "rhr"),
+              borderColor: ctx.color("bad"),
+              pointRadius: 2,
+              spanGaps: true,
+            },
+          ],
+        },
+        options: { scales: { y: { title: { display: true, text: "bpm" } } } },
       },
-      options: { scales: { y: { title: { display: true, text: "bpm" } } } },
-    });
+      undefined,
+      { zoom: "day" },
+    );
     rec14(el, ctx);
   },
 });
@@ -111,25 +116,30 @@ register({
 register({
   id: "stress",
   render(el, ctx) {
-    const rows = recoveryDays(ctx);
+    const rows = lastDays(ctx);
     if (noRows(el, ctx, rows)) return;
-    ctx.chart(el, {
-      type: "line",
-      data: {
-        labels: labels(ctx, rows),
-        datasets: [
-          {
-            label: ctx.t("w.stress"),
-            // below 0: Garmin has no value for that day
-            data: series(rows, "stress").map((v) => (v !== null && v < 0 ? null : v)),
-            borderColor: ctx.color("accent"),
-            pointRadius: 2,
-            spanGaps: true,
-          },
-        ],
+    ctx.chart(
+      el,
+      {
+        type: "line",
+        data: {
+          labels: labels(ctx, rows),
+          datasets: [
+            {
+              label: ctx.t("w.stress"),
+              // below 0: Garmin has no value for that day
+              data: series(rows, "stress").map((v) => (v !== null && v < 0 ? null : v)),
+              borderColor: ctx.color("accent"),
+              pointRadius: 2,
+              spanGaps: true,
+            },
+          ],
+        },
+        options: { scales: { y: { min: 0, max: 100 } } },
       },
-      options: { scales: { y: { min: 0, max: 100 } } },
-    });
+      undefined,
+      { zoom: "day" },
+    );
     rec14(el, ctx);
   },
 });
@@ -170,7 +180,7 @@ register({
   id: "sleep",
   render(el, ctx) {
     const { t } = ctx;
-    const rows = recoveryDays(ctx);
+    const rows = lastDays(ctx);
     if (noRows(el, ctx, rows)) return;
     const stage = (field: string, label: string, color: string) => ({
       type: "bar" as const,
@@ -180,36 +190,41 @@ register({
       stack: "s",
       yAxisID: "y",
     });
-    ctx.chart(el, {
-      type: "bar",
-      data: {
-        labels: labels(ctx, rows),
-        datasets: [
-          stage("deep", t("sl.deep"), ctx.color("strengthTraining")),
-          stage("light", t("sl.light"), ctx.color("cycling")),
-          stage("rem", t("sl.rem"), ctx.color("swimming")),
-          stage("awake", t("sl.awake"), ctx.color("racket")),
-          {
-            type: "line" as const,
-            label: t("sl.score"),
-            data: series(rows, "sleepScore"),
-            borderColor: ctx.color("text"),
-            pointRadius: 2,
-            yAxisID: "y1",
-            spanGaps: true,
+    ctx.chart(
+      el,
+      {
+        type: "bar",
+        data: {
+          labels: labels(ctx, rows),
+          datasets: [
+            stage("deep", t("sl.deep"), ctx.color("strengthTraining")),
+            stage("light", t("sl.light"), ctx.color("cycling")),
+            stage("rem", t("sl.rem"), ctx.color("swimming")),
+            stage("awake", t("sl.awake"), ctx.color("racket")),
+            {
+              type: "line" as const,
+              label: t("sl.score"),
+              data: series(rows, "sleepScore"),
+              borderColor: ctx.color("text"),
+              pointRadius: 2,
+              yAxisID: "y1",
+              spanGaps: true,
+            },
+          ],
+        },
+        options: {
+          // a stage of 0 min is measured: the hover box lists it
+          plugins: { tooltip: { filter: () => true } },
+          scales: {
+            x: { stacked: true },
+            y: { stacked: true, title: { display: true, text: "h" } },
+            y1: { position: "right", min: 0, max: 100, grid: { drawOnChartArea: false } },
           },
-        ],
-      },
-      options: {
-        // a stage of 0 min is measured: the hover box lists it
-        plugins: { tooltip: { filter: () => true } },
-        scales: {
-          x: { stacked: true },
-          y: { stacked: true, title: { display: true, text: "h" } },
-          y1: { position: "right", min: 0, max: 100, grid: { drawOnChartArea: false } },
         },
       },
-    });
+      undefined,
+      { zoom: "day" },
+    );
     rec14(el, ctx);
   },
 });
@@ -218,7 +233,7 @@ register({
   id: "sleepNeed",
   render(el, ctx) {
     const { t, fmt, calc } = ctx;
-    const rows = recoveryDays(ctx);
+    const rows = lastDays(ctx);
     if (noRows(el, ctx, rows)) return;
     const gaps = rows.flatMap((r) =>
       num(r.sleepH) !== null && num(r.needH) !== null ? [num(r.needH)! - num(r.sleepH)!] : [],
@@ -251,6 +266,7 @@ register({
         options: { scales: { y: { title: { display: true, text: "h" } } } },
       },
       180,
+      { zoom: "day" },
     );
     rec14(el, ctx);
   },
@@ -260,7 +276,7 @@ register({
   id: "bedtime",
   render(el, ctx) {
     const { t, fmt, calc } = ctx;
-    const rows = recoveryDays(ctx);
+    const rows = lastDays(ctx);
     if (noRows(el, ctx, rows)) return;
     // after midnight counts as the same night: 00:30 is 24:30
     const bed = series(rows, "bedMin").map((m) => (m === null ? null : m < 720 ? m + 1440 : m));
@@ -288,6 +304,7 @@ register({
         },
       },
       180,
+      { zoom: "day" },
     );
     rec14(el, ctx);
   },
@@ -297,26 +314,35 @@ register({
   id: "bodyBattery",
   render(el, ctx) {
     const { t } = ctx;
-    const rows = recoveryDays(ctx);
+    const rows = lastDays(ctx);
     if (noRows(el, ctx, rows)) return;
-    ctx.chart(el, {
-      type: "bar",
-      data: {
-        labels: labels(ctx, rows),
-        datasets: [
-          { label: t("bb.high"), data: series(rows, "bbHigh"), backgroundColor: ctx.color("good") },
-          // a light fill with an edge: not told apart from the high bars by colour alone
-          {
-            label: t("bb.low"),
-            data: series(rows, "bbLow"),
-            backgroundColor: alpha(ctx.color("bad"), 0.35),
-            borderColor: ctx.color("bad"),
-            borderWidth: 1.5,
-          },
-        ],
+    ctx.chart(
+      el,
+      {
+        type: "bar",
+        data: {
+          labels: labels(ctx, rows),
+          datasets: [
+            {
+              label: t("bb.high"),
+              data: series(rows, "bbHigh"),
+              backgroundColor: ctx.color("good"),
+            },
+            // a light fill with an edge: not told apart from the high bars by colour alone
+            {
+              label: t("bb.low"),
+              data: series(rows, "bbLow"),
+              backgroundColor: alpha(ctx.color("bad"), 0.35),
+              borderColor: ctx.color("bad"),
+              borderWidth: 1.5,
+            },
+          ],
+        },
+        options: { scales: { y: { min: 0, max: 100 } } },
       },
-      options: { scales: { y: { min: 0, max: 100 } } },
-    });
+      undefined,
+      { zoom: "day" },
+    );
     rec14(el, ctx);
   },
 });

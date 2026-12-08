@@ -315,6 +315,7 @@
   "cal.week": "Settimana del {date}",
   "zoom.reset": "Ripristina",
   "zoom.range": "{from} – {to} ({n} settimana)|{from} – {to} ({n} settimane)",
+  "zoom.days": "{from} – {to} ({n} giorno)|{from} – {to} ({n} giorni)",
   "cal.activeDays": "{n} giorno attivo|{n} giorni attivi",
   "m.label": "Misura",
   "skip": "Vai alla scheda",

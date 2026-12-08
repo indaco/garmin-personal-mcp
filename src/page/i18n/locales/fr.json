@@ -315,6 +315,7 @@
   "cal.week": "Semaine du {date}",
   "zoom.reset": "Réinitialiser",
   "zoom.range": "{from} – {to} ({n} semaine)|{from} – {to} ({n} semaines)",
+  "zoom.days": "{from} – {to} ({n} jour)|{from} – {to} ({n} jours)",
   "cal.activeDays": "{n} jour actif|{n} jours actifs",
   "m.label": "Mesure",
   "skip": "Aller au tableau",

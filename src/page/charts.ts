@@ -236,14 +236,26 @@ function dataTable(config: ChartConfig, title: string): HTMLElement {
 
 // ------------------------------------------------------------------ drag to zoom
 
-/** The weeks the weekly charts show, as offsets into the window; null shows all of them. */
+/**
+ * The x axes that zoom: the weeks of the window, or the days of the 14-day Recovery charts. The charts
+ * of one axis zoom together; the two axes zoom apart.
+ */
+export type ZoomAxis = "week" | "day";
+/** The points the charts of an axis show, as offsets into the labels of the axis; null shows all of them. */
 export type Zoom = { lo: number; hi: number } | null;
-let zoom: Zoom = null;
-let zoomKey = "";
+/** The axis of a zooming chart, and the offset into the labels of the axis of each of its labels. */
+type Zoomer = { axis: ZoomAxis; at: readonly number[] };
+const zoom: Record<ZoomAxis, Zoom> = { week: null, day: null };
+const zoomKey: Record<ZoomAxis, string> = { week: "", day: "" };
+/** The day labels of the 14-day charts: a chart can leave out a day (an HRV night without data). */
+let dayLabels: readonly string[] = [];
 /** Called after each zoom change, e.g. to show the zoomed weeks. */
-let zoomChanged: (z: Zoom) => void = () => {};
-/** The weekly charts on the page. */
-const weekly: PageChart[] = [];
+let zoomChanged: (axis: ZoomAxis, z: Zoom) => void = () => {};
+/** The charts on the page that zoom, by axis. */
+const zooming: Record<ZoomAxis, { chart: PageChart; at: readonly number[] }[]> = {
+  week: [],
+  day: [],
+};
 /** A drag on a chart: where it started and where the pointer is, in canvas px. */
 const drags = new WeakMap<PageChart, { x0: number; x1: number }>();
 /** Charts whose next click ends a drag: it is not a click on the chart. */
@@ -252,63 +264,96 @@ const dragged = new WeakSet<PageChart>();
 const MIN_DRAG = 8;
 
 /**
- * The week window of the page, before each render. The zoom stays for the same window (a theme, a
- * language, a tab) and goes for a new one.
+ * The week window, and the days of the 14-day charts with their labels, before each render. A zoom
+ * stays for the same window or days (a theme, a language, a tab) and goes for new ones.
  */
-export function zoomWindow(windowKey: string): void {
-  if (windowKey !== zoomKey) zoom = null;
-  zoomKey = windowKey;
+export function zoomWindow(
+  windowKey: string,
+  days: readonly string[] = [],
+  labels: readonly string[] = [],
+): void {
+  dayLabels = labels;
+  for (const [axis, next] of [
+    ["week", windowKey],
+    ["day", days.join(",")],
+  ] as const) {
+    if (next !== zoomKey[axis]) zoom[axis] = null;
+    zoomKey[axis] = next;
+  }
 }
 
 /** Calls fn after each zoom change. */
-export function onZoom(fn: (z: Zoom) => void): void {
+export function onZoom(fn: (axis: ZoomAxis, z: Zoom) => void): void {
   zoomChanged = fn;
 }
 
-/** The zoomed weeks, as offsets into the window; null when all weeks show. */
-export const zoomed = (): Zoom => zoom;
+/** The zoomed points of an axis, as offsets into its labels; null when all show. */
+export const zoomed = (axis: ZoomAxis): Zoom => zoom[axis];
 
-/** The page drew a weekly chart: the zoom applies to it. */
-export const hasWeekly = (): boolean => weekly.length > 0;
+/** The page drew a chart on this axis: its zoom applies to it. */
+export const hasZoom = (axis: ZoomAxis): boolean => zooming[axis].length > 0;
 
-/** A chart with a bar or point per week of the window, on a category x axis. */
-function isWeekly(config: ChartConfig, weeks: readonly string[]): boolean {
+/**
+ * The axis a chart zooms with: one bar or point per week of the window, or, for a 14-day chart, a bar
+ * or point on some of the days of the 14-day charts, in their order.
+ */
+function zoomerOf(config: ChartConfig, weeks: readonly string[], days: boolean): Zoomer | null {
   const labels = config.data.labels;
   const x = (config.options?.scales as Record<string, { type?: string }> | undefined)?.x;
   // a pie, doughnut or radar chart has no x axis to zoom, even with the week labels
-  return (
-    ["bar", "line"].includes(config.type) &&
-    config.options?.indexAxis !== "y" &&
-    (x?.type ?? "category") === "category" &&
-    weeks.length > 2 &&
-    labels?.length === weeks.length &&
+  if (
+    !["bar", "line"].includes(config.type) ||
+    config.options?.indexAxis === "y" ||
+    (x?.type ?? "category") !== "category"
+  )
+    return null;
+  if (!labels || labels.length < 3) return null;
+  if (
+    labels.length === weeks.length &&
     // a custom widget may leave out the * of the week in progress
     labels.every((l, i) => l === weeks[i] || `${String(l)}*` === weeks[i])
-  );
+  )
+    return { axis: "week", at: labels.map((_, i) => i) };
+  if (!days) return null;
+  // from the newest day back: a label without the year can also be a day of a year before
+  const at: number[] = [];
+  let next = dayLabels.length;
+  for (const l of labels.toReversed()) {
+    next = next > 0 ? dayLabels.lastIndexOf(String(l), next - 1) : -1;
+    if (next < 0) return null;
+    at.unshift(next);
+  }
+  return { axis: "day", at };
 }
 
-/** The x axis of a chart, with the zoomed weeks or all of them. */
-function zoomAxis(scales: Record<string, { min?: unknown; max?: unknown }>): void {
+/**
+ * The x axis of a chart, with the zoomed points of its axis or all of them. A chart without a point
+ * in the zoomed days shows all of its points.
+ */
+function zoomAxis(scales: Record<string, { min?: unknown; max?: unknown }>, z: Zoomer): void {
   scales.x ??= {};
-  if (zoom) Object.assign(scales.x, { min: zoom.lo, max: zoom.hi });
+  const range = zoom[z.axis];
+  const min = range ? z.at.findIndex((p) => p >= range.lo) : -1;
+  const max = range ? z.at.findLastIndex((p) => p <= range.hi) : -1;
+  if (min >= 0 && max >= min) Object.assign(scales.x, { min, max });
   else {
     delete scales.x.min;
     delete scales.x.max;
   }
 }
 
-/** Shows these weeks, as offsets into the window, on every weekly chart; null shows all. */
-export function setZoom(next: Zoom): void {
-  zoom = next;
-  for (const c of weekly) {
-    zoomAxis(c.options.scales as Record<string, { min?: unknown; max?: unknown }>);
+/** Shows these points, as offsets into the labels, on every chart of the axis; null shows all. */
+export function setZoom(axis: ZoomAxis, next: Zoom): void {
+  zoom[axis] = next;
+  for (const { chart: c, at } of zooming[axis]) {
+    zoomAxis(c.options.scales as Record<string, { min?: unknown; max?: unknown }>, { axis, at });
     c.update("none");
   }
-  zoomChanged(zoom);
+  zoomChanged(axis, next);
 }
 
-/** Drag across a weekly chart with the mouse to show only those weeks. Touch keeps the page scroll. */
-const dragZoom: Plugin<ChartType> = {
+/** Drag across a zooming chart with the mouse to show only those points. Touch keeps the page scroll. */
+const dragZoom = ({ axis, at }: Zoomer): Plugin<ChartType> => ({
   id: "dragZoom",
   afterInit(ch) {
     const c = ch as PageChart;
@@ -360,7 +405,7 @@ const dragZoom: Plugin<ChartType> = {
       const hi = Math.min(last, Math.round(x.getValueForPixel(b) ?? last));
       // a short drag is a click; a zoom shows two weeks at least
       if (b - a < MIN_DRAG || hi <= lo) c.draw();
-      else setZoom({ lo, hi });
+      else setZoom(axis, { lo: at[lo]!, hi: at[hi]! });
     };
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType !== "mouse" || e.button !== 0) return;
@@ -378,7 +423,7 @@ const dragZoom: Plugin<ChartType> = {
       addEventListener("keydown", esc, true);
     });
     canvas.addEventListener("dblclick", () => {
-      if (zoom) setZoom(null);
+      if (zoom[axis]) setZoom(axis, null);
     });
   },
   beforeEvent(ch, args) {
@@ -402,17 +447,19 @@ const dragZoom: Plugin<ChartType> = {
     g.strokeRect(a + 0.5, top + 0.5, Math.max(0, b - a - 1), bottom - top - 1);
     g.restore();
   },
-};
+});
 
 /**
  * A chart in el. With the week labels of the window, a chart that has one bar or point per week
- * zooms with the others when the mouse drags across it.
+ * zooms with the others when the mouse drags across it; a 14-day chart (days) on some of the days of
+ * the 14-day charts zooms with them.
  */
 export function chart(
   el: HTMLElement,
   config: ChartConfig,
   height = 220,
   weeks: readonly string[] = [],
+  days = false,
 ): PageChart {
   // Chart.js builds the chart only when the canvas is in the page, after the widget's try/catch:
   // check the types now, so a wrong type shows in the widget's tile
@@ -426,29 +473,33 @@ export function chart(
     (el.closest(".multiple")?.querySelector("h3") ?? el.closest(".tile")?.querySelector("h2"))
       ?.textContent ?? "";
   const canvas = h("canvas", { "aria-hidden": "true" });
-  const zooms = isWeekly(config, weeks);
+  const zoomer = zoomerOf(config, weeks, days);
   el.append(
     h(
       "div",
-      { class: zooms ? "chart zooms" : "chart", style: `height:${height}px` },
+      { class: zoomer ? "chart zooms" : "chart", style: `height:${height}px` },
       canvas,
       dataTable(config, title),
     ),
   );
-  if (zooms) {
+  if (zoomer) {
     config.options ??= {};
-    zoomAxis((config.options.scales ??= {}) as Record<string, { min?: unknown; max?: unknown }>);
-    config.plugins = [...(config.plugins ?? []), dragZoom];
+    zoomAxis(
+      (config.options.scales ??= {}) as Record<string, { min?: unknown; max?: unknown }>,
+      zoomer,
+    );
+    config.plugins = [...(config.plugins ?? []), dragZoom(zoomer)];
   }
   const c = new Chart(canvas, config);
   live.push(c);
-  if (zooms) weekly.push(c);
+  if (zoomer) zooming[zoomer.axis].push({ chart: c, at: zoomer.at });
   return c;
 }
 
 export function destroyCharts(): void {
   for (const c of live.splice(0)) c.destroy();
-  weekly.length = 0;
+  zooming.week.length = 0;
+  zooming.day.length = 0;
 }
 
 export { Chart };
