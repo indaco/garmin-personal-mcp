@@ -162,7 +162,7 @@ describe("what's new page", () => {
 
   it("keeps the header links on one line where the menu button is not shown", async () => {
     const { page } = await site();
-    for (const width of [901, 1000, 1100, 1101]) {
+    for (const width of [721, 800, 900, 901, 1000, 1100, 1101]) {
       await page.setViewportSize({ width, height: 900 });
       if (await page.isVisible("#menu")) continue;
       const tops = await page.$$eval("#site-nav a", (as) =>
@@ -275,7 +275,7 @@ describe("site header", () => {
     const { page } = await site({ viewport: { width: 390, height: 844 } });
     await page.click("#menu");
     expect(await page.getAttribute("#menu", "aria-expanded")).toBe("true");
-    expect(await page.$$eval("#site-nav a", (links) => links.length)).toBe(8);
+    expect(await page.$$eval("#site-nav a", (links) => links.length)).toBe(9);
     await page.keyboard.press("Escape");
     expect(await page.isVisible("#site-nav")).toBe(false);
     expect(await focused(page)).toBe("menu");
@@ -475,6 +475,39 @@ describe("site sections", () => {
 });
 
 describe("site demo", () => {
+  it("has a year card of the demo data that search engines leave out", async () => {
+    const html = readFileSync(join(ROOT, "demo/year-card.html"), "utf8");
+    expect(html).toContain("<title>Year card demo - garmin-personal-mcp</title>");
+    expect(html).toContain('<meta name="robots" content="noindex" />');
+    const { page, errors } = await site({ reducedMotion: "reduce" }, "demo/year-card.html");
+    await page.waitForSelector(".card");
+    expect(await page.$$eval("[data-slide]", (s) => s.length)).toBeGreaterThan(5);
+    // English, in the site's theme, with the language menu
+    expect(await page.evaluate(() => document.documentElement.lang)).toBe("en");
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("munichDark");
+    expect(await page.$("select[aria-label=Language]")).not.toBeNull();
+    expect(errors).toEqual([]);
+  });
+
+  it("shows the year card in a phone on the home page, and it plays there", async () => {
+    const { page, errors } = await site({ reducedMotion: "reduce" });
+    const frame = page.locator("#year-card iframe");
+    expect(await frame.getAttribute("src")).toBe("demo/year-card.html");
+    expect(await frame.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
+    await frame.scrollIntoViewIfNeeded();
+    const card = page.frameLocator("#year-card iframe");
+    await card.locator(".card").waitFor();
+    // the page has its data block: it is not the card in a chat
+    expect(await card.locator(":root.chat").count()).toBe(0);
+    await card.locator(".tap .next").click();
+    expect(await card.locator("[data-slide].on").getAttribute("data-slide")).toBe("sports");
+    // the card and its controls fit the phone screen
+    const screen = (await page.locator("#year-card .screen").boundingBox())!;
+    const ctl = (await card.locator(".ctl").boundingBox())!;
+    expect(ctl.y + ctl.height).toBeLessThanOrEqual(screen.y + screen.height);
+    expect(errors).toEqual([]);
+  });
+
   it("has its own title, description and canonical link", async () => {
     const html = readFileSync(join(ROOT, "demo/index.html"), "utf8");
     expect(html).toContain("<title>Demo dashboard - garmin-personal-mcp</title>");
