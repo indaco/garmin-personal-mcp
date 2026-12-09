@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LONG_RUN_SHARE_WARN } from "../src/analytics/running";
 import { yearSummary } from "../src/analytics/year";
@@ -604,6 +604,51 @@ describe("setup steps", () => {
       expect(server).toEqual(readme);
       expect(Object.keys(env)).toEqual(["GARMIN_PERSONAL_API_KEY"]);
     }
+  });
+});
+
+describe("README and guide completeness", () => {
+  // AGENTS.md rules that only a hand check enforced: a new tool, variable or page must not be missed.
+  const readme = readFileSync("README.md", "utf8");
+  // tools.test.ts keeps this fixture equal to the registered tools.
+  const tools: { name: string }[] = JSON.parse(
+    readFileSync("test/fixtures/tool-list.json", "utf8"),
+  );
+  // Every GARMIN_ name in src, so a variable read in any way is seen. These names are not environment variables.
+  const NOT_ENV = ["GARMIN_SETTINGS"]; // the page global `window.GARMIN_SETTINGS`
+  const names = new Set(
+    readdirSync("src", { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".ts") || f.endsWith(".html"))
+      .flatMap((f) => readFileSync(`src/${f}`, "utf8").match(/GARMIN_[A-Z_]+/g) ?? []),
+  );
+  const variables = [...names].filter((n) => !NOT_ENV.includes(n)).toSorted();
+
+  it.each(NOT_ENV)("still finds the excluded name %s in src", (name) => {
+    expect(names).toContain(name);
+  });
+
+  it.each(tools)("lists the tool $name in the README", ({ name }) => {
+    expect(readme).toMatch(new RegExp(`^\\| \`${name}\` +\\|`, "m"));
+  });
+
+  it("finds the environment variables that the code reads", () => {
+    expect(variables).toEqual([
+      "GARMIN_API_KEY_FILE",
+      "GARMIN_BASE_URL",
+      "GARMIN_DATA_DIR",
+      "GARMIN_PERSONAL_API_KEY",
+    ]);
+  });
+
+  it.each(variables)("lists the environment variable %s in the README table", (name) => {
+    expect(readme).toMatch(new RegExp(`^\\| \`${name}\` +\\|`, "m"));
+  });
+
+  it("indexes each guide page, and links no page that is gone", () => {
+    const index = readFileSync("guide/README.md", "utf8");
+    const pages = readdirSync("guide").filter((f) => f.endsWith(".md") && f !== "README.md");
+    const linked = [...index.matchAll(/\]\(([\w-]+\.md)(?:#[\w-]+)?\)/g)].map((m) => m[1]);
+    expect([...new Set(linked)].toSorted()).toEqual(pages.toSorted());
   });
 });
 
