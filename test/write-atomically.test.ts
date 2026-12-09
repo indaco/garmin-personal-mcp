@@ -1,4 +1,14 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -165,5 +175,49 @@ describe("writeAtomically rename retry", () => {
     vi.mocked(rename).mockRejectedValueOnce("EPERM");
     await expect(writeAtomically(target, "new")).rejects.toBe("EPERM");
     expect(rename).toHaveBeenCalledTimes(1);
+  });
+});
+
+const modeOf = (f: string) => statSync(f).mode & 0o777;
+
+// a page's readers change with its `shared` setting: only `force` may change the mode of an existing file
+describe.skipIf(process.platform === "win32")("writeAtomically mode", () => {
+  it("keeps the mode of an existing file, and force gives it the new mode", async () => {
+    const { target } = setup();
+    chmodSync(target, 0o644);
+    await writeAtomically(target, "kept", 0o600);
+    expect(modeOf(target)).toBe(0o644);
+    await writeAtomically(target, "forced", 0o600, true);
+    expect(modeOf(target)).toBe(0o600);
+    expect(readFileSync(target, "utf8")).toBe("forced");
+  });
+
+  it("forces a file readable by others, as a page that starts being shared", async () => {
+    const { target } = setup();
+    chmodSync(target, 0o600);
+    await writeAtomically(target, "x", 0o644, true);
+    expect(modeOf(target)).toBe(0o644);
+  });
+
+  it("gives a file that does not exist yet the new mode, with or without force", async () => {
+    const { dir } = setup();
+    await writeAtomically(join(dir, "a.html"), "x", 0o644, true);
+    await writeAtomically(join(dir, "b.html"), "x", 0o644);
+    expect(modeOf(join(dir, "a.html"))).toBe(0o644);
+    expect(modeOf(join(dir, "b.html"))).toBe(0o644);
+  });
+
+  it("forces the mode of the file behind a link and keeps the link", async () => {
+    const { dir, target } = setup();
+    const real = join(dir, "real.html");
+    writeFileSync(real, "old");
+    chmodSync(real, 0o644);
+    rmSync(target);
+    symlinkSync(real, target);
+    await writeAtomically(target, "new", 0o600, true);
+    expect(lstatSync(target).isSymbolicLink()).toBe(true);
+    expect(modeOf(real)).toBe(0o600);
+    expect(readFileSync(real, "utf8")).toBe("new");
+    expect(readdirSync(dir).toSorted()).toEqual(["page.html", "real.html"]);
   });
 });

@@ -1009,7 +1009,11 @@ export class DashboardWriter {
       await copyFile(target, backup);
     }
     // a page for another person can be in a shared folder; the others stay private
-    await writeAtomically(target, next, own.shared === true ? 0o644 : 0o600);
+    // a change of `shared` changes who may read the page; a plain update keeps a mode the user set.
+    // Unreadable old settings: the old mode may not fit, so the new settings decide
+    const sharedChanged =
+      old !== undefined && (broken || (saved.shared === true) !== (own.shared === true));
+    await writeAtomically(target, next, own.shared === true ? 0o644 : 0o600, sharedChanged);
     // the .bak keeps the page from before the build: only a write that made it, or kept it, starts the window
     this.#wrote =
       backup !== undefined || sameBuild ? { target, page: next, at: Date.now() } : undefined;
