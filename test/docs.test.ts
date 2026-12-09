@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LONG_RUN_SHARE_WARN } from "../src/analytics/running";
 import { yearSummary } from "../src/analytics/year";
@@ -607,6 +607,51 @@ describe("setup steps", () => {
   });
 });
 
+describe("README and guide completeness", () => {
+  // AGENTS.md rules that only a hand check enforced: a new tool, variable or page must not be missed.
+  const readme = readFileSync("README.md", "utf8");
+  // tools.test.ts keeps this fixture equal to the registered tools.
+  const tools: { name: string }[] = JSON.parse(
+    readFileSync("test/fixtures/tool-list.json", "utf8"),
+  );
+  // Every GARMIN_ name in src, so a variable read in any way is seen. These names are not environment variables.
+  const NOT_ENV = ["GARMIN_SETTINGS"]; // the page global `window.GARMIN_SETTINGS`
+  const names = new Set(
+    readdirSync("src", { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".ts") || f.endsWith(".html"))
+      .flatMap((f) => readFileSync(`src/${f}`, "utf8").match(/GARMIN_[A-Z_]+/g) ?? []),
+  );
+  const variables = [...names].filter((n) => !NOT_ENV.includes(n)).toSorted();
+
+  it.each(NOT_ENV)("still finds the excluded name %s in src", (name) => {
+    expect(names).toContain(name);
+  });
+
+  it.each(tools)("lists the tool $name in the README", ({ name }) => {
+    expect(readme).toMatch(new RegExp(`^\\| \`${name}\` +\\|`, "m"));
+  });
+
+  it("finds the environment variables that the code reads", () => {
+    expect(variables).toEqual([
+      "GARMIN_API_KEY_FILE",
+      "GARMIN_BASE_URL",
+      "GARMIN_DATA_DIR",
+      "GARMIN_PERSONAL_API_KEY",
+    ]);
+  });
+
+  it.each(variables)("lists the environment variable %s in the README table", (name) => {
+    expect(readme).toMatch(new RegExp(`^\\| \`${name}\` +\\|`, "m"));
+  });
+
+  it("indexes each guide page, and links no page that is gone", () => {
+    const index = readFileSync("guide/README.md", "utf8");
+    const pages = readdirSync("guide").filter((f) => f.endsWith(".md") && f !== "README.md");
+    const linked = [...index.matchAll(/\]\(([\w-]+\.md)(?:#[\w-]+)?\)/g)].map((m) => m[1]);
+    expect([...new Set(linked)].toSorted()).toEqual(pages.toSorted());
+  });
+});
+
 describe("prompt reference", () => {
   const prompts: { name: string; arguments?: { name: string }[] }[] = JSON.parse(
     readFileSync("test/fixtures/prompt-list.json", "utf8"),
@@ -634,6 +679,18 @@ describe("review texts", () => {
     expect(prompts).toContain(
       "It ends with\nthe sleep and HRV of the night after the ride, and a short coach note.",
     );
+  });
+});
+
+describe("guide/custom-widgets.md", () => {
+  it("says what a custom widget can still send out of the page", () => {
+    const guide = flat("guide/custom-widgets.md");
+    for (const sentence of [
+      "The page blocks most requests to other sites, also from a widget. It does not block WebRTC or a link.",
+      "A widget can open a web address, and in the chat it can ask for a link to open, so it could put your data in the address.",
+      "Read the code of a widget before you keep it, and before you share a page: a shared page carries your whole widget library.",
+    ])
+      expect(guide).toContain(sentence);
   });
 });
 
@@ -684,6 +741,37 @@ describe("CONTRIBUTING.md", () => {
     expect(readFileSync("test/schedule.test.ts", "utf8")).toContain(
       'it("waits for a command that closes its input and goes on"',
     );
+  });
+});
+
+describe("the CLI commands that print to stdout", () => {
+  // An agent that follows an outdated stdout rule "fixes" the output of a command that is allowed to print.
+  const commands = [
+    ...readFileSync("src/cli.ts", "utf8")
+      .match(/const COMMANDS = \[([^\]]*)\]/)![1]
+      .matchAll(/"([a-z][a-z-]*)"/g),
+  ].map((m) => m[1]);
+  const places: [string, string, RegExp][] = [
+    ["AGENTS.md", "the rule", /Only the `info`.*?stdout/],
+    ["CONTRIBUTING.md", "the rule", /Only the `info`.*?stdout/],
+    ["CONTRIBUTING.md", "the code map row", /\| `src\/cli\.ts` +\|.*?\|/],
+  ];
+
+  it("reads the commands from the code", () => {
+    expect(commands).toEqual(
+      expect.arrayContaining(["info", "doctor", "setup", "refresh", "schedule", "year-card"]),
+    );
+  });
+
+  it.each(places)("%s names every command in %s", (file, _where, pattern) => {
+    const part = flat(file).match(pattern)?.[0] ?? "";
+    for (const c of commands) expect(part, `${file}: ${c}`).toContain(`\`${c}\``);
+  });
+
+  it("maps the year card code in the code map", () => {
+    const contributing = flat("CONTRIBUTING.md");
+    expect(contributing).toContain("| `src/year-card.ts` |");
+    expect(contributing).toContain("| `src/card/` |");
   });
 });
 

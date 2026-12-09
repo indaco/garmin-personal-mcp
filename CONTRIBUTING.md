@@ -59,7 +59,7 @@ git clone https://github.com/indaco/garmin-personal-mcp.git
 cd garmin-personal-mcp
 devbox shell             # with devbox only
 pnpm install
-pnpm build               # writes dist/index.js, dist/dashboard.html and THIRD-PARTY-NOTICES.md
+pnpm build               # writes dist/index.js, dist/dashboard.html, dist/year-card.html and THIRD-PARTY-NOTICES.md
 prek install             # the git hooks: format and lint on commit, typecheck and tests on push
 ```
 
@@ -108,7 +108,7 @@ Where each part of the server and the page is.
 | File                                 | Content                                                                              |
 | ------------------------------------ | ------------------------------------------------------------------------------------ |
 | `src/index.ts`                       | the entry point: the stdio server, or a command of `src/cli.ts`                      |
-| `src/cli.ts`                         | the `info`, `doctor`, `setup`, `refresh` and `schedule` commands                     |
+| `src/cli.ts`                         | the `info`, `doctor`, `setup`, `refresh`, `schedule` and `year-card` commands        |
 | `src/server.ts`                      | the MCP server with its tools and prompts                                            |
 | `src/api-client.ts`                  | HTTP, the token and the retries                                                      |
 | `src/tools.ts`, `src/fit.ts`         | the tools and the .FIT decoder                                                       |
@@ -116,12 +116,14 @@ Where each part of the server and the page is.
 | `src/dashboard-page.ts`              | `writeDashboard` and `editDashboard`: the page file and its blocks                   |
 | `src/schedule.ts`                    | `scheduleDashboardRefresh`: the cron, and the job for each system                    |
 | `src/year-review.ts`                 | `getYearReview`: the recap of a year from the cache, and its fill                    |
+| `src/year-card.ts`                   | `showYearCard` and the card writer behind the `year-card` command                    |
+| `src/card/`                          | the year card page: slides, styles, the image and the video                          |
 | `src/digest.ts`                      | the digest of the data for the coach notes                                           |
 | `src/analytics/`                     | the calculations that the page and the digest share. No I/O: the lint refuses it     |
 | `src/page/`                          | the dashboard page: app, layout, widgets, themes and texts                           |
 | `src/prompts.ts`                     | the prompts. The prompt texts are in `prompts/`.                                     |
 | `src/config.ts`, `src/log.ts`        | the settings and the log                                                             |
-| `scripts/build-template.mjs`         | writes `dist/dashboard.html`                                                         |
+| `scripts/build-template.mjs`         | writes `dist/dashboard.html` and `dist/year-card.html`                               |
 | `scripts/third-party-notices.mjs`    | writes `THIRD-PARTY-NOTICES.md` after each build                                     |
 | `scripts/fill-dashboard-fixture.mjs` | fills `dist/dashboard.html` with a data file, for screenshots and checks             |
 | `scripts/demo-dashboard.mjs`         | writes the demo of the website in `dist-site/demo/`: sample data and the filled page |
@@ -173,7 +175,7 @@ file does not match the bundle.
 
 - **stdout carries only MCP messages.** The client reads JSON-RPC from stdout. Do not use
   `console.log` in `src/`. Use `log()` from `src/log.ts`, which writes to the log file. Only the
-  `info`, `doctor`, `setup`, `refresh` and `schedule` commands, which are not MCP, write their result
+  `info`, `doctor`, `setup`, `refresh`, `schedule` and `year-card` commands, which are not MCP, write their result
   to stdout.
 - **The API key and the access token stay secret.** Do not write them to the log, to an error
   message or to a tool result. The tests check this.
