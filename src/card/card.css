@@ -361,7 +361,8 @@ main {
   .anim .cols s {
     animation: col 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
-  .anim .badge {
+  /* (0,3,0): outweighs the rise of the :is() rule above, which counts as .grid2 > div */
+  .anim .head .badge {
     animation-name: pop;
   }
   .anim .grid2 > div:nth-child(2) {

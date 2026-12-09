@@ -292,18 +292,27 @@ describe("moving between the slides", () => {
     "moves no slide text under reduced motion in the %s style, and moves them otherwise",
     async (style) => {
       const { page, errors } = await openCard(cardFile(full, {}, {}, style));
+      const badges = () =>
+        page.$$eval("[data-slide].on .badge", (els) =>
+          els.map((e) => getComputedStyle(e).animationName),
+        );
       const still = new Set<string>();
       const moving = new Set<string>();
+      const popped: string[] = [];
       for (let i = 0; i < ALL_SLIDES.length; i++) {
         for (const name of await slideAnimations(page)) still.add(name);
         await page.emulateMedia({ reducedMotion: "no-preference" });
         for (const name of await slideAnimations(page)) moving.add(name);
+        popped.push(...(await badges()));
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.keyboard.press("ArrowRight");
       }
       expect([...still]).toEqual([]);
-      // the same slides, allowed to move, rise in and grow their bars
-      expect([...moving]).toEqual(expect.arrayContaining(["bar", "col", "rise"]));
+      // the same slides, allowed to move, rise in, grow their bars, and pop their badges as the video does
+      expect([...moving].toSorted()).toEqual(["bar", "col", "pop", "rise"]);
+      // every slide's badge, seen once each
+      expect(popped).toHaveLength(await page.$$eval("[data-slide] .badge", (els) => els.length));
+      expect(new Set(popped)).toEqual(new Set(["pop"]));
       expect(errors).toEqual([]);
     },
   );
