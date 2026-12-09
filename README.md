@@ -299,9 +299,13 @@ of animated slides from the local cache: your hours, sessions and kilometres, yo
 biggest month, your longest streak, the longest session, your running bests and your favourite
 weekday. Tap or use the arrow keys to move between the slides.
 
+- **Eight styles**: Classic, Poster, Track, Mono, Topo, Scoreboard, Bauhaus and Watch. Pick one with
+  the **Style** button on the card, or ask for one, for example "make my year card in the poster
+  style" (the `style` argument of `showYearCard`).
 - **Save as a video or an image**: save every slide as a video story of 1080 × 1920 (MP4, or WebM
-  in a browser without H.264), or the card as a PNG, story or square size, in the theme of your
-  dashboard. Share the video from the page.
+  in a browser without H.264), or an image as a PNG. Both images, the story (1080 × 1920) and the
+  square (1080 × 1080), are the last slide, in the style and the theme of the card. Share the video
+  from the page.
 - **Made on your computer**: the server reads only its local cache, with no Garmin request. No
   service gets your data to draw the card.
 - **Safe to share**: the card has no activity names, places, routes, HRV, resting HR or loads.
@@ -364,16 +368,16 @@ log.
 The server is also a command for a terminal. A command does one task and stops: it does not start
 the MCP server.
 
-| Command                                  | What it does                                                                                    |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `info`                                   | shows the version, the settings, the files, the pages and the schedule. It never shows the key. |
-| `doctor`                                 | tests the API key, folders, data files and the schedule. It never shows the key.                |
-| `setup [--force]`                        | tests the API key and saves it in a file that only you can read                                 |
-| `refresh [page.html]`                    | updates a dashboard page one time                                                               |
-| `schedule [daily\|weekdays\|weekly ...]` | shows, sets or stops the automatic update of a page                                             |
-| `year-card [year] [dashboard.html]`      | writes the year card of a year from the local data, with no Garmin request                      |
-| `--version`, `-v`                        | shows the version                                                                               |
-| `--help`, `-h`                           | lists the commands. After a command, it shows the help of that command.                         |
+| Command                                          | What it does                                                                                    |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `info`                                           | shows the version, the settings, the files, the pages and the schedule. It never shows the key. |
+| `doctor`                                         | tests the API key, folders, data files and the schedule. It never shows the key.                |
+| `setup [--force]`                                | tests the API key and saves it in a file that only you can read                                 |
+| `refresh [page.html]`                            | updates a dashboard page one time                                                               |
+| `schedule [daily\|weekdays\|weekly ...]`         | shows, sets or stops the automatic update of a page                                             |
+| `year-card [year] [style] [dashboard-page.html]` | writes the year card of a year from the local data, with no Garmin request                      |
+| `--version`, `-v`                                | shows the version                                                                               |
+| `--help`, `-h`                                   | lists the commands. After a command, it shows the help of that command.                         |
 
 ```bash
 npx -y @indaco/garmin-personal-mcp@latest info

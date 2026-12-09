@@ -147,6 +147,7 @@ describe("the control icons", () => {
     expect(Object.keys(UI_ICONS).toSorted()).toEqual([
       "globe",
       "image",
+      "layout",
       "palette",
       "pause",
       "play",

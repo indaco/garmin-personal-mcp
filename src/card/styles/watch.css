@@ -1,0 +1,368 @@
+/* Watch: the deck as the screens of a sports watch, a different screen type on each slide: a data
+   page (year), a menu (sports), a graph (month), a stopwatch (streak), an "activity saved" screen
+   (longest), a records list (bests), level meters (weekday), the watch face (summary).
+   Field separators are the gaps of a grid whose own background is the line colour: solid rects
+   in the video. Colour only from the slide colour, with panel ink on it. */
+:root[data-style="watch"] .slide,
+:root[data-style="watch"] .slide.alt {
+  background: var(--bg);
+  padding: 40px 18px 20px;
+  gap: 10px;
+  font-family: "DIN Alternate", Bahnschrift, Roboto, system-ui, sans-serif;
+}
+:root[data-style="watch"] .slide::after {
+  height: 0;
+  background: transparent;
+}
+:root[data-style="watch"] .big,
+:root[data-style="watch"] .year,
+:root[data-style="watch"] .grid2 .n,
+:root[data-style="watch"] .pr b,
+:root[data-style="watch"] .split em {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+/* the screen title: centred over a line */
+:root[data-style="watch"] .head {
+  justify-content: center;
+  gap: 8px;
+  margin: 0 -18px;
+  padding: 0 18px 10px;
+  border-bottom: 1px solid var(--line);
+}
+:root[data-style="watch"] .badge {
+  width: 26px;
+  background: transparent;
+  color: var(--c);
+}
+:root[data-style="watch"] .badge svg {
+  width: 100%;
+  height: 100%;
+}
+:root[data-style="watch"] .head h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+:root[data-style="watch"] .sub {
+  font-size: 15px;
+  color: var(--muted);
+}
+:root[data-style="watch"] .slide p {
+  margin: 0;
+}
+/* a scroll bar on the list screens: the first spacer is the track, the second the thumb */
+:root[data-style="watch"] :is([data-slide="sports"], [data-slide="bests"]) .grow {
+  position: absolute;
+  right: 6px;
+  top: 34%;
+  width: 4px;
+  height: 36%;
+  border-radius: 2px;
+  background: var(--line);
+}
+:root[data-style="watch"] :is([data-slide="sports"], [data-slide="bests"]) .grow:last-child {
+  height: 10%;
+  background: var(--text);
+}
+
+/* year: a data page, the year field over four fields */
+:root[data-style="watch"] [data-slide="year"] .sub {
+  align-self: center;
+  color: var(--text);
+  font-weight: 600;
+}
+:root[data-style="watch"] [data-slide="year"] .grow {
+  display: none;
+}
+:root[data-style="watch"] .year {
+  margin: 0 -18px;
+  padding: 8% 18px;
+  border-bottom: 2px solid var(--line);
+  text-align: center;
+  color: var(--c);
+  font-weight: 700;
+  font-size: clamp(96px, 34cqw, 148px);
+  letter-spacing: -0.03em;
+}
+:root[data-style="watch"] .grid2 {
+  flex: 1;
+  margin: 0 -18px -20px;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  background: var(--line);
+}
+:root[data-style="watch"] .grid2 > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: var(--bg);
+  text-align: center;
+}
+:root[data-style="watch"] .grid2 .l {
+  order: -1;
+  font-size: 13px;
+}
+:root[data-style="watch"] .grid2 .n {
+  font-size: clamp(32px, 11cqw, 48px);
+}
+
+/* sports: a menu, the top sport the selected row */
+:root[data-style="watch"] .split {
+  margin: 4px -18px 0;
+  gap: 0;
+}
+:root[data-style="watch"] .split > div {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-rows: auto 4px;
+  gap: 6px 12px;
+  padding: 12px 22px 12px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+  font-weight: 600;
+}
+:root[data-style="watch"] .split svg {
+  width: 24px;
+  height: 24px;
+  grid-row: 1;
+}
+:root[data-style="watch"] .split span {
+  grid-row: 1;
+}
+:root[data-style="watch"] .split em {
+  grid-row: 1;
+  grid-column: 3;
+  font-size: 20px;
+}
+:root[data-style="watch"] .split s {
+  grid-row: 2;
+  grid-column: 2 / 4;
+  height: 4px;
+  border-radius: 2px;
+}
+:root[data-style="watch"] .split > div:first-child {
+  margin: 4px 14px 6px 8px;
+  padding: 16px 12px 14px;
+  border-radius: 14px;
+  border-bottom: 0;
+  background: var(--c);
+  color: var(--panel);
+}
+:root[data-style="watch"] .split > div:first-child :is(svg, em) {
+  color: var(--panel);
+}
+:root[data-style="watch"] .split > div:first-child em {
+  font-size: 26px;
+}
+:root[data-style="watch"] .split > div:first-child s {
+  background: var(--panel);
+}
+
+/* month: a graph screen, the value over a chart panel */
+:root[data-style="watch"] [data-slide="month"] .big,
+:root[data-style="watch"] [data-slide="weekday"] .big {
+  font-size: clamp(40px, 13cqw, 60px);
+  line-height: 1;
+}
+:root[data-style="watch"] [data-slide="month"] .big {
+  margin-top: 8px;
+}
+:root[data-style="watch"] .cols.months {
+  height: 52%;
+  gap: 2px;
+  padding: 16px 10px 8px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, var(--bg));
+}
+:root[data-style="watch"] .cols.months s {
+  justify-self: center;
+  width: 55%;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--text) 35%, var(--bg));
+}
+/* a month without data: the hatch of card.css, as the video draws it */
+:root[data-style="watch"] .cols.months s.none {
+  background: repeating-linear-gradient(45deg, var(--line) 0 3px, transparent 3px 7px);
+}
+:root[data-style="watch"] .cols s.top {
+  background: var(--c);
+}
+:root[data-style="watch"] .cols span:has(.top) {
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* weekday: level meters, each day a track with its label at the foot */
+:root[data-style="watch"] [data-slide="weekday"] .big {
+  align-self: center;
+  margin-top: 6px;
+}
+:root[data-style="watch"] [data-slide="weekday"] .sub {
+  align-self: center;
+}
+:root[data-style="watch"] .cols.days {
+  height: 46%;
+  gap: 5px;
+}
+:root[data-style="watch"] .cols.days span {
+  gap: 0;
+  padding: 4px 4px 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 9%, var(--bg));
+  grid-template-rows: 1fr 24px;
+  align-items: center;
+  color: var(--text);
+}
+:root[data-style="watch"] .cols.days s {
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--text) 40%, var(--bg));
+}
+:root[data-style="watch"] .cols.days s.top {
+  background: var(--c);
+}
+
+/* streak: a stopwatch, the number centred, the two lines as laps */
+:root[data-style="watch"] [data-slide="streak"] .big {
+  align-self: center;
+  margin-top: 14cqw;
+  font-size: clamp(96px, 36cqw, 160px);
+  line-height: 1;
+  color: var(--c);
+}
+:root[data-style="watch"] [data-slide="streak"] .sub {
+  align-self: center;
+}
+:root[data-style="watch"] [data-slide="streak"] .grow {
+  margin: 0 -18px;
+  border-bottom: 1px solid var(--line);
+}
+:root[data-style="watch"] [data-slide="streak"] p {
+  margin: -10px -18px 0;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+
+/* longest: "activity saved", a banner in the slide colour, the time, two fields */
+:root[data-style="watch"] [data-slide="longest"] .head {
+  margin-top: -40px;
+  padding: 40px 18px 16px;
+  border-bottom: 0;
+  background: var(--c);
+}
+:root[data-style="watch"] [data-slide="longest"] :is(.head h2, .badge) {
+  color: var(--panel);
+}
+:root[data-style="watch"] [data-slide="longest"] .big {
+  align-self: center;
+  font-size: clamp(54px, 18cqw, 80px);
+  line-height: 1;
+}
+:root[data-style="watch"] [data-slide="longest"] .sub {
+  margin: 0 -18px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+}
+:root[data-style="watch"] [data-slide="longest"] .foot {
+  margin-top: -10px;
+  padding: 12px 0;
+  text-align: center;
+  font-size: 14px;
+}
+
+/* bests: a records list, the first record selected */
+:root[data-style="watch"] .pr {
+  margin: 0 -18px;
+  gap: 0;
+}
+:root[data-style="watch"] .pr > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 10px;
+  padding: 9px 22px 9px 18px;
+  border-bottom: 1px solid var(--line);
+}
+:root[data-style="watch"] .pr span {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  align-self: start;
+  font-size: 13px;
+  color: var(--muted);
+}
+:root[data-style="watch"] .pr b {
+  grid-row: 2;
+  grid-column: 1;
+  justify-self: start;
+  font-size: clamp(24px, 8cqw, 32px);
+  color: var(--text);
+}
+:root[data-style="watch"] .pr small {
+  grid-row: 2;
+  grid-column: 2;
+  align-self: center;
+  font-size: 13px;
+}
+:root[data-style="watch"] .pr > div:first-child {
+  margin: 4px 14px 4px 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border-bottom: 0;
+  background: var(--c);
+}
+:root[data-style="watch"] .pr > div:first-child :is(span, b, small) {
+  color: var(--panel);
+}
+
+/* summary: the watch face, the hours as the time, three fields below */
+:root[data-style="watch"] [data-slide="summary"] .sub {
+  align-self: center;
+  color: var(--text);
+  font-weight: 600;
+}
+:root[data-style="watch"] [data-slide="summary"] .stripe {
+  height: 8px;
+  gap: 3px;
+  margin: 4px 10%;
+  border-radius: 0;
+}
+:root[data-style="watch"] .stripe i {
+  border-radius: 4px;
+}
+:root[data-style="watch"] [data-slide="summary"] .grow {
+  display: none;
+}
+:root[data-style="watch"] [data-slide="summary"] .grid2 {
+  margin-bottom: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: 1fr auto;
+}
+:root[data-style="watch"] [data-slide="summary"] .grid2 > div:first-child {
+  grid-column: 1 / -1;
+}
+:root[data-style="watch"] [data-slide="summary"] .grid2 > div:first-child .n {
+  font-size: clamp(88px, 33cqw, 160px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+:root[data-style="watch"] [data-slide="summary"] .grid2 > div:not(:first-child) {
+  padding: 14px 4px;
+}
+:root[data-style="watch"] [data-slide="summary"] .grid2 > div:not(:first-child) .n {
+  font-size: clamp(24px, 8cqw, 34px);
+}
+:root[data-style="watch"] [data-slide="summary"] .foot {
+  margin: 0 -18px -20px;
+  padding: 10px 18px 16px;
+  text-align: center;
+  border-top: 0;
+}
+/* the square image: a smaller time, so the three fields and the foot fit under it */
+:root[data-style="watch"] .card.square [data-slide="summary"] .grid2 > div:first-child .n {
+  font-size: 24cqw;
+}

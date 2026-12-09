@@ -17,12 +17,14 @@ import {
 import type { Fmt, Key, Units } from "../page/i18n";
 import { en } from "../page/i18n/en";
 import { type CardKey, cardEn } from "./i18n/en";
-import { colourToken, icon, iconPath } from "../page/icons";
+import { colourToken, icon } from "../page/icons";
 import { downloadFile, inChat } from "../page/mcp-app";
+import { drawStill } from "./draw";
 import { postLinks, videoName } from "./share";
 import { BRANDS, type Brand, UI_ICONS, type UiIcon } from "./ui-icons";
 import { makeVideo, NoEncoder, type Video } from "./video";
 import { SLIDE_S } from "./motion";
+import { STYLES, type StyleId } from "./styles";
 import { readSettings, type Settings } from "../page/settings";
 import { openingTheme, store, THEMES, themeKey, token } from "../page/theme";
 
@@ -34,7 +36,9 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** The card of a data block, or null when the block is not a card this page can show. */
-export function readCard(data: unknown): { card: YearCard; units: Units } | null {
+export function readCard(
+  data: unknown,
+): { card: YearCard; units: Units; style: StyleId | undefined } | null {
   if (!isObject(data) || !isObject(data.card)) return null;
   const c = data.card;
   const lists = [c.sports, c.months, c.bests, c.weekdays];
@@ -44,7 +48,8 @@ export function readCard(data: unknown): { card: YearCard; units: Units } | null
   if (!lists.every(Array.isArray)) return null;
   const units = UNITS.find((u) => u === data.units) ?? "metric";
   // the server writes this shape; a hand-edited file that keeps v 1 keeps its shape too
-  return { card: c as unknown as YearCard, units };
+  const style = STYLES.find((id) => id === data.style);
+  return { card: c as unknown as YearCard, units, style };
 }
 
 /** A text of the card: its own (card.*), or one it shares with the dashboard page. */
@@ -382,93 +387,15 @@ function countUp(slide: Element, fmt: Fmt): void {
   }
 }
 
-/** The PNG of the card: 1080 × 1920 for a story, 1080 × 1080 for a square post. */
-export function drawCard(v: View, square: boolean): HTMLCanvasElement {
-  const { card, t, fmt } = v;
-  const W = 1080;
-  const H = square ? 1080 : 1920;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const g = canvas.getContext("2d");
-  if (!g) return canvas;
-  const font = getComputedStyle(document.body).fontFamily || "sans-serif";
-  g.fillStyle = col("bg");
-  g.fillRect(0, 0, W, H);
-  // the sports as one stripe on top
-  const sports = card.sports.filter((s) => (s.hours ?? 0) > 0);
-  const total = sports.reduce((s, x) => s + (x.hours ?? 0), 0);
-  let x = 0;
-  for (const s of sports) {
-    const w = ((s.hours ?? 0) / total) * W;
-    g.fillStyle = col(colourToken(s.sport));
-    g.fillRect(x, 0, w, 24);
-    x += w;
-  }
-  const text = (s: string, px: number, weight: number, colour: string, tx: number, ty: number) => {
-    g.font = `${weight} ${px}px ${font}`;
-    g.fillStyle = col(colour);
-    g.fillText(s, tx, ty, W - tx - 80);
-  };
-  const pad = 80;
-  let y = square ? 150 : 220;
-  text(t("card.yourYear"), 44, 500, "muted", pad, y);
-  y += square ? 230 : 300;
-  text(String(card.year), square ? 260 : 340, 300, "accent", pad - 12, y);
-  if (!card.complete && card.covered) {
-    y += 70;
-    text(
-      t("card.partial", { from: fmt.day(card.covered.from), to: fmt.day(card.covered.to) }),
-      36,
-      500,
-      "warn",
-      pad,
-      y,
-    );
-  }
-  const km = card.totals.km === null ? undefined : fmt.to.dist(card.totals.km);
-  const figures: [string, string][] = [
-    [fmt.num(card.totals.hours ?? undefined), t("card.hours")],
-    [fmt.num(card.totals.sessions ?? undefined), t("card.sessions")],
-    [fmt.num(card.totals.activeDays ?? undefined), t("card.activeDays")],
-    [fmt.num(km), fmt.unit.dist],
-  ];
-  y += square ? 140 : 200;
-  figures.forEach(([n, label], i) => {
-    const fx = pad + (i % 2) * 470;
-    const fy = y + Math.floor(i / 2) * (square ? 170 : 210);
-    text(n, square ? 96 : 120, 800, "text", fx, fy);
-    text(label, 38, 500, "muted", fx, fy + 56);
-  });
-  y += square ? 340 : 480;
-  // the top sports with their icons, drawn from the same paths as the page's icons
-  const rows = sports.slice(0, square ? 0 : 4);
-  for (const s of rows) {
-    const c = col(colourToken(s.sport));
-    g.save();
-    g.translate(pad, y - 48);
-    g.scale(4, 4);
-    g.strokeStyle = c;
-    g.lineWidth = 1.4;
-    g.lineCap = "round";
-    g.lineJoin = "round";
-    g.stroke(new Path2D(iconPath(s.sport)));
-    g.restore();
-    text(sportName(t, s.sport), 48, 600, "text", pad + 96, y);
-    g.font = `800 48px ${font}`;
-    g.fillStyle = c;
-    g.textAlign = "right";
-    g.fillText(`${fmt.num(s.hours ?? undefined)} h`, W - pad, y);
-    g.textAlign = "left";
-    y += 100;
-  }
-  text(t("card.made"), 32, 500, "muted", pad, H - 70);
-  return canvas;
-}
-
 /** Saves the PNG: through the host in the chat when it offers it, else as a link download; always shows it. */
-async function save(v: View, square: boolean, dialog: HTMLDialogElement): Promise<void> {
-  const url = drawCard(v, square).toDataURL("image/png");
+async function save(
+  v: View,
+  square: boolean,
+  dialog: HTMLDialogElement,
+  last: HTMLElement,
+): Promise<void> {
+  const canvas = drawStill(last, (n, d) => v.fmt.num(n, d), square);
+  const url = canvas.toDataURL("image/png");
   const name = `garmin-year-${v.card.year}-${square ? "square" : "story"}.png`;
   const img = dialog.querySelector("img")!;
   img.src = url;
@@ -501,6 +428,9 @@ export function showCard(blocks: Blocks): void {
   if (settings.languages && !settings.languages.includes("en")) delete LANGUAGE_NAMES.en;
   const root = document.documentElement;
   root.dataset.theme = openingTheme(settings, store.get("garmin-theme"));
+  const savedStyle = store.get("garmin-card-style");
+  // a style in the data only opens the card: the menu stays free
+  root.dataset.style = read.style ?? STYLES.find((id) => id === savedStyle) ?? "classic";
   let choice = store.get("garmin-lang") ?? settings.language ?? "auto";
   const state = { at: 0, paused: false };
   /** The video made, and the one being made, with the language and theme they show. */
@@ -636,12 +566,22 @@ export function showCard(blocks: Blocks): void {
     };
     const image = menuButton("image", t("card.image"), () =>
       menuOf([
-        menuItem("story", t("card.saveStory"), () => void save(v, false, dialog), {
-          class: "save-story",
-        }),
-        menuItem("square", t("card.saveSquare"), () => void save(v, true, dialog), {
-          class: "save-square",
-        }),
+        menuItem(
+          "story",
+          t("card.saveStory"),
+          () => void save(v, false, dialog, views[views.length - 1]),
+          {
+            class: "save-story",
+          },
+        ),
+        menuItem(
+          "square",
+          t("card.saveSquare"),
+          () => void save(v, true, dialog, views[views.length - 1]),
+          {
+            class: "save-square",
+          },
+        ),
       ]),
     );
     image.classList.add("image");
@@ -683,6 +623,29 @@ export function showCard(blocks: Blocks): void {
         );
         return m;
       });
+    const styleButton = menuButton("layout", t("card.style"), () => {
+      const m = menuOf(
+        STYLES.map((id) =>
+          menuItem(
+            null,
+            t(`card.style.${id}`),
+            () => {
+              root.dataset.style = id;
+              store.set("garmin-card-style", id);
+              // the video has the look of the style it was made in
+              stopVideo();
+              for (const x of m.querySelectorAll<HTMLElement>("[role=menuitemradio]")) {
+                x.setAttribute("aria-checked", String(x.dataset.id === id));
+              }
+              m.hidePopover();
+            },
+            { checked: root.dataset.style === id, id },
+          ),
+        ),
+      );
+      return m;
+    });
+    styleButton.classList.add("style");
     const languages = Object.entries(LANGUAGE_NAMES);
     const languageButton =
       languages.length > 1 &&
@@ -710,7 +673,7 @@ export function showCard(blocks: Blocks): void {
       { class: "ctl", role: "group", "aria-label": t("card.controls") },
       h("div", { class: "grp" }, pause),
       h("div", { class: "grp" }, image, videoButton, share),
-      h("div", { class: "grp" }, themeButton, languageButton),
+      h("div", { class: "grp" }, styleButton, themeButton, languageButton),
     );
     const main = h(
       "main",
@@ -724,7 +687,7 @@ export function showCard(blocks: Blocks): void {
 
     /** The video of the card in this language and theme: made once, then kept. */
     function film(): Promise<Video & { url: string }> {
-      const key = `${lang}|${root.dataset.theme}`;
+      const key = `${lang}|${root.dataset.theme}|${root.dataset.style}`;
       if (made?.key === key) return Promise.resolve(made);
       if (making?.key === key) return making.promise;
       forget();

@@ -5,6 +5,7 @@ import type { Browser, Frame, Page } from "playwright-core";
 import { build } from "tsdown";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CARD_BUILT_IN } from "../../src/card/i18n/built-in";
+import { STYLES, type StyleId } from "../../src/card/styles";
 import { cardEn } from "../../src/card/i18n/en";
 import { BUILT_IN } from "../../src/page/i18n/built-in";
 import type { Settings } from "../../src/page/settings";
@@ -83,9 +84,14 @@ const partial: YearCard = {
 const ALL_SLIDES = ["year", "sports", "month", "streak", "longest", "bests", "weekday", "summary"];
 
 /** A card file, filled as the server fills it. */
-function cardFile(card: YearCard = full, settings: Settings = {}, profile: unknown = {}): string {
+function cardFile(
+  card: YearCard = full,
+  settings: Settings = {},
+  profile: unknown = {},
+  style?: StyleId,
+): string {
   const file = join(dir, `card-${++n}.html`);
-  writeFileSync(file, cardPage(template(), card, settings, profile).page);
+  writeFileSync(file, cardPage(template(), card, settings, profile, style).page);
   return file;
 }
 
@@ -425,6 +431,38 @@ describe("moving between the slides", () => {
   });
 });
 
+/** Records the texts that the page draws on a canvas, from now on. */
+async function recordDrawn(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { drawn: string[]; ground?: string };
+    w.drawn = [];
+    const rect = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (...a) {
+      w.ground ??= String(this.fillStyle);
+      return rect.apply(this, a);
+    };
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+      w.drawn.push(text);
+      return fill.call(this, text, ...rest);
+    };
+  });
+}
+
+const drawnTexts = (page: Page) =>
+  page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
+
+/** The size of the image in the open dialog, once it has loaded. */
+async function storySize(page: Page): Promise<number[]> {
+  await page.waitForFunction(
+    () => document.querySelector<HTMLImageElement>("dialog img")?.complete,
+  );
+  return page.$eval("dialog img", (e) => [
+    (e as HTMLImageElement).naturalWidth,
+    (e as HTMLImageElement).naturalHeight,
+  ]);
+}
+
 describe("saving the image", () => {
   it.each([
     [".save-story", "story", 1920],
@@ -453,47 +491,139 @@ describe("saving the image", () => {
   });
 
   it.each([
-    [false, ["Mar 1 to Nov 30 only"]],
-    [true, []],
+    [false, ".save-story", ["Mar 1 to Nov 30 only"]],
+    [true, ".save-story", []],
+    [false, ".save-square", ["Mar 1 to Nov 30 only"]],
+    [true, ".save-square", []],
   ])(
-    "draws the covered days on the image of a partial year only (complete %s)",
-    async (complete, want) => {
+    "draws the covered days on the image of a partial year only (complete %s, %s)",
+    async (complete, button, want) => {
       const card: YearCard = {
         ...full,
         complete,
         covered: { from: "2025-03-01", to: "2025-11-30" },
       };
       const { page } = await openCard(cardFile(card));
-      // the texts drawn on the canvas
-      await page.evaluate(() => {
-        const w = window as unknown as { drawn: string[] };
-        w.drawn = [];
-        const fill = CanvasRenderingContext2D.prototype.fillText;
-        CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
-          w.drawn.push(text);
-          return fill.call(this, text, ...rest);
-        };
-      });
-      await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
-      const drawn = await page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
-      expect(drawn).toContain("2025");
+      await recordDrawn(page);
+      await Promise.all([page.waitForEvent("download"), pick(page, "image", button)]);
+      const drawn = await drawnTexts(page);
+      // both sizes draw the summary slide, its coverage badge included
+      expect(drawn).toContain("2025 in one card");
       expect(drawn.filter((t) => t.endsWith(" only"))).toEqual(want);
     },
   );
 
-  it("draws the image of a year without sessions", async () => {
-    const card: YearCard = {
-      ...full,
-      sports: [],
-      totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
-    };
-    const { page, errors } = await openCard(cardFile(card));
+  it("draws the story image in the language chosen on the page", async () => {
+    const { page, errors } = await openCard(cardFile(full, { languages: ["en", "it"] }));
+    await pick(page, "lang", "[data-id=it]");
+    await recordDrawn(page);
     await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
-    await page.waitForFunction(
-      () => document.querySelector<HTMLImageElement>("dialog img")?.complete,
+    expect(await drawnTexts(page)).toEqual(
+      expect.arrayContaining(["Il 2025 in una scheda", CARD_BUILT_IN.it["card.made"]]),
     );
-    expect(await page.$eval("dialog img", (e) => (e as HTMLImageElement).naturalHeight)).toBe(1920);
     expect(errors).toEqual([]);
+  });
+
+  const SIZES = [
+    ["story", 1920],
+    ["square", 1080],
+  ] as const;
+  const grounds: Record<string, Record<string, string>> = { story: {}, square: {} };
+  it.each(SIZES.flatMap(([kind, height]) => STYLES.map((style) => [kind, style, height] as const)))(
+    "draws the %s image in the %s style from the last slide",
+    async (kind, style, height) => {
+      const { page, errors } = await openCard(cardFile());
+      await pick(page, "style", `[data-id=${style}]`);
+      await recordDrawn(page);
+      await Promise.all([page.waitForEvent("download"), pick(page, "image", `.save-${kind}`)]);
+      expect(await storySize(page)).toEqual([1080, height]);
+      // the foot strip of the slide closes the image: drawn for 1920 px, a square would lose it
+      const [foot, strip] = await page.$eval(
+        "dialog img",
+        (img, h) => {
+          const c = document.createElement("canvas");
+          c.width = 1080;
+          c.height = h;
+          const g = c.getContext("2d")!;
+          g.drawImage(img as HTMLImageElement, 0, 0);
+          const css = getComputedStyle(document.querySelector("[data-slide]")!, "::after");
+          return [
+            [...g.getImageData(540, h - 4, 1, 1).data].slice(0, 3),
+            css.backgroundColor.match(/[\d.]+/g)!.map(Number),
+          ];
+        },
+        height,
+      );
+      // classic, poster, track and bauhaus paint a strip; the others leave it transparent (alpha 0)
+      if (strip[3] !== 0) expect(near(foot, strip), style).toBe(true);
+      // the texts of the summary slide, the last one
+      expect(await drawnTexts(page)).toEqual(
+        expect.arrayContaining(["2025 in one card", cardEn["card.made"]]),
+      );
+      // every style draws these texts: the first fill, the ground of the slide, tells the styles apart
+      grounds[kind][style] = await page.evaluate(
+        () => (window as unknown as { ground: string }).ground,
+      );
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it.each(SIZES)(
+    "paints the ground of the %s image in the style, not in the classic one",
+    (kind) => {
+      expect(grounds[kind].classic).toBeTruthy();
+      const differing = STYLES.filter((s) => grounds[kind][s] !== grounds[kind].classic);
+      expect(differing).toEqual(expect.arrayContaining(["poster", "mono", "topo", "bauhaus"]));
+    },
+  );
+
+  it.each(SIZES)(
+    "draws the %s image of a year without sessions in every style",
+    async (kind, height) => {
+      const card: YearCard = {
+        ...full,
+        sports: [],
+        totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
+      };
+      const { page, errors } = await openCard(cardFile(card));
+      await recordDrawn(page);
+      for (const style of STYLES) {
+        await pick(page, "style", `[data-id=${style}]`);
+        await page.evaluate(() => ((window as unknown as { drawn: string[] }).drawn = []));
+        await Promise.all([page.waitForEvent("download"), pick(page, "image", `.save-${kind}`)]);
+        expect(await storySize(page)).toEqual([1080, height]);
+        // not a blank canvas: the year and the text of an empty year
+        // the long text wraps into several draws
+        const drawn = await drawnTexts(page);
+        expect(drawn).toContain("2025");
+        expect(drawn.join(" ")).toContain(cardEn["card.empty"].replace("{year}", "2025"));
+        await page.click("dialog button");
+      }
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it.each(["story", "square"])(
+    "leaves no off-screen stage behind after saving the %s image",
+    async (kind) => {
+      const { page, errors } = await openCard(cardFile());
+      await Promise.all([page.waitForEvent("download"), pick(page, "image", `.save-${kind}`)]);
+      expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it("removes the off-screen stage when the measuring fails", async () => {
+    const { page, errors } = await openCard(cardFile());
+    await page.evaluate(() => {
+      Range.prototype.getClientRects = () => {
+        throw new Error("measure failed");
+      };
+    });
+    await pick(page, "image", ".save-story");
+    await expect.poll(() => errors.length).toBe(1);
+    expect(errors[0]).toContain("measure failed");
+    expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
   });
 });
 
@@ -501,7 +631,7 @@ describe("the menus", () => {
   it("shows the theme and language menus when the page has more than one of each", async () => {
     const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }));
     expect(await page.$$eval(".ctl [aria-haspopup]", (els) => els.map((e) => e.ariaLabel))).toEqual(
-      ["Save image", "Share", "Theme", "Language"],
+      ["Save image", "Share", "Style", "Theme", "Language"],
     );
     const checked = () =>
       page.$$eval(".menu [aria-checked=true]", (els) => els.map((e) => e.textContent));
@@ -518,6 +648,124 @@ describe("the menus", () => {
     await page.click(".ctl .theme");
     expect(await page.$$(".menu")).toHaveLength(1);
     expect(await checked()).toEqual(["Paper"]);
+  });
+
+  it("switches the style from its menu, keeps it, and keeps the shown slide", async () => {
+    const { page, errors } = await openCard(cardFile());
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("classic");
+    await page.keyboard.press("ArrowRight");
+    await page.click(".ctl .style");
+    expect(
+      await page.$$eval(".menu:popover-open button", (b) => b.map((e) => e.textContent)),
+    ).toEqual(["Classic", "Poster", "Track", "Mono", "Topo", "Scoreboard", "Bauhaus", "Watch"]);
+    await page.click(".menu:popover-open [data-id=scoreboard]");
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("scoreboard");
+    expect(await page.evaluate(() => localStorage.getItem("garmin-card-style"))).toBe("scoreboard");
+    expect(
+      await page.$$eval(".menu [aria-checked=true]", (e) => e.map((x) => x.textContent)),
+    ).toEqual(["Scoreboard"]);
+    expect(await page.$(".menu:popover-open")).toBeNull();
+    expect(await shown(page)).toBe("sports");
+    await page.reload();
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("scoreboard");
+    expect(errors).toEqual([]);
+  });
+
+  it("opens in the style of the card over the saved one, and the menu stays free", async () => {
+    const { page, errors } = await openCard(cardFile(full, {}, {}, "topo"), {
+      reducedMotion: "reduce",
+      init: `localStorage.setItem("garmin-card-style", "mono")`,
+    });
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("topo");
+    // opening does not store: the saved pick stays
+    expect(await page.evaluate(() => localStorage.getItem("garmin-card-style"))).toBe("mono");
+    await pick(page, "style", "[data-id=watch]");
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("watch");
+    expect(await page.evaluate(() => localStorage.getItem("garmin-card-style"))).toBe("watch");
+    expect(errors).toEqual([]);
+  });
+
+  it.each([
+    ["the saved pick", `localStorage.setItem("garmin-card-style", "mono")`, "mono"],
+    ["classic with none saved", "", "classic"],
+  ])("falls back to %s when the style of the card is unknown", async (_, init, expected) => {
+    const { page, errors } = await openCard(cardFile(full, {}, {}, "podium" as StyleId), {
+      reducedMotion: "reduce",
+      init,
+    });
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe(expected);
+    expect(errors).toEqual([]);
+  });
+
+  it.each([
+    ["the saved pick", `localStorage.setItem("garmin-card-style", "mono")`, "mono"],
+    ["classic with none saved", "", "classic"],
+  ])("falls back to %s when the style of the card is not a string", async (_, init, expected) => {
+    for (const style of [5, {}]) {
+      const { page, errors } = await openCard(cardFile(full, {}, {}, style as unknown as StyleId), {
+        reducedMotion: "reduce",
+        init,
+      });
+      expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe(expected);
+      expect(errors).toEqual([]);
+    }
+  });
+
+  it("opens in the classic style when the stored style is unknown", async () => {
+    const { page, errors } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: `localStorage.setItem("garmin-card-style", "podium")`,
+    });
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("classic");
+    expect(errors).toEqual([]);
+  });
+
+  it("opens in the classic style and still switches when the storage throws", async () => {
+    const { page, errors } = await openCard(cardFile(), {
+      reducedMotion: "reduce",
+      init: `Object.defineProperty(window, "localStorage", { get() { throw new Error("blocked"); } })`,
+    });
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("classic");
+    await pick(page, "style", "[data-id=bauhaus]");
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("bauhaus");
+    expect(errors).toEqual([]);
+  });
+
+  it("shows the style menu with one theme and one language, and the keys move in it", async () => {
+    const { page } = await openCard(cardFile(full, { themes: ["paper"], languages: ["it"] }));
+    expect(await page.$$(".ctl .style")).toHaveLength(1);
+    const focused = () => page.evaluate(() => document.activeElement?.textContent);
+    await page.click(".ctl .style");
+    expect(await focused()).toBe(CARD_BUILT_IN.it["card.style.classic"]);
+    await page.keyboard.press("ArrowUp");
+    expect(await focused()).toBe(CARD_BUILT_IN.it["card.style.watch"]);
+    await page.keyboard.press("Home");
+    await page.keyboard.press("ArrowDown");
+    expect(await focused()).toBe(CARD_BUILT_IN.it["card.style.poster"]);
+    await page.keyboard.press("End");
+    expect(await focused()).toBe(CARD_BUILT_IN.it["card.style.watch"]);
+    await page.keyboard.press("Escape");
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.classList.contains("style")))
+      .toBe(true);
+    expect(await page.getAttribute(".ctl .style", "aria-label")).toBe(
+      CARD_BUILT_IN.it["card.style"],
+    );
+  });
+
+  it("changes the style while the image window is open, without moving a slide", async () => {
+    const { page, errors } = await openCard(cardFile());
+    await page.keyboard.press("ArrowRight");
+    await pick(page, "image", ".save-square");
+    await page.waitForSelector("dialog[open]");
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>(".ctl .style")?.click();
+      document.querySelector<HTMLElement>(".menu [data-id=track]")?.click();
+    });
+    await page.keyboard.press("ArrowRight");
+    expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe("track");
+    expect(await shown(page)).toBe("sports");
+    expect(errors).toEqual([]);
   });
 
   it("keeps the shown slide when the language changes", async () => {
@@ -626,7 +874,8 @@ const COUNT_ENCODERS = `{
 const encoders = (page: Page | Frame) =>
   page.evaluate(() => (window as unknown as { encoders: number }).encoders);
 
-/** Logs the texts drawn on a canvas of the video's size, and counts its plain strokes (a hatch). */
+/** Logs the texts drawn on a canvas of the video's size, counts its plain strokes (a hatch), and
+ * logs the boxes of its hatches. */
 const LOG_TEXTS = `{
   window.drawn = [];
   window.strokes = 0;
@@ -641,18 +890,31 @@ const LOG_TEXTS = `{
     if (video(this) && path.length === 0) window.strokes++;
     return stroke.apply(this, path);
   };
+  // a hatch is the one shape the video clips to: log the box of each clip
+  window.hatches = [];
+  let box = null;
+  const roundRect = CanvasRenderingContext2D.prototype.roundRect;
+  CanvasRenderingContext2D.prototype.roundRect = function (...args) {
+    if (video(this)) box = args.slice(0, 4);
+    return roundRect.apply(this, args);
+  };
+  const clip = CanvasRenderingContext2D.prototype.clip;
+  CanvasRenderingContext2D.prototype.clip = function (...args) {
+    if (video(this)) window.hatches.push(box);
+    return clip.apply(this, args);
+  };
 }`;
-/** Makes the video of a card, and gives what it drew. */
-async function drawnIn(card: YearCard, settings: Settings = {}) {
+/** Makes the video of a card, in a style if given, and gives what it drew. */
+async function drawnIn(card: YearCard, settings: Settings = {}, style?: StyleId) {
   const { page } = await openCard(cardFile(card, settings), {
     reducedMotion: "reduce",
-    init: LOG_TEXTS,
+    init: style ? `${LOG_TEXTS} localStorage.setItem("garmin-card-style", "${style}");` : LOG_TEXTS,
   });
   await page.click(".ctl .video");
   await page.waitForSelector("dialog.vdlg[open]");
   const drawn = await page.evaluate(() => {
-    const w = window as unknown as { drawn: string[]; strokes: number };
-    return { texts: w.drawn, strokes: w.strokes };
+    const w = window as unknown as { drawn: string[]; strokes: number; hatches: number[][] };
+    return { texts: w.drawn, strokes: w.strokes, hatches: w.hatches };
   });
   return { page, ...drawn };
 }
@@ -924,7 +1186,7 @@ describe("the video", () => {
     expect(await encoders(page)).toBe(1);
   });
 
-  it("makes the video once, and again after a change of theme or language", async () => {
+  it("makes the video once, and again after a change of theme, language or style", async () => {
     const { page } = await openCard(cardFile(full, { languages: ["en", "it"] }), {
       reducedMotion: "reduce",
       init: COUNT_ENCODERS,
@@ -958,6 +1220,319 @@ describe("the video", () => {
     expect(await page.getAttribute(".menu:popover-open a", "aria-disabled")).toBe("true");
     await ready(page, CARD_BUILT_IN.it["card.ready"]);
     expect(await encoders(page)).toBe(3);
+    await page.keyboard.press("Escape");
+    await pick(page, "style", "[data-id=poster]");
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    expect(await encoders(page)).toBe(4);
+  });
+
+  it("stops the video being made when the style changes", async () => {
+    const { page } = await openCard(cardFile(), { reducedMotion: "reduce", init: GATE });
+    await page.click(".ctl .video");
+    expect(await status(page)).toBe("Making the video…");
+    await pick(page, "style", "[data-id=mono]");
+    expect(await status(page)).toBe("");
+    expect(await busy(page)).toEqual([false, false]);
+    await release(page);
+  });
+});
+
+/**
+ * The texts and hatched months of the shown slide that lie outside the card, and the texts of a
+ * figure that run out of the sides of its own shape or tile, for `$eval`.
+ */
+function offCard(card: Element): string[] {
+  const slide = card.querySelector("[data-slide].on")!;
+  // the texts rise into place, even with reduced motion: measure where they end
+  for (const a of slide.getAnimations({ subtree: true })) a.finish();
+  const box = card.getBoundingClientRect();
+  const off = (q: DOMRect) =>
+    q.left < box.left - 1 ||
+    q.right > box.right + 1 ||
+    q.top < box.top - 1 ||
+    q.bottom > box.bottom + 1;
+  const out = [...slide.querySelectorAll("s.none")]
+    .filter((e) => off(e.getBoundingClientRect()))
+    .map(() => "a hatched month");
+  const walk = document.createTreeWalker(slide, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()];
+    const figure = node.parentElement!.closest(".grid2 > div")?.getBoundingClientRect();
+    if (!node.textContent!.trim()) continue;
+    if (rects.some(off)) out.push(node.textContent!);
+    // across only: a text box is as high as its font, taller than a figure set at line-height 1
+    else if (figure && rects.some((q) => q.left < figure.left - 1 || q.right > figure.right + 1))
+      out.push(`${node.textContent!} out of its figure`);
+  }
+  return out;
+}
+
+/** The pairs of texts or shapes of the shown sports slide that lie on each other, for `$eval`. */
+function sportsOverlaps(slide: Element): string[] {
+  for (const a of slide.getAnimations({ subtree: true })) a.finish();
+  const boxes = [...slide.querySelectorAll(".split span, .split em, .split s")].map(
+    (e) => [e.textContent || e.tagName, e.getBoundingClientRect()] as const,
+  );
+  return boxes.flatMap(([a, p], i) =>
+    boxes
+      .slice(i + 1)
+      .filter(
+        ([, q]) =>
+          p.left < q.right - 1 &&
+          q.left < p.right - 1 &&
+          p.top < q.bottom - 1 &&
+          q.top < p.bottom - 1,
+      )
+      .map(([b]) => `${a} on ${b}`),
+  );
+}
+
+/** Opens a card in a style and a language, at 320 px unless told. */
+const openStyled = (card: YearCard, style: StyleId, lang = "de", width = 320) =>
+  openCard(cardFile(card, { languages: [lang] }), {
+    reducedMotion: "reduce",
+    viewport: { width, height: 900 },
+    init: `localStorage.setItem("garmin-card-style", "${style}");`,
+  });
+
+describe("the styles", () => {
+  /** A partial year with the longest words and figures of the card. */
+  const stress: YearCard = {
+    ...partial,
+    months: partial.months.map((m) => (m.month === "2025-09" ? { ...m, hours: 30 } : m)),
+    biggestMonth: { month: "2025-09", hours: 30 },
+    weekdays: [20, 25, 20, 40, 10, 30, 35],
+    topWeekday: 3,
+    longest: { ...full.longest!, hours: 45_296 / 3600 },
+    bests: full.bests.map((b) => ({ ...b, time: "12:34:56" })),
+  };
+  const empty: YearCard = {
+    ...full,
+    sports: [],
+    totals: { sessions: null, activeDays: null, km: null, hours: null, ascentM: null },
+  };
+  /** The stress card of a heavy year: the longest figures a real year can have. */
+  const bigTotals: YearCard = {
+    ...stress,
+    totals: { sessions: 999, activeDays: 365, km: 12_345, hours: 1234, ascentM: 123_456 },
+    longest: { ...stress.longest!, hours: 86_399 / 3600 },
+  };
+  const SPORTS = ["running", "cycling", "strengthTraining", "swimming", "racket", "hiking"];
+  it.each(
+    STYLES.flatMap((style) => [
+      [style, "the stress values", stress, "12:34:56"] as const,
+      [style, "big totals", bigTotals, "23:59:59"] as const,
+    ]),
+  )(
+    "keeps every text of every slide inside the card in the %s style, in German at 320 px, with %s",
+    async (style, _, card, longest) => {
+      const { page, errors } = await openStyled(card, style);
+      expect(await page.$$eval(".big", (els) => els.map((e) => e.textContent))).toEqual(
+        expect.arrayContaining(["September", "Donnerstag", longest]),
+      );
+      expect(await page.$$eval("[data-slide] .cov", (els) => els.length)).toBe(2);
+      const problems: string[] = [];
+      for (const id of await slides(page)) {
+        expect(await shown(page)).toBe(id);
+        for (const text of await page.$eval(".card", offCard)) problems.push(`${id}: ${text}`);
+        await page.keyboard.press("ArrowRight");
+      }
+      expect(problems).toEqual([]);
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it.each(STYLES)(
+    "keeps every text of the square inside its frame in the %s style",
+    async (style) => {
+      const problems: string[] = [];
+      for (const [name, card] of [
+        ["full", { ...stress, complete: true }],
+        ["partial", stress],
+        // one sport: the biggest share of the sports bar
+        ["one sport", { ...stress, sports: stress.sports.slice(0, 1) }],
+        ["big totals", bigTotals],
+        ["empty", empty],
+      ] as const) {
+        const { page, errors } = await openStyled(card, style);
+        // measure the stage of the square image as the save lays it out, just before it goes
+        await page.evaluate(`window.offCard = ${offCard}`);
+        await page.evaluate(() => {
+          const w = window as unknown as { offCard: typeof offCard; square?: string[] };
+          const remove = Element.prototype.remove;
+          Element.prototype.remove = function (this: Element) {
+            if (this.matches("body > .card.square")) {
+              const box = this.getBoundingClientRect();
+              const cov = String(this.querySelectorAll(".cov").length);
+              w.square = [`${box.width}x${box.height}`, cov, ...w.offCard(this)];
+            }
+            remove.call(this);
+          };
+        });
+        await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-square")]);
+        const [size, cov, ...off] = await page.evaluate(
+          () => (window as unknown as { square: string[] }).square,
+        );
+        expect(size).toBe("420x420");
+        expect(cov).toBe(name === "full" || name === "empty" ? "0" : "1");
+        problems.push(...off.map((text) => `${name}: ${text}`));
+        expect(errors).toEqual([]);
+      }
+      expect(problems).toEqual([]);
+    },
+  );
+
+  it("keeps the text of a year without sessions inside the card in every style", async () => {
+    const { page, errors } = await openStyled(empty, "classic");
+    expect(await slides(page)).toEqual(["empty"]);
+    const problems: string[] = [];
+    for (const style of STYLES) {
+      await pick(page, "style", `[data-id=${style}]`);
+      expect(await page.evaluate(() => document.documentElement.dataset.style)).toBe(style);
+      for (const text of await page.$eval(".card", offCard)) problems.push(`${style}: ${text}`);
+    }
+    expect(problems).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  it.each(
+    (["scoreboard", "bauhaus"] as const).flatMap((style) =>
+      [1, 2, 3, 4, 5, 6].flatMap((count) => [
+        [count, style, "de", 320] as const,
+        [count, style, "en", 420] as const,
+      ]),
+    ),
+  )(
+    "keeps %i sports apart and inside the card in the %s style, in %s at %i px",
+    async (count, style, lang, width) => {
+      const sports = SPORTS.slice(0, count).map((sport, i) => ({
+        sport,
+        sessions: 10,
+        km: null,
+        hours: 60 - i * 10,
+      }));
+      const { page, errors } = await openStyled({ ...full, sports }, style, lang, width);
+      await page.keyboard.press("ArrowRight");
+      expect(await shown(page)).toBe("sports");
+      expect(await page.$$("[data-slide=sports] .split > div")).toHaveLength(count);
+      expect(await page.$eval(".card", offCard)).toEqual([]);
+      expect(await page.$eval("[data-slide=sports]", sportsOverlaps)).toEqual([]);
+      if (style === "bauhaus") {
+        // the approved design: big shapes, the top sport's ball about 40% of the card's width
+        const share = await page.$eval(
+          ".card",
+          (c) =>
+            c.querySelector(".split s")!.getBoundingClientRect().width /
+            c.getBoundingClientRect().width,
+        );
+        expect(share).toBeGreaterThan(0.35);
+      }
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it.each(STYLES)("draws the texts of every slide in the video in the %s style", async (style) => {
+    const { page, texts: drawn, strokes } = await drawnIn(full, {}, style);
+    for (const text of ["2025", "1,500", "180", cardEn["card.sessions"]])
+      expect(drawn).toContain(text);
+    // the distance passes through values between 0 and its end
+    const km = drawn.map((t) => Number(t.replaceAll(",", ""))).filter((x) => x > 200 && x < 1500);
+    expect(km.length).toBeGreaterThan(3);
+    // the texts of each slide on the page are drawn
+    const texts = await page.$$eval("[data-slide] .anim, [data-slide] h2", (els) =>
+      els.map((e) => (e as HTMLElement).innerText.trim()).filter(Boolean),
+    );
+    const all = drawn.join(" ");
+    for (const t of texts) for (const w of t.split(/\s+/)) expect(all).toContain(w);
+    // a whole year has no hatched month
+    expect(strokes).toBe(0);
+  });
+
+  it.each(STYLES)(
+    "hatches the months without data on the page and in the video in the %s style",
+    async (style) => {
+      const { page, texts, strokes, hatches } = await drawnIn(partial, {}, style);
+      // 3 months, several lines each, in each frame of the month slide
+      expect(strokes).toBeGreaterThan(3 * 90);
+      const cov = await page.$eval("[data-slide] .cov", (e) => e.textContent!);
+      for (const w of cov.split(/\s+/)) expect(texts.join(" ")).toContain(w);
+      // the page: the month slide laid out as the video lays it, 420 px wide
+      const months = await page.$eval(".card", (card) => {
+        (card as HTMLElement).style.width = "420px";
+        const slide = card.querySelector("[data-slide=month]")!;
+        for (const s of card.querySelectorAll("[data-slide]"))
+          s.classList.toggle("on", s === slide);
+        for (const a of slide.getAnimations({ subtree: true })) a.finish();
+        const base = slide.getBoundingClientRect();
+        const top = getComputedStyle(slide.querySelector("s.top")!).backgroundColor;
+        return [...slide.querySelectorAll("s.none")].map((e) => {
+          const cs = getComputedStyle(e);
+          const r = e.getBoundingClientRect();
+          return {
+            hatched: cs.backgroundImage.includes("repeating-linear-gradient"),
+            likeTop: cs.backgroundColor === top,
+            box: [r.left - base.left, r.top - base.top, r.width, r.height],
+          };
+        });
+      });
+      expect(months).toHaveLength(3);
+      for (const m of months) expect([m.hatched, m.likeTop]).toEqual([true, false]);
+      // the video hatches the same boxes: a disc on the page is its square in the video
+      const boxes = [...new Set(hatches.map((h) => JSON.stringify(h)))].map(
+        (h) => JSON.parse(h) as number[],
+      );
+      expect(boxes).toHaveLength(3);
+      boxes.forEach((box, i) =>
+        box.forEach((v, j) => expect(Math.abs(v - months[i].box[j])).toBeLessThan(1)),
+      );
+    },
+  );
+
+  it("lays the bauhaus month dots in two rows of six, big, in the free middle", async () => {
+    const { page } = await openStyled(full, "bauhaus", "en", 420);
+    for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowRight");
+    expect(await shown(page)).toBe("month");
+    const { dots, free } = await page.$eval("[data-slide=month]", (slide) => {
+      for (const a of slide.getAnimations({ subtree: true })) a.finish();
+      const below = slide.querySelector(".sub")!.getBoundingClientRect().bottom;
+      const floor =
+        slide.getBoundingClientRect().bottom - parseFloat(getComputedStyle(slide).paddingBottom);
+      return {
+        free: { top: below, bottom: floor },
+        dots: [...slide.querySelectorAll(".cols.months span")].map((e) => {
+          const s = e.querySelector("s")!.getBoundingClientRect();
+          const r = e.getBoundingClientRect();
+          return {
+            top: Math.round(r.top),
+            bottom: r.bottom,
+            left: r.left,
+            label: e.textContent,
+            area: s.width * s.height,
+            isTop: e.querySelector("s.top") !== null,
+          };
+        }),
+      };
+    });
+    // calendar order: January to June on the first row, July to December under them
+    expect(dots.map((d) => d.label).join("")).toBe("JFMAMJJASOND");
+    const rows = [dots.slice(0, 6), dots.slice(6)];
+    for (const row of rows) {
+      expect(new Set(row.map((d) => d.top)).size).toBe(1);
+      const lefts = row.map((d) => d.left);
+      expect(lefts).toEqual(lefts.toSorted((x, y) => x - y));
+    }
+    expect(rows[1][0].top).toBeGreaterThan(rows[0][0].top);
+    const biggest = Math.max(...dots.map((d) => d.area));
+    expect(dots.find((d) => d.isTop)!.area).toBe(biggest);
+    // a smaller value gives a smaller dot
+    expect(dots[0].area).toBeLessThan(biggest / 2);
+    // the dots fill the middle that the text leaves: from the first row's top to the last label,
+    // at least half its height (one row at the bottom, the regression, took about 15%)
+    const filled = (dots[11].bottom - dots[0].top) / (free.bottom - free.top);
+    expect(filled).toBeGreaterThanOrEqual(0.5);
   });
 });
 
@@ -1134,8 +1709,9 @@ describe("the built pages", () => {
   });
 
   it("keeps the card page small, and the video code out of the dashboard", () => {
-    // minified; the MP4 and WebM writer (Mediabunny) is most of it: 339 KiB when it came in
-    expect(statSync("dist/year-card.html").size).toBeLessThan(360 * 1024);
+    // minified; the MP4 and WebM writer (Mediabunny) is most of it: 339 KiB when it came in;
+    // the seven style sheets add 35 KiB
+    expect(statSync("dist/year-card.html").size).toBeLessThan(400 * 1024);
     const dashboard = readFileSync("dist/dashboard.html", "utf8");
     for (const word of ["VideoEncoder", "wa.me/", "bsky.app"]) {
       expect(template()).toContain(word);
@@ -1225,8 +1801,10 @@ describe("the size of the card", () => {
       expect(fit.rows).toBe(1);
       // round buttons stay round: none is squeezed; the Video button keeps its text from 380 wide
       for (const b of fit.buttons) {
-        expect(b.h).toBe(40);
-        if (!b.main || width < 380) expect(b.w).toBe(40);
+        // seven buttons: 36 on a phone, where 40 would not fit them in one row
+        const size = width < 440 ? 36 : 40;
+        expect(b.h).toBe(size);
+        if (!b.main || width < 380) expect(b.w).toBe(size);
         else expect(b.w).toBeGreaterThan(60);
       }
       expect(await page.getByRole("button", { name: "Video", exact: true }).count()).toBe(1);
@@ -1289,6 +1867,14 @@ const links = (frame: Frame) =>
   frame.evaluate(() => (window as unknown as { links: string[] }).links);
 
 describe("the card in the chat", () => {
+  it("opens in the style of the data", async () => {
+    const styled = cardPage(template(), full, {}, { units: "metric" }, "topo").blocks;
+    const { frame, errors } = await inHost(styled);
+    await frame.waitForSelector(".card");
+    expect(await frame.evaluate(() => document.documentElement.dataset.style)).toBe("topo");
+    expect(errors).toEqual([]);
+  });
+
   it("shows the card at its fixed width, and asks the host to save the image", async () => {
     const { page, frame, errors } = await inHost(blocks(), "saves");
     await frame.waitForSelector(".card");

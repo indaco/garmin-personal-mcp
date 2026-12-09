@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +14,7 @@ import type { GarminApiClient } from "../src/api-client";
 import type { YearSummary } from "../src/analytics/year";
 import { type CachedRows, GarminDashboard } from "../src/dashboard";
 import { DashboardWriter, readBlock } from "../src/dashboard-page";
+import { STYLES } from "../src/card/styles";
 import { CARD_BUILT_IN } from "../src/card/i18n/built-in";
 import { BUILT_IN } from "../src/page/i18n/built-in";
 import { type GarminTools, isObject } from "../src/tools";
@@ -282,6 +291,17 @@ describe("cardPage", () => {
     expect(cardPage(TEMPLATE, card, {}, profile).blocks.data).toEqual({ card });
   });
 
+  it("writes the style into the data block, next to the units, and only when given", () => {
+    const profile = { units: "statute_us" };
+    const { blocks, page } = cardPage(TEMPLATE, card, {}, profile, "watch");
+    expect(blocks.data).toEqual({ card, units: "statute_us", style: "watch" });
+    expect(readBlock(page, "data")).toEqual(blocks.data);
+    expect(page).toContain('"style":"watch"');
+    const none = cardPage(TEMPLATE, card, {}, profile);
+    expect("style" in (none.blocks.data as object)).toBe(false);
+    expect(none.page).not.toContain('"style":');
+  });
+
   it("adds the language of the profile", () => {
     const { blocks } = cardPage(TEMPLATE, card, {}, { locale: "de" });
     expect(Object.keys(blocks.languages as object)).toEqual(["de"]);
@@ -408,6 +428,15 @@ describe("YearCards", () => {
     expect(r.blocks.settings).toEqual({ theme: "paper" });
   });
 
+  it("writes the style into the file and the blocks, and none when it is not given", async () => {
+    saveCache();
+    const r = await parts().cards.write({ year: 2026, style: "topo" });
+    expect(readBlock(readFileSync(r.path, "utf8"), "data")).toMatchObject({ style: "topo" });
+    expect(r.blocks.data.style).toBe("topo");
+    const plain = await parts().cards.write({ year: 2026 });
+    expect("style" in plain.blocks.data).toBe(false);
+  });
+
   it("writes no file for a page that does not exist", async () => {
     saveCache();
     const { cards, template } = parts();
@@ -451,6 +480,40 @@ describe("showYearCard", () => {
     expect(r.structuredContent).toMatchObject({ data: { card: { year: 2026 } }, settings: {} });
   });
 
+  it.each(STYLES)("accepts the style %s and passes it to the card", async (style) => {
+    saveCache();
+    const r = await (
+      await open()
+    ).callTool({
+      name: "showYearCard",
+      arguments: { year: 2026, style },
+    });
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toMatchObject({ data: { style } });
+    expect(
+      readBlock(readFileSync(join(dir, "garmin-year-2026.html"), "utf8"), "data"),
+    ).toMatchObject({ style });
+  });
+
+  it("refuses a style it does not have, and names the styles", async () => {
+    const r = await (
+      await open()
+    ).callTool({
+      name: "showYearCard",
+      arguments: { year: 2026, style: "podium" },
+    });
+    expect(r.isError).toBe(true);
+    expect((r.content as { text: string }[])[0].text).toContain("scoreboard");
+    expect(existsSync(join(dir, "garmin-year-2026.html"))).toBe(false);
+  });
+
+  it("describes the style for any assistant, with the 8 styles and the default", async () => {
+    const tool = (await (await open()).listTools()).tools.find((t) => t.name === "showYearCard");
+    const props = tool?.inputSchema.properties as Record<string, { description: string }>;
+    for (const id of STYLES) expect(props.style.description).toContain(id);
+    expect(props.style.description).toContain("else classic");
+  });
+
   it.each([1999, 2027, 2026.5])("refuses the year %s", async (year) => {
     const r = await (await open()).callTool({ name: "showYearCard", arguments: { year } });
     expect(r.isError).toBe(true);
@@ -466,5 +529,87 @@ describe("showYearCard", () => {
         text: TEMPLATE,
       },
     ]);
+  });
+});
+
+const read = (id: string) =>
+  readFileSync(join(__dirname, "..", "src", "card", "styles", `${id}.css`), "utf8");
+const noComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+describe("the style sheets", () => {
+  const sheets = STYLES.filter((id) => id !== "classic");
+  it("has one sheet for each style but classic, and the build lists the same", () => {
+    const files = readdirSync(join(__dirname, "..", "src", "card", "styles")).toSorted();
+    expect(files).toEqual(sheets.map((id) => `${id}.css`).toSorted());
+    // the build script is .mjs and cannot import STYLES: this keeps its list in step
+    const script = readFileSync(join(__dirname, "..", "scripts", "build-template.mjs"), "utf8");
+    const listed = /const STYLE_IDS = \[([^\]]*)\]/.exec(script)?.[1] ?? "";
+    expect([...listed.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual(sheets);
+  });
+
+  it("scopes every rule to its own style, and leaves the controls alone", () => {
+    // so that one style never restyles another, nor the menu, the dialog or the status line
+    for (const id of sheets) {
+      const selectors = [...noComments(read(id)).matchAll(/([^{}]+)\{/g)]
+        .map((m) => m[1].trim())
+        // a font face is global but restyles nothing; any other at-rule (a @keyframes rise would
+        // replace the one of card.css for every style) fails the scope below
+        .filter((s) => s !== "@font-face")
+        .flatMap((s) => s.split(/,(?![^(]*\))/))
+        .map((s) => s.trim());
+      expect(selectors.length).toBeGreaterThan(5);
+      for (const s of selectors) {
+        expect(s, id).toMatch(new RegExp(`^:root\\[data-style="${id}"\\]\\s`));
+        expect(s).not.toMatch(/\.ctl|\.menu|dialog|\.status/);
+      }
+    }
+  });
+
+  it("gives each font face a family that no other sheet names", () => {
+    // a face is global: a family that card.css or another style also names would change its font
+    const card = noComments(readFileSync(join(__dirname, "..", "src", "card", "card.css"), "utf8"));
+    for (const id of sheets) {
+      const families = [
+        ...noComments(read(id)).matchAll(/@font-face\s*\{[^}]*font-family:([^;]+);/g),
+      ];
+      for (const [, family] of families) {
+        const others = [card, ...sheets.filter((s) => s !== id).map((s) => noComments(read(s)))];
+        expect(
+          others.filter((css) => css.includes(family.trim())),
+          `${id}: ${family}`,
+        ).toEqual([]);
+      }
+    }
+  });
+
+  it("keeps the shrunk poster fallbacks after the condensed faces and before system-ui", () => {
+    // a wider face placed before a shrunk one would win and overflow "2025" on Linux, Android, ChromeOS
+    const css = noComments(read("poster"));
+    for (const family of ["Poster Wide", "Poster Roboto"]) {
+      const face = css.match(new RegExp(`@font-face\\s*\\{[^}]*"${family}"[^}]*\\}`))?.[0] ?? "";
+      expect(face, family).toMatch(/font-weight:\s*700/);
+      expect(Number(/size-adjust:\s*(\d+)%/.exec(face)?.[1]), family).toBeLessThan(100);
+    }
+    const stack = /\.big,[^{]*\{\s*font-family:([^;]+);/.exec(css)?.[1] ?? "";
+    expect([...stack.matchAll(/"([^"]+)"|(system-ui)/g)].map((m) => m[1] ?? m[2])).toEqual([
+      "DIN Condensed",
+      "Bahnschrift Condensed",
+      "Poster Wide",
+      "Poster Roboto",
+      "system-ui",
+    ]);
+  });
+
+  it("stays in what the video can draw", () => {
+    // the video draws solid fills, borders and text: a gradient, shadow, filter, transform or url() would show on the page only
+    const banned = /gradient\(|box-shadow|filter:|transform:|text-transform|writing-mode|url\(/;
+    // the one exception: the video hatches a month without data, so its rule may hatch it on the page
+    const none = /[^{}]*s\.none[^{}]*\{[^}]*\}/g;
+    for (const id of sheets) {
+      const css = noComments(read(id));
+      expect(css.replace(none, ""), id).not.toMatch(banned);
+      for (const rule of css.match(none) ?? [])
+        expect(rule.replaceAll("repeating-linear-gradient(", ""), id).not.toMatch(banned);
+    }
   });
 });

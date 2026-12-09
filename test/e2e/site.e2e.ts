@@ -513,7 +513,7 @@ describe("site demo", () => {
     const sizes = await card
       .locator(".ctl button")
       .evaluateAll((bs) => bs.map((b) => [b.clientWidth, b.clientHeight].join("x")));
-    expect(new Set(sizes)).toEqual(new Set(["38x38"]));
+    expect(new Set(sizes)).toEqual(new Set(["34x34"]));
     // the image window closes inside the frame's sandbox, which drops a form's submit
     await card.locator(".ctl .image").click();
     await card.locator(".menu:popover-open .save-story").click();

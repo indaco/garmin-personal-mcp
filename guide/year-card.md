@@ -16,19 +16,25 @@ makes no Garmin request, and no other service gets your data.
 Ask your assistant, for example "make my year card" or "make my year card of 2025". The assistant
 calls the `showYearCard` tool:
 
-| Argument | Values                                                                 | Default                                      |
-| -------- | ---------------------------------------------------------------------- | -------------------------------------------- |
-| `year`   | a year from 2000 to this year                                          | this year; until 14 January, the year before |
-| `path`   | a dashboard page: its theme, languages, sports and excluded data apply | `garmin-dashboard.html` in the data folder   |
+| Argument | Values                                                                           | Default                                               |
+| -------- | -------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `year`   | a year from 2000 to this year                                                    | this year; until 14 January, the year before          |
+| `path`   | a dashboard page: its theme, languages, sports and excluded data apply           | `garmin-dashboard.html` in the data folder            |
+| `style`  | `classic`, `poster`, `track`, `mono`, `topo`, `scoreboard`, `bauhaus` or `watch` | the style picked last in that browser, else `classic` |
 
 A `path` to a page that does not exist is an error. The tool writes the card as
 `garmin-year-<year>.html` in the data folder and replaces an older card of the same year. Open the
 file in a browser: it works offline.
 
+The card opens in the `style` that you pass. A style passed in wins over the one picked last in
+that browser. Without it, the card opens in the style picked last, else in `classic`. The viewer
+can pick another style from the menu.
+
 From a terminal, the [`year-card` command](cli.md#year-card) writes the same file:
 
 ```bash
 npx -y @indaco/garmin-personal-mcp@latest year-card 2026
+npx -y @indaco/garmin-personal-mcp@latest year-card 2026 poster
 ```
 
 ## The slides
@@ -53,11 +59,33 @@ To move between the slides, tap the right or the left part of the card, or use t
 and hold the card, or use the **Pause** button or the space bar, to stop it. The card follows your
 system setting for reduced motion.
 
-The buttons under the card are icons: **Pause**, **Save image**, **Video**, **Share**, **Theme**
-and **Language**. Each icon names itself on hover and to a screen reader. **Save image**, **Share**,
-**Theme** and **Language** open a small menu: move in it with the arrow keys, Home and End, and
-close it with Escape. The theme and language menus show only when the dashboard page has more than
-one theme or language.
+The buttons under the card are icons: **Pause**, **Save image**, **Video**, **Share**, **Style**,
+**Theme** and **Language**. Each icon names itself on hover and to a screen reader. **Save image**,
+**Share**, **Style**, **Theme** and **Language** open a small menu: move in it with the arrow keys,
+Home and End, and close it with Escape. The theme and language menus show only when the dashboard
+page has more than one theme or language. The style menu always shows, and the card remembers your
+pick in that browser. On a phone narrower than 440 px the buttons are smaller.
+
+### The styles
+
+**Style** changes the look of every slide. The slides and their figures stay the same.
+
+| Style      | Look                                                          |
+| ---------- | ------------------------------------------------------------- |
+| Classic    | the default                                                   |
+| Poster     | flat colour fields with giant numerals, like a magazine cover |
+| Track      | a race results sheet with a race bib                          |
+| Mono       | one ink, hairlines and space                                  |
+| Topo       | the year as a landscape cross-section                         |
+| Scoreboard | a grid of flat tiles                                          |
+| Bauhaus    | circles and pills                                             |
+| Watch      | each slide a screen of a sports watch                         |
+
+Poster, Bauhaus and Watch ask for a condensed or geometric font that differs by system. A system
+without it uses another font, so the look changes a little. They were tried on macOS, and on Linux
+with DejaVu Sans in a test container. On Linux the poster numerals use a normal-width bold, shrunk
+to fit. On Android and ChromeOS they use Roboto, shrunk the same way: this was tried with Roboto in
+the test container, not on an Android or ChromeOS device.
 
 ## Save and share
 
@@ -65,7 +93,7 @@ one theme or language.
 
 **Video** makes a video of every slide, with its animation, and shows it in a window with a **Save**
 button. The video is an MP4 (H.264) of 1080 × 1920 pixels at 30 frames a second, 3 seconds a
-slide, with no sound: about 24 seconds and a few MB for a full year. It has the size of a phone
+slide, with no sound, in the style, theme and language of the card: about 24 seconds and a few MB for a full year. It has the size of a phone
 story. A site can limit the size or the length of a video: read its rules when it refuses the file.
 The file is `garmin-year-<year>.mp4`.
 
@@ -73,7 +101,7 @@ The browser makes the video on your computer, faster than it plays: a few second
 browser. A status line under the buttons shows the progress, with a **Cancel** button. A browser
 that cannot encode H.264 makes a WebM (VP9) file in its place, `garmin-year-<year>.webm`, which
 some sites do not take. A browser that can make neither says so: save an image in its place. The
-card keeps the video until you change the theme or the language.
+card keeps the video until you change the theme, the language or the style.
 
 ### Share
 
@@ -92,9 +120,9 @@ carries only the text "My <year> training year", and only you add the file.
 ### The images
 
 **Save image** opens a menu. **Save story image** saves a PNG of 1080 × 1920 pixels, for a story or
-a status. **Save square image** saves a PNG of 1080 × 1080, for a post. The image has the theme of
-the card, the year, the four main figures and, on the story size, the top four sports with their
-icons.
+a status. **Save square image** saves a PNG of 1080 × 1080, for a post. Both are the last slide of
+the card, the summary (the one slide of a year without sessions), in the style and the theme of the
+card. The square image lays the slide out in a square.
 
 The card also shows the image in a window. When no file was saved (some chat windows block a
 download), right-click or long-press the image to save it.

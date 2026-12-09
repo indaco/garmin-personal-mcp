@@ -1,0 +1,168 @@
+/* Mono: one ink on the ground, hairlines, light numerals, air. The slide colour marks one thing
+   only: the highlighted datum (the year, the hero number, the top column, the first sport). */
+:root[data-style="mono"] .slide,
+:root[data-style="mono"] .slide.alt {
+  background: var(--bg);
+  padding: 58px 32px 32px;
+  gap: 14px;
+}
+:root[data-style="mono"] .slide::after {
+  background: transparent;
+}
+:root[data-style="mono"] .head {
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+:root[data-style="mono"] .badge {
+  width: 22px;
+  background: transparent;
+  color: var(--muted);
+}
+:root[data-style="mono"] .badge svg {
+  width: 100%;
+  height: 100%;
+}
+:root[data-style="mono"] .head h2 {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--muted);
+}
+:root[data-style="mono"] .big {
+  font-weight: 300;
+  font-size: clamp(48px, 17cqw, 80px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  margin-top: 18px;
+}
+/* where a column carries the colour, the word stays ink */
+:root[data-style="mono"] [data-slide="month"] .big,
+:root[data-style="mono"] [data-slide="weekday"] .big {
+  color: var(--text);
+  font-size: clamp(40px, 14cqw, 64px);
+}
+:root[data-style="mono"] .unit {
+  font-weight: 400;
+}
+:root[data-style="mono"] .sub {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--muted);
+}
+:root[data-style="mono"] .slide p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+:root[data-style="mono"] .foot {
+  font-size: 12px;
+}
+:root[data-style="mono"] .year {
+  font-weight: 200;
+  font-size: clamp(88px, 32cqw, 140px);
+  letter-spacing: -0.06em;
+  line-height: 1;
+}
+:root[data-style="mono"] [data-slide="year"] .sub,
+:root[data-style="mono"] [data-slide="summary"] .sub {
+  color: var(--text);
+}
+:root[data-style="mono"] .grid2 {
+  gap: 0 24px;
+}
+:root[data-style="mono"] .grid2 > div {
+  padding: 14px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+:root[data-style="mono"] .grid2 .n {
+  font-weight: 300;
+  font-size: clamp(28px, 9cqw, 40px);
+  letter-spacing: -0.03em;
+}
+:root[data-style="mono"] .grid2 .l {
+  font-size: 12px;
+}
+:root[data-style="mono"] .split {
+  gap: 16px;
+}
+:root[data-style="mono"] .split > div {
+  grid-template-columns: 18px 6.5em 1fr 3.4em;
+  gap: 10px;
+  font-size: 14px;
+}
+:root[data-style="mono"] .split svg {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+:root[data-style="mono"] .split s {
+  height: 2px;
+  border-radius: 0;
+  background: var(--muted);
+}
+:root[data-style="mono"] .split > div:first-child s {
+  height: 4px;
+  background: var(--sc);
+}
+:root[data-style="mono"] .split em {
+  color: var(--muted);
+}
+:root[data-style="mono"] .cols {
+  gap: 0;
+  height: 30%;
+}
+:root[data-style="mono"] .cols.days {
+  gap: 0;
+}
+:root[data-style="mono"] .cols s {
+  justify-self: center;
+  width: 3px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+}
+:root[data-style="mono"] .cols s.top {
+  width: 5px;
+  background: var(--c);
+}
+:root[data-style="mono"] .cols s.none {
+  width: 7px;
+  /* the hatch of card.css, as the video draws it */
+  background: repeating-linear-gradient(45deg, var(--line) 0 3px, transparent 3px 7px);
+}
+:root[data-style="mono"] .pr {
+  gap: 0;
+}
+:root[data-style="mono"] .pr > div {
+  padding: 8px 0;
+}
+:root[data-style="mono"] .pr span {
+  font-size: 14px;
+  color: var(--muted);
+}
+:root[data-style="mono"] .pr b {
+  font-size: 24px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+:root[data-style="mono"] .pr small {
+  font-size: 12px;
+}
+:root[data-style="mono"] .cov {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--warn);
+  font-size: 12px;
+}
+:root[data-style="mono"] .stripe {
+  height: 3px;
+  border-radius: 0;
+  gap: 2px;
+}
+:root[data-style="mono"] .stripe i {
+  background: color-mix(in srgb, var(--text) 30%, transparent);
+}
+:root[data-style="mono"] .stripe i:first-child {
+  background: var(--sc);
+}

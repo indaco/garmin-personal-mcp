@@ -2667,8 +2667,8 @@ describe("year-card", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  const WRONG =
-    "year-card takes a year from 2000 to 2026 and one dashboard page, a file that ends in .html";
+  const NAMES = "classic, poster, track, mono, topo, scoreboard, bauhaus, watch";
+  const WRONG = `year-card takes a year from 2000 to 2026, one style (${NAMES}) and one dashboard page, a file that ends in .html`;
 
   it.each([
     [[], { year: undefined, path: undefined }],
@@ -2679,10 +2679,18 @@ describe("year-card", () => {
     // either order, and a path in any case
     [["2025", "a.HTML"], { year: 2025, path: "a.HTML" }],
     [["a.html", "2025"], { year: 2025, path: "a.html" }],
+    // the style is a bare word, in any order
+    [["2025", "bauhaus"], { year: 2025, style: "bauhaus" }],
+    [["bauhaus", "2025", "page.html"], { year: 2025, style: "bauhaus", path: "page.html" }],
+    [["page.html", "watch", "2024"], { year: 2024, style: "watch", path: "page.html" }],
+    [["classic"], { year: undefined, style: "classic" }],
   ])("writes the card for %j", async (args, options) => {
     const c = cardsWith();
     const r = await runCard(args, c.cards);
-    expect(c.write).toHaveBeenCalledWith(options);
+    // no style passes `style: undefined`, not another style
+    expect(c.write.mock.calls[0]).toStrictEqual([
+      { path: undefined, style: undefined, ...options },
+    ]);
     expect(r).toEqual({
       code: 0,
       stdout: `Year card of ${options.year ?? 2026} written: /d/garmin-year-${options.year ?? 2026}.html`,
@@ -2714,6 +2722,10 @@ describe("year-card", () => {
     [["2025.5"]],
     [["-2025"]],
     [["2025", "page"]],
+    // a word that is not a style, and two styles
+    [["2025", "podium"]],
+    [["mono", "track"]],
+    [["Bauhaus"]],
   ])("refuses %j and writes nothing", async (args) => {
     const c = cardsWith();
     const r = await runCard(args, c.cards);
@@ -2745,6 +2757,8 @@ describe("year-card", () => {
       stdout: COMMAND_HELP["year-card"],
     });
     expect(c.write).not.toHaveBeenCalled();
-    expect(HELP).toContain("year-card [year] [dashboard.html]");
+    expect(HELP).toContain("year-card [year] [style] [dashboard-page.html]");
+    expect(COMMAND_HELP["year-card"]).toContain(`style           the look of the card: ${NAMES}.`);
+    expect(COMMAND_HELP["year-card"]).not.toContain("[dashboard.html]");
   });
 });

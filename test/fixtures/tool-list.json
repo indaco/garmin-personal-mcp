@@ -529,6 +529,11 @@
         "path": {
           "type": "string",
           "description": "The dashboard page whose theme, languages, sports and excluded data apply; it must exist; relative paths are inside the data dir; default: the page garmin-dashboard.html, when there is one"
+        },
+        "style": {
+          "type": "string",
+          "enum": ["classic", "poster", "track", "mono", "topo", "scoreboard", "bauhaus", "watch"],
+          "description": "The look of the card: classic, poster, track, mono, topo, scoreboard, bauhaus, watch. The card opens in it, and the viewer can pick another; default: the style picked last on the card, else classic"
         }
       },
       "$schema": "https://json-schema.org/draft/2020-12/schema"

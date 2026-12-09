@@ -53,7 +53,8 @@ Commands:
                                       update a page automatically
   schedule "<cron>" [page.html]       the same, with a cron expression
   schedule off [page.html]            stop the automatic update
-  year-card [year] [dashboard.html]  write the year card of a year, from the local data
+  year-card [year] [style] [dashboard-page.html]
+                                      write the year card of a year, from the local data
   -v, --version                       show the version
   -h, --help                          show this help
 
@@ -238,14 +239,21 @@ each system.
 
 ```bash
 npx -y @indaco/garmin-personal-mcp@latest year-card            # this year (the year before until 14 January)
-npx -y @indaco/garmin-personal-mcp@latest year-card 2025
-npx -y @indaco/garmin-personal-mcp@latest year-card 2025 garmin-dashboard-coach.html
+npx -y @indaco/garmin-personal-mcp@latest year-card 2026
+npx -y @indaco/garmin-personal-mcp@latest year-card 2026 poster
+npx -y @indaco/garmin-personal-mcp@latest year-card 2026 poster garmin-dashboard-coach.html
 ```
 
 `year-card` writes the [year card](year-card.md) as `garmin-year-<year>.html` in the data folder, as
 the `showYearCard` tool does, and prints its path. It reads only the local data: it makes no Garmin
 request and needs no API key. The theme, the languages, the sports and the excluded data of the
 dashboard page apply. The page must exist when you name it.
+
+The arguments are `[year] [style] [dashboard-page.html]`, in any order, and each one is optional. The
+style is a bare word: `classic`, `poster`, `track`, `mono`, `topo`, `scoreboard`, `bauhaus` or
+`watch`. The card opens in it. Without a style, the card opens in the style picked last in the
+browser, else in `classic`. An unknown word, or two styles, is a usage error that lists the styles.
+The dashboard page is the one whose look the card copies.
 
 When the local data does not have every day of the year, the output says how many days it lacks, and
 the card says which days it covers. To add them, ask your assistant for the year review

@@ -1,0 +1,176 @@
+/* Poster: the slide is a flat field of its colour, the ink is the theme panel colour. Light themes have
+   deep slide colours and a light panel, dark themes the reverse, so the ink contrasts in both. */
+:root[data-style="poster"] .slide,
+:root[data-style="poster"] .slide.alt {
+  background: var(--c);
+  color: var(--panel);
+  padding: 46px 20px 30px;
+  gap: 8px;
+}
+:root[data-style="poster"] .slide::after {
+  height: 14px;
+  background: var(--panel);
+}
+/* without a condensed face (Linux): a wide face, shrunk to the width of DIN Condensed */
+@font-face {
+  font-family: "Poster Wide";
+  src:
+    local("DejaVu Sans Bold"), local("DejaVuSans-Bold"), local("Liberation Sans Bold"),
+    local("LiberationSans-Bold");
+  font-weight: 700;
+  size-adjust: 56%;
+}
+/* Android and ChromeOS: Roboto, the same way. "Roboto": likely the name of a variable Roboto */
+@font-face {
+  font-family: "Poster Roboto";
+  src: local("Roboto Bold"), local("Roboto-Bold"), local("Roboto");
+  font-weight: 700;
+  size-adjust: 67%;
+}
+/* condensed faces by family name: the video's canvas font has no font-stretch. No narrow face
+   (Arial Narrow, DejaVu Sans Condensed): their numerals are too wide for 60cqw and overflow "2025" */
+:root[data-style="poster"] .big,
+:root[data-style="poster"] .year,
+:root[data-style="poster"] .grid2 .n,
+:root[data-style="poster"] .pr b {
+  font-family:
+    "DIN Condensed", "Bahnschrift Condensed", "Poster Wide", "Poster Roboto", system-ui, sans-serif;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* the head: one hard band of ink, badge and title */
+:root[data-style="poster"] .head {
+  gap: 0;
+  align-items: stretch;
+  margin: 0 -20px;
+  margin-bottom: 4px;
+}
+:root[data-style="poster"] .badge {
+  width: 52px;
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--c);
+}
+:root[data-style="poster"] .head h2 {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 8px 14px 8px 2px;
+  background: var(--panel);
+  color: var(--c);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+:root[data-style="poster"] .big,
+:root[data-style="poster"] .big.hl {
+  color: var(--panel);
+  font-size: clamp(72px, 31cqw, 130px);
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+/* words, not numerals: "Donnerstag" must fit 320 px */
+:root[data-style="poster"] [data-slide="month"] .big,
+:root[data-style="poster"] [data-slide="weekday"] .big {
+  font-size: clamp(60px, 22cqw, 96px);
+}
+:root[data-style="poster"] .unit {
+  color: var(--panel);
+  font-weight: 700;
+}
+:root[data-style="poster"] .sub {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+:root[data-style="poster"] .foot,
+:root[data-style="poster"] .slide p {
+  color: var(--panel);
+  font-weight: 600;
+}
+/* 12 px: one line with DejaVu Sans too, whose only face for 600 is its bold */
+:root[data-style="poster"] .foot {
+  font-size: 12px;
+}
+:root[data-style="poster"] .year {
+  font-size: clamp(150px, 60cqw, 250px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--panel);
+  margin-left: -0.04em;
+}
+:root[data-style="poster"] .grid2 {
+  gap: 22px 16px;
+}
+:root[data-style="poster"] .grid2 > div {
+  border-bottom: 4px solid var(--panel);
+  padding-bottom: 6px;
+}
+:root[data-style="poster"] .grid2 .n {
+  font-size: clamp(44px, 16cqw, 68px);
+  line-height: 0.9;
+}
+:root[data-style="poster"] .grid2 .l {
+  color: var(--panel);
+  font-weight: 700;
+  font-size: 14px;
+}
+:root[data-style="poster"] .split {
+  gap: 12px;
+}
+:root[data-style="poster"] .split > div {
+  grid-template-columns: 22px 7.2em 1fr 3.6em;
+  font-size: 14px;
+  font-weight: 700;
+}
+:root[data-style="poster"] .split svg {
+  color: var(--panel);
+}
+:root[data-style="poster"] .split s {
+  height: 20px;
+  border-radius: 0;
+  background: var(--panel);
+}
+:root[data-style="poster"] .cols span {
+  color: var(--panel);
+  font-weight: 700;
+}
+:root[data-style="poster"] .cols s {
+  border-radius: 0;
+  background: color-mix(in srgb, var(--panel) 35%, var(--c));
+}
+:root[data-style="poster"] .cols s.top {
+  background: var(--panel);
+}
+/* a month without data: the hatch of card.css, as the video draws it */
+:root[data-style="poster"] .cols s.none {
+  background: repeating-linear-gradient(45deg, var(--line) 0 3px, transparent 3px 7px);
+}
+:root[data-style="poster"] .pr > div {
+  border-bottom: 3px solid var(--panel);
+  padding-bottom: 4px;
+  font-weight: 700;
+}
+:root[data-style="poster"] .pr b {
+  font-size: clamp(28px, 8.6cqw, 36px);
+  line-height: 0.95;
+  color: var(--panel);
+}
+:root[data-style="poster"] .pr small {
+  color: var(--panel);
+  font-weight: 600;
+}
+:root[data-style="poster"] .cov {
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--c);
+  font-weight: 700;
+}
+:root[data-style="poster"] .stripe {
+  height: 20px;
+  border-radius: 0;
+  padding: 4px;
+  gap: 3px;
+  background: var(--panel);
+}

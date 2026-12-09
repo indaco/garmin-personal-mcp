@@ -329,6 +329,24 @@ if (WINDOWS) {
   }
 }
 
+// ---- year-card: a style word goes in the data block of the card; an unknown word is a usage error
+{
+  const { env } = newHome();
+  let r = await run(["year-card", "2026", "mono"], env);
+  const file = r.stdout.match(/written: (.+garmin-year-2026\.html)/)?.[1];
+  check(
+    "year-card: a style word is in the data block of the card",
+    r.code === 0 && !!file && readFileSync(file, "utf8").includes('"style":"mono"'),
+    r.all,
+  );
+  r = await run(["year-card", "2026", "podium"], env);
+  check(
+    "year-card: an unknown style is a usage error that lists the styles",
+    r.code === 1 && r.stderr.includes("one style (classic, poster,"),
+    r.all,
+  );
+}
+
 // ---- the MCP server: stdout has only MCP messages
 {
   const { env } = newHome();
