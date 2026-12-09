@@ -500,6 +500,19 @@ async function storySize(page: Page): Promise<number[]> {
   ]);
 }
 
+/** Makes the drawing of an image throw, until `heal`. */
+const breakMeasure = (page: Page) =>
+  page.evaluate(() => {
+    const measure = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = () => {
+      throw new Error("measure failed");
+    };
+    (window as unknown as { heal: () => void }).heal = () =>
+      (Range.prototype.getClientRects = measure);
+  });
+const heal = (page: Page) =>
+  page.evaluate(() => (window as unknown as { heal: () => void }).heal());
+
 describe("saving the image", () => {
   it.each([
     [".save-story", "story", 1920],
@@ -654,14 +667,7 @@ describe("saving the image", () => {
     "says so when %s fails, removes the off-screen stage, and saves on the next try",
     async (button) => {
       const { page, errors } = await openCard(cardFile());
-      await page.evaluate(() => {
-        const measure = Range.prototype.getClientRects;
-        Range.prototype.getClientRects = () => {
-          throw new Error("measure failed");
-        };
-        (window as unknown as { heal: () => void }).heal = () =>
-          (Range.prototype.getClientRects = measure);
-      });
+      await breakMeasure(page);
       await pick(page, "image", button);
       // the user hears of it, and the error does not escape the page
       await expect.poll(() => status(page)).toBe(cardEn["card.saveFailed"]);
@@ -671,7 +677,7 @@ describe("saving the image", () => {
       expect(await page.$("dialog[open]")).toBeNull();
       expect(await page.getAttribute("dialog img", "src")).toBeNull();
       // the next try saves, and its message goes
-      await page.evaluate(() => (window as unknown as { heal: () => void }).heal());
+      await heal(page);
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         pick(page, "image", button),
@@ -691,6 +697,44 @@ describe("saving the image", () => {
     await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
     await page.waitForSelector("dialog[open]");
     expect(await status(page)).toBe(cardEn["card.ready"]);
+    expect(errors).toEqual([]);
+  });
+
+  it("puts the video's message back when a save works after a failed one", async () => {
+    const { page, errors } = await openCard(cardFile());
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    await page.click("dialog.vdlg .close");
+    await breakMeasure(page);
+    // two failures: the second does not take the first one's message for the video's
+    for (const button of [".save-story", ".save-square"]) {
+      await pick(page, "image", button);
+      await expect.poll(() => status(page)).toBe(cardEn["card.saveFailed"]);
+    }
+    await heal(page);
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+    await page.waitForSelector("dialog[open]");
+    await expect.poll(() => status(page)).toBe(cardEn["card.ready"]);
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps a newer message of the video when a save works after a failed one", async () => {
+    const { page, errors } = await openCard(cardFile(), { reducedMotion: "reduce", init: GATE });
+    await page.click(".ctl .video");
+    expect(await status(page)).toBe(cardEn["card.making"]);
+    await breakMeasure(page);
+    await pick(page, "image", ".save-story");
+    await expect.poll(() => status(page)).toBe(cardEn["card.saveFailed"]);
+    // the video (which measures too) ends over the failure's message: the save after it must not
+    // bring back "making"
+    await heal(page);
+    await release(page);
+    await page.waitForSelector("dialog.vdlg[open]");
+    await page.click("dialog.vdlg .close");
+    expect(await status(page)).toBe(cardEn["card.ready"]);
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+    await page.waitForSelector("dialog[open]");
+    await expect.poll(() => status(page)).toBe(cardEn["card.ready"]);
     expect(errors).toEqual([]);
   });
 });

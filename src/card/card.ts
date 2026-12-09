@@ -565,14 +565,23 @@ export function showCard(blocks: Blocks): void {
       return b;
     };
     const image = menuButton("image", t("card.image"), () => {
-      /** Saves an image; a failure (in the drawing) shows in the status, and the next try clears it. */
+      const failed = t("card.saveFailed");
+      /** The message under the failure's (the video's), put back by the next save that works. */
+      let covered = "";
+      /** Saves an image; a failure (in the drawing) shows in the status until a save works. */
       const saveImage = (square: boolean) => {
         // closed here, not by the dialog, which a failure does not open
         m.hidePopover();
-        if (status.textContent === t("card.saveFailed")) status.textContent = "";
-        save(v, square, dialog, views[views.length - 1]).catch(() => {
-          status.textContent = t("card.saveFailed");
-        });
+        save(v, square, dialog, views[views.length - 1]).then(
+          () => {
+            // a newer message (the video's) in its place stays
+            if (status.textContent === failed) status.textContent = covered;
+          },
+          () => {
+            if (status.textContent !== failed) covered = status.textContent;
+            status.textContent = failed;
+          },
+        );
       };
       const m = menuOf([
         menuItem("story", t("card.saveStory"), () => saveImage(false), { class: "save-story" }),
