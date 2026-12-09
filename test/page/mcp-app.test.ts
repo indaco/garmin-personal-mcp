@@ -367,6 +367,10 @@ async function withCaps(hostCapabilities?: object) {
   return m;
 }
 
+/** A download of a small PNG. */
+const save = (m: { downloadFile: (a: string, b: string, c: string) => Promise<boolean> }) =>
+  m.downloadFile("a.png", "image/png", "QUJD");
+
 describe("download a file", () => {
   it.each([
     [undefined, false],
@@ -417,5 +421,94 @@ describe("download a file", () => {
     const done = m.downloadFile("a.png", "image/png", "QUJD");
     fromHost({ id: 2, ...answer });
     expect(await done).toBe(false);
+  });
+  // Save must never hang silently: past the wait, the page falls back to its own download.
+  describe("when the host is slow", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("gives up after exactly 60 s without an answer", async () => {
+      const m = await withCaps({ downloadFile: {} });
+      vi.useFakeTimers();
+      const done = save(m);
+      const result = vi.fn();
+      void done.then(result);
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(result).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(result).toHaveBeenCalledWith(false);
+    });
+
+    // a slow human dialog that ends in time must count, or a second download would follow
+    it("takes an answer before the timeout and clears the timer", async () => {
+      const m = await withCaps({ downloadFile: {} });
+      vi.useFakeTimers();
+      const done = save(m);
+      await vi.advanceTimersByTimeAsync(59_000);
+      fromHost({ id: 2, result: {} });
+      expect(await done).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("ignores an answer that comes after the timeout", async () => {
+      const m = await withCaps({ downloadFile: {} });
+      vi.useFakeTimers();
+      const done = save(m);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await done).toBe(false);
+      expect(() => fromHost({ id: 2, result: {} })).not.toThrow();
+      expect(await done).toBe(false);
+    });
+
+    it("counts an error result without a payload as not saved, and clears the timer", async () => {
+      const m = await withCaps({ downloadFile: {} });
+      vi.useFakeTimers();
+      const done = save(m);
+      fromHost({ id: 2, result: { isError: true } });
+      expect(await done).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("counts an answer without a result as not saved, and clears the timer", async () => {
+      const m = await withCaps({ downloadFile: {} });
+      vi.useFakeTimers();
+      const done = save(m);
+      fromHost({ id: 2 });
+      expect(await done).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("times out or resolves each download on its own id", async () => {
+      const m = await withCaps({ downloadFile: {} });
+      vi.useFakeTimers();
+      const first = save(m);
+      await vi.advanceTimersByTimeAsync(30_000);
+      const second = save(m);
+      fromHost({ id: 3, result: {} });
+      expect(await second).toBe(true);
+      expect(vi.getTimerCount()).toBe(1);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await first).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("starts no timer for a host without download support", async () => {
+      const m = await withCaps({});
+      vi.useFakeTimers();
+      expect(await save(m)).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    // only downloads give up: a layout request has no timer and stays pending
+    it("does not time out other requests", async () => {
+      const m = await withCaps({ downloadFile: {} });
+      vi.useFakeTimers();
+      const result = vi.fn();
+      void m.toggleFullscreen().then(result);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(result).not.toHaveBeenCalled();
+    });
   });
 });
