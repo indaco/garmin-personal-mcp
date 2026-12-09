@@ -279,7 +279,35 @@ describe("the card page", () => {
   });
 });
 
+/** The CSS animations of the shown slide's texts, bars and badges, by name. */
+const slideAnimations = (page: Page | Frame) =>
+  page.$$eval("[data-slide].on *", (els) =>
+    [...new Set(els.map((e) => getComputedStyle(e).animationName))].filter(
+      (name) => name !== "none",
+    ),
+  );
+
 describe("moving between the slides", () => {
+  it.each(STYLES)(
+    "moves no slide text under reduced motion in the %s style, and moves them otherwise",
+    async (style) => {
+      const { page, errors } = await openCard(cardFile(full, {}, {}, style));
+      const still = new Set<string>();
+      const moving = new Set<string>();
+      for (let i = 0; i < ALL_SLIDES.length; i++) {
+        for (const name of await slideAnimations(page)) still.add(name);
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        for (const name of await slideAnimations(page)) moving.add(name);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.keyboard.press("ArrowRight");
+      }
+      expect([...still]).toEqual([]);
+      // the same slides, allowed to move, rise in and grow their bars
+      expect([...moving]).toEqual(expect.arrayContaining(["bar", "col", "rise"]));
+      expect(errors).toEqual([]);
+    },
+  );
+
   it("moves with the arrow keys and stops at both ends", async () => {
     const { page } = await openCard(cardFile());
     await page.keyboard.press("ArrowLeft");
