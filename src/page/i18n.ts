@@ -67,14 +67,17 @@ export type T = (key: Key, params?: Record<string, string | number>) => string;
 
 /** The chosen language when it is built in; for "auto", the first browser language that is; else English. */
 export function pickLang(choice: string, browser: readonly string[]): string {
-  if (choice in CATALOGUES) return choice;
+  if (Object.hasOwn(CATALOGUES, choice)) return choice;
   // a full tag (pt-BR) first, then its language (pt)
   const tags = browser.flatMap((l) => [l, l.slice(0, 2).toLowerCase()]);
-  return tags.find((l) => l in CATALOGUES) ?? "en";
+  return tags.find((l) => Object.hasOwn(CATALOGUES, l)) ?? "en";
 }
 
 export function translator(lang: string): T {
-  return translatorOf(lang, CATALOGUES[lang] ?? en, en);
+  // an inherited key (constructor) is no language: English, and no RangeError from Intl
+  return Object.hasOwn(CATALOGUES, lang)
+    ? translatorOf(lang, CATALOGUES[lang], en)
+    : translatorOf("en", en, en);
 }
 
 /** A translator for the texts of `c`, with `base` (English) for a text that `c` does not have. */
@@ -127,7 +130,8 @@ const SYSTEMS = {
 
 /** Numbers, dates and durations in the page language, and data values in the units of the Garmin profile. A missing value is the catalogue's "n/a". */
 export function formatter(lang: string, units: Units = "metric") {
-  const na = (CATALOGUES[lang] ?? en).na;
+  if (!Object.hasOwn(CATALOGUES, lang)) lang = "en";
+  const na = CATALOGUES[lang].na;
   const numbers = new Map<number, Intl.NumberFormat>();
   const numberFormat = (digits: number) => {
     let f = numbers.get(digits);

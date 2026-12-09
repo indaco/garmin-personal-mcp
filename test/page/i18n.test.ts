@@ -157,12 +157,50 @@ describe("pickLang", () => {
     expect(pickLang("auto", ["ja-JP"])).toBe("en");
     expect(pickLang("xx", [])).toBe("en");
   });
+
+  // a hand-edited settings block or localStorage must not blank the page
+  const INHERITED = ["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"];
+
+  it.each(INHERITED)("does not take the inherited key %s as a chosen language", (key) => {
+    expect(pickLang(key, ["ja-JP"])).toBe("en");
+    expect(pickLang(key, ["it-IT"])).toBe("it");
+  });
+
+  it.each(INHERITED)("does not match the inherited key %s as a browser language", (key) => {
+    expect(pickLang("auto", [key])).toBe("en");
+    expect(pickLang("auto", [key, "it"])).toBe("it");
+  });
+
+  it("keeps a real code, a full tag as its language, and treats the empty string as none", () => {
+    expect(pickLang("it", [])).toBe("it");
+    expect(pickLang("auto", ["it-IT"])).toBe("it");
+    expect(pickLang("auto", ["IT"])).toBe("it");
+    expect(pickLang("", [])).toBe("en");
+    expect(pickLang("", ["it"])).toBe("it");
+  });
 });
 
 describe("translator", () => {
   it("fills placeholders", () => {
     expect(translator("en")("window.last", { n: 4 })).toBe("Last 4 weeks");
     expect(translator("it")("window.last", { n: 4 })).toBe("Ultime 4 settimane");
+  });
+});
+
+describe("translator with an inherited key", () => {
+  // Intl.PluralRules("constructor") throws, which blanked the whole page
+  it.each(["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"])(
+    "falls back to English for %s",
+    (key) => {
+      const t = translator(key);
+      expect(t("window.last", { n: 4 })).toBe("Last 4 weeks");
+      expect(t("kpi.totals", { distance: "5 km", time: "1h", n: 1 })).toBe("5 km · 1h · 1 session");
+    },
+  );
+
+  it("falls back to English for an unknown code, and the empty string", () => {
+    expect(translator("xx")("window.last", { n: 4 })).toBe("Last 4 weeks");
+    expect(translator("")("window.last", { n: 4 })).toBe("Last 4 weeks");
   });
 });
 
@@ -210,6 +248,18 @@ describe("formatter", () => {
   it("shows metric for a measurement system it does not know", () => {
     expect(formatter("en", "nautical" as never).dist(5)).toBe("5.0 km");
   });
+
+  // an inherited key gave "undefined" (toString) or a RangeError (constructor) in place of "n/a"
+  it.each(["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf", ""])(
+    "writes a missing value as n/a, never undefined, for the bad language %j",
+    (key) => {
+      const f = formatter(key);
+      expect(f.num(undefined)).toBe("n/a");
+      expect(f.dist(undefined)).toBe("n/a");
+      expect(f.hms(undefined)).toBe("n/a");
+      expect(f.num(1234.5, 1)).toBe("1,234.5");
+    },
+  );
 
   it("writes a missing value as n/a", () => {
     expect(formatter("en", "statute_us").dist(undefined)).toBe("n/a");
