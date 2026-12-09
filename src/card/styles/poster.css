@@ -20,13 +20,21 @@
   font-weight: 700;
   size-adjust: 56%;
 }
+/* Android and ChromeOS: Roboto, the same way. "Roboto": likely the name of a variable Roboto */
+@font-face {
+  font-family: "Poster Roboto";
+  src: local("Roboto Bold"), local("Roboto-Bold"), local("Roboto");
+  font-weight: 700;
+  size-adjust: 67%;
+}
 /* condensed faces by family name: the video's canvas font has no font-stretch. No narrow face
    (Arial Narrow, DejaVu Sans Condensed): their numerals are too wide for 60cqw and overflow "2025" */
 :root[data-style="poster"] .big,
 :root[data-style="poster"] .year,
 :root[data-style="poster"] .grid2 .n,
 :root[data-style="poster"] .pr b {
-  font-family: "DIN Condensed", "Bahnschrift Condensed", "Poster Wide", system-ui, sans-serif;
+  font-family:
+    "DIN Condensed", "Bahnschrift Condensed", "Poster Wide", "Poster Roboto", system-ui, sans-serif;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
