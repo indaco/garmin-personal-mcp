@@ -108,7 +108,7 @@ Where each part of the server and the page is.
 | File                                 | Content                                                                              |
 | ------------------------------------ | ------------------------------------------------------------------------------------ |
 | `src/index.ts`                       | the entry point: the stdio server, or a command of `src/cli.ts`                      |
-| `src/cli.ts`                         | the `info`, `doctor`, `setup`, `refresh` and `schedule` commands                     |
+| `src/cli.ts`                         | the `info`, `doctor`, `setup`, `refresh`, `schedule` and `year-card` commands        |
 | `src/server.ts`                      | the MCP server with its tools and prompts                                            |
 | `src/api-client.ts`                  | HTTP, the token and the retries                                                      |
 | `src/tools.ts`, `src/fit.ts`         | the tools and the .FIT decoder                                                       |
@@ -116,6 +116,8 @@ Where each part of the server and the page is.
 | `src/dashboard-page.ts`              | `writeDashboard` and `editDashboard`: the page file and its blocks                   |
 | `src/schedule.ts`                    | `scheduleDashboardRefresh`: the cron, and the job for each system                    |
 | `src/year-review.ts`                 | `getYearReview`: the recap of a year from the cache, and its fill                    |
+| `src/year-card.ts`                   | `showYearCard` and the `year-card` command: the card of a year and its page file     |
+| `src/card/`                          | the year card page: slides, styles, the image and the video                          |
 | `src/digest.ts`                      | the digest of the data for the coach notes                                           |
 | `src/analytics/`                     | the calculations that the page and the digest share. No I/O: the lint refuses it     |
 | `src/page/`                          | the dashboard page: app, layout, widgets, themes and texts                           |
@@ -173,7 +175,7 @@ file does not match the bundle.
 
 - **stdout carries only MCP messages.** The client reads JSON-RPC from stdout. Do not use
   `console.log` in `src/`. Use `log()` from `src/log.ts`, which writes to the log file. Only the
-  `info`, `doctor`, `setup`, `refresh` and `schedule` commands, which are not MCP, write their result
+  `info`, `doctor`, `setup`, `refresh`, `schedule` and `year-card` commands, which are not MCP, write their result
   to stdout.
 - **The API key and the access token stay secret.** Do not write them to the log, to an error
   message or to a tool result. The tests check this.

@@ -687,6 +687,37 @@ describe("CONTRIBUTING.md", () => {
   });
 });
 
+describe("the CLI commands that print to stdout", () => {
+  // An agent that follows an outdated stdout rule "fixes" the output of a command that is allowed to print.
+  const commands = [
+    ...readFileSync("src/cli.ts", "utf8")
+      .match(/const COMMANDS = \[([^\]]*)\]/)![1]
+      .matchAll(/"([a-z][a-z-]*)"/g),
+  ].map((m) => m[1]);
+  const places: [string, string, RegExp][] = [
+    ["AGENTS.md", "the rule", /Only the `info`.*?stdout/],
+    ["CONTRIBUTING.md", "the rule", /Only the `info`.*?stdout/],
+    ["CONTRIBUTING.md", "the code map row", /\| `src\/cli\.ts` +\|.*?\|/],
+  ];
+
+  it("reads the commands from the code", () => {
+    expect(commands).toEqual(
+      expect.arrayContaining(["info", "doctor", "setup", "refresh", "schedule", "year-card"]),
+    );
+  });
+
+  it.each(places)("%s names every command in %s", (file, _where, pattern) => {
+    const part = flat(file).match(pattern)?.[0] ?? "";
+    for (const c of commands) expect(part, `${file}: ${c}`).toContain(`\`${c}\``);
+  });
+
+  it("maps the year card code in the code map", () => {
+    const contributing = flat("CONTRIBUTING.md");
+    expect(contributing).toContain("| `src/year-card.ts` |");
+    expect(contributing).toContain("| `src/card/` |");
+  });
+});
+
 describe("AGENTS.md", () => {
   it("runs the smoke test without timeout, which stock macOS does not have", () => {
     const agents = readFileSync("AGENTS.md", "utf8");
