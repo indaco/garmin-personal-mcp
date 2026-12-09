@@ -59,5 +59,6 @@
   "card.save": "Guardar",
   "card.noVideo": "Este navegador no puede crear un vídeo. Guarda una imagen en su lugar.",
   "card.videoFailed": "No se pudo crear el vídeo.",
+  "card.saveFailed": "No se pudo guardar la imagen.",
   "card.shareFailed": "El menú de compartir no se abrió: guarda el vídeo y comparte el archivo."
 }

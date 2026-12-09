@@ -59,5 +59,6 @@
   "card.save": "Save",
   "card.noVideo": "This browser cannot make a video. Save an image instead.",
   "card.videoFailed": "The video could not be made.",
+  "card.saveFailed": "The image could not be saved.",
   "card.shareFailed": "The share sheet did not open: save the video and share the file."
 }

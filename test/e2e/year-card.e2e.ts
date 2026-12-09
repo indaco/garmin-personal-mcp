@@ -613,17 +613,48 @@ describe("saving the image", () => {
     },
   );
 
-  it("removes the off-screen stage when the measuring fails", async () => {
+  it.each([".save-story", ".save-square"])(
+    "says so when %s fails, removes the off-screen stage, and saves on the next try",
+    async (button) => {
+      const { page, errors } = await openCard(cardFile());
+      await page.evaluate(() => {
+        const measure = Range.prototype.getClientRects;
+        Range.prototype.getClientRects = () => {
+          throw new Error("measure failed");
+        };
+        (window as unknown as { heal: () => void }).heal = () =>
+          (Range.prototype.getClientRects = measure);
+      });
+      await pick(page, "image", button);
+      // the user hears of it, and the error does not escape the page
+      await expect.poll(() => status(page)).toBe(cardEn["card.saveFailed"]);
+      expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
+      // nothing is left half open: no menu, no dialog, not even one with an empty image
+      expect(await page.$(".menu:popover-open")).toBeNull();
+      expect(await page.$("dialog[open]")).toBeNull();
+      expect(await page.getAttribute("dialog img", "src")).toBeNull();
+      // the next try saves, and its message goes
+      await page.evaluate(() => (window as unknown as { heal: () => void }).heal());
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        pick(page, "image", button),
+      ]);
+      expect(download.suggestedFilename()).toMatch(/\.png$/);
+      await page.waitForSelector("dialog[open]");
+      expect(await status(page)).toBe("");
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it("keeps the video's message when an image saves", async () => {
     const { page, errors } = await openCard(cardFile());
-    await page.evaluate(() => {
-      Range.prototype.getClientRects = () => {
-        throw new Error("measure failed");
-      };
-    });
-    await pick(page, "image", ".save-story");
-    await expect.poll(() => errors.length).toBe(1);
-    expect(errors[0]).toContain("measure failed");
-    expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    await page.click("dialog.vdlg .close");
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+    await page.waitForSelector("dialog[open]");
+    expect(await status(page)).toBe(cardEn["card.ready"]);
+    expect(errors).toEqual([]);
   });
 });
 

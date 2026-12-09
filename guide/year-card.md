@@ -125,7 +125,8 @@ the card, the summary (the one slide of a year without sessions), in the style a
 card. The square image lays the slide out in a square.
 
 The card also shows the image in a window. When no file was saved (some chat windows block a
-download), right-click or long-press the image to save it.
+download), right-click or long-press the image to save it. When the card cannot make the image, it
+says so under the buttons, and opens no window.
 
 ## What the card leaves out
 

@@ -59,5 +59,6 @@
   "card.save": "Enregistrer",
   "card.noVideo": "Ce navigateur ne peut pas créer de vidéo. Enregistrez plutôt une image.",
   "card.videoFailed": "La vidéo n'a pas pu être créée.",
+  "card.saveFailed": "L'image n'a pas pu être enregistrée.",
   "card.shareFailed": "Le menu de partage ne s'est pas ouvert : enregistrez la vidéo et partagez le fichier."
 }
