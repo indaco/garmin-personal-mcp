@@ -1,3 +1,4 @@
+import { chmod } from "node:fs/promises";
 import {
   chmodSync,
   existsSync,
@@ -47,6 +48,11 @@ import {
 
 import { type Answer, closeAll, connect, type Era } from "./elicitation-client";
 
+// passes through, so one test can make the chmod of the log folder fail
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, chmod: vi.fn(actual.chmod) };
+});
 vi.mock("../src/log", () => ({ LOG_DIR: ".cache/garmin-personal-mcp", log: vi.fn() }));
 
 const job: Job = {
@@ -517,6 +523,18 @@ const ranAt = (day: number, hour: number) => ({ last: { at: iso(day, hour), fail
 const stateFileOf = (c: Config) => join(c.dataDir, "auto-refresh.json");
 
 const onPosix = it.skipIf(process.platform === "win32");
+
+/** The folder of the refresh log as an older version left it: mode 755, with 644 logs. */
+const dir755 = (home: string) => {
+  const d = join(home, ".cache/garmin-personal-mcp");
+  mkdirSync(d, { recursive: true });
+  for (const f of ["refresh.log", "garmin-personal-mcp.log.1"]) {
+    writeFileSync(join(d, f), "old\n");
+    chmodSync(join(d, f), 0o644);
+  }
+  chmodSync(d, 0o755);
+  return d;
+};
 
 describe("AutoRefresh", () => {
   let dir: string;
@@ -1201,6 +1219,41 @@ describe("AutoRefresh", () => {
         expect(await a.status()).not.toHaveProperty("otherFolder");
       });
     });
+
+    // health data in the refresh log must not be readable by other local users
+    describe.each(["darwin", "linux", "win32"] as const)(
+      "the refresh-log folder on %s",
+      (platform) => {
+        onPosix("is created with mode 700 by a first install", async () => {
+          await as(config, platform).set({});
+          expect(statSync(join(home(), ".cache/garmin-personal-mcp")).mode & 0o777).toBe(0o700);
+        });
+        // an older version left the folder at 755; mode 700 hides refresh.log and the .1 file too
+        onPosix(
+          platform === "win32"
+            ? "leaves an existing folder alone on Windows, and still installs"
+            : "makes an existing folder of mode 755 mode 700",
+          async () => {
+            const d = dir755(home());
+            await as(config, platform).set({});
+            expect(statSync(d).mode & 0o777).toBe(platform === "win32" ? 0o755 : 0o700);
+          },
+        );
+        onPosix("still installs when the chmod of the folder fails", async () => {
+          const d = dir755(home());
+          const real = vi.mocked(chmod).getMockImplementation()!;
+          // only the folder's chmod fails; the files of the job are written with theirs
+          vi.mocked(chmod).mockImplementation(async (p, m) => {
+            if (p !== d) return real(p, m);
+            throw new Error("EPERM");
+          });
+          await as(config, platform === "win32" ? "linux" : platform).set({});
+          vi.mocked(chmod).mockImplementation(real);
+          expect(statSync(d).mode & 0o777).toBe(0o755);
+          expect(calls.length).toBeGreaterThan(0);
+        });
+      },
+    );
 
     it("does not count a commented-out crontab line", async () => {
       const mine = "0 7 * * * x # garmin-personal-mcp refresh";

@@ -38,7 +38,10 @@
   other users of the computer can read it, for example through a shared folder or a web server.
   Turning the setting off gives the page mode 600 again. A folder that the server makes stays 700,
   so put the page in a folder that others can already open. To share another page in this way, give
-  it mode 644 yourself. `.gitignore` excludes `api-key`, `*.fit` and `*.zip` files.
+  it mode 644 yourself. The log folder of the server is private too: mode 700 on macOS and Linux,
+  and the server makes it private when an older version left it readable by others. The log file of
+  the server is mode 600.
+  `.gitignore` excludes `api-key`, `*.fit` and `*.zip` files.
 - **Your assistant**: your AI app reads the results of the tools. Your Garmin data, for example sleep,
   heart rate and weight, can then go to the provider of your assistant's model, under the terms of
   that provider. The server cannot control this.

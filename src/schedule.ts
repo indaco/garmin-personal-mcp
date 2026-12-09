@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve, win32 } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -803,7 +803,11 @@ export class AutoRefresh {
   }
 
   async #install(c: Cron): Promise<void> {
-    await mkdir(dirname(this.#log), { recursive: true });
+    const logDir = dirname(this.#log);
+    await mkdir(logDir, { recursive: true, mode: 0o700 });
+    // an older version made the folder readable by others, and with it refresh.log and the .1 file
+    if (this.platform !== "win32" && ((await stat(logDir)).mode & 0o077) !== 0)
+      await chmod(logDir, 0o700).catch(() => {});
     const job = this.#job();
     if (this.platform === "darwin") {
       await mkdir(dirname(this.#plist), { recursive: true });

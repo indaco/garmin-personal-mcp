@@ -12,7 +12,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { log } from "../src/log";
 
+// passes through, so one test can make the chmod of an old log fail
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return { ...actual, chmodSync: vi.fn(actual.chmodSync) };
+});
+
 let home: string;
+const dir = () => join(home, ".cache/garmin-personal-mcp");
+const mode = (p: string) => statSync(p).mode & 0o777;
 const logFile = () => join(home, ".cache/garmin-personal-mcp/garmin-personal-mcp.log");
 
 beforeEach(() => {
@@ -58,5 +66,73 @@ describe("log", () => {
     chmodSync(join(home, ".cache"), 0o500);
     expect(() => log("WARN", "lost")).not.toThrow();
     chmodSync(join(home, ".cache"), 0o700);
+  });
+
+  // health data in logs must not be readable by other local users
+  describe.skipIf(process.platform === "win32")("privacy", () => {
+    it("creates a fresh log folder with mode 700 and the log with mode 600", () => {
+      log("INFO", "first");
+      expect(mode(dir())).toBe(0o700);
+      expect(mode(logFile())).toBe(0o600);
+    });
+
+    it("makes a log of mode 644 from an older version mode 600", () => {
+      mkdirSync(dir(), { recursive: true });
+      writeFileSync(logFile(), "old\n");
+      chmodSync(logFile(), 0o644);
+      log("INFO", "after");
+      expect(mode(logFile())).toBe(0o600);
+      expect(readFileSync(logFile(), "utf8")).toMatch(/^old\n.* INFO after\n$/);
+    });
+
+    it("makes an existing folder of mode 755 mode 700, and so refresh.log and the .1 file unreadable by others", () => {
+      mkdirSync(dir(), { recursive: true });
+      for (const f of ["refresh.log", "garmin-personal-mcp.log.1"]) {
+        writeFileSync(join(dir(), f), "old\n");
+        chmodSync(join(dir(), f), 0o644);
+      }
+      chmodSync(dir(), 0o755);
+      log("INFO", "x");
+      expect(mode(dir())).toBe(0o700);
+      expect(mode(logFile())).toBe(0o600);
+      // without the folder's x bit for others, the mode of the files inside does not matter
+      expect(mode(dir()) & 0o077).toBe(0);
+    });
+
+    it("keeps a log of mode 600 as it is", () => {
+      log("INFO", "a");
+      log("INFO", "b");
+      expect(mode(logFile())).toBe(0o600);
+    });
+
+    it("makes a rotated .1 file and the new log mode 600, also from a 644 log", () => {
+      log("INFO", "start");
+      writeFileSync(logFile(), "x".repeat(1_000_001));
+      chmodSync(logFile(), 0o644);
+      log("INFO", "after");
+      expect(mode(`${logFile()}.1`)).toBe(0o600);
+      expect(mode(logFile())).toBe(0o600);
+    });
+
+    it("still logs the line when the chmod of an old log fails", () => {
+      mkdirSync(dir(), { recursive: true });
+      writeFileSync(logFile(), "old\n");
+      chmodSync(logFile(), 0o644);
+      vi.mocked(chmodSync).mockImplementationOnce(() => {
+        throw new Error("EPERM");
+      });
+      expect(() => log("WARN", "kept")).not.toThrow();
+      expect(readFileSync(logFile(), "utf8")).toMatch(/^old\n.* WARN kept\n$/);
+    });
+
+    it("still logs the line when the chmod of an old folder fails", () => {
+      mkdirSync(dir(), { recursive: true });
+      chmodSync(dir(), 0o755);
+      vi.mocked(chmodSync).mockImplementationOnce(() => {
+        throw new Error("EPERM");
+      });
+      expect(() => log("WARN", "kept")).not.toThrow();
+      expect(readFileSync(logFile(), "utf8")).toMatch(/ WARN kept\n$/);
+    });
   });
 });
