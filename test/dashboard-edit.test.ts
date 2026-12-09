@@ -1029,6 +1029,23 @@ describe("removals", () => {
   });
 });
 
+// a yes must only delete what the user saw: there is no backup. Each form gets the next
+// answer, and `between` runs while the user answers the first form.
+const sequence = (between: () => void, ...given: Answer[]): Answer => {
+  let form = -1;
+  return {
+    get action() {
+      form += 1;
+      if (form === 0) between();
+      return given[form].action;
+    },
+    get content() {
+      return given[form].content;
+    },
+  };
+};
+const dropOther = () => put(library().filter((w) => w.id !== "other-ride"));
+
 describe.each<Era>(["2025", "2026-07-28"])(
   "editDashboard on the %s era asks before it deletes",
   (era) => {
@@ -1123,6 +1140,64 @@ describe.each<Era>(["2025", "2026-07-28"])(
       const { asked, text } = await call(answer, args);
       expect(asked).toEqual([]);
       expect(JSON.parse(text)).toMatchObject({ changed: true });
+    });
+
+    const no: Answer = { action: "decline" };
+
+    describe("when the list changes between the question and the answer", () => {
+      const named = { forgetWidgets: ["longest-ride", "extra"] };
+      const extra = { ...widget, id: "extra" };
+      const addExtra = () => put([...library(), extra]);
+
+      it("asks again when a named widget joined the library, and deletes nothing on the old yes", async () => {
+        const { asked } = await call(sequence(addExtra, yes, no), named);
+        expect(messages(asked)).toEqual([
+          "Delete from the widget library: longest-ride. No backup. Confirm?",
+          "Delete from the widget library: longest-ride, extra. No backup. Confirm?",
+        ]);
+        expect(library().map((w) => w.id)).toEqual(["longest-ride", "other-ride", "extra"]);
+      });
+
+      it("deletes exactly the new list after a yes to the new question", async () => {
+        const { asked, text } = await call(sequence(addExtra, yes, yes), named);
+        expect(asked).toHaveLength(2);
+        expect(JSON.parse(text)).toMatchObject({ changed: true });
+        expect(library().map((w) => w.id)).toEqual(["other-ride"]);
+      });
+
+      it("asks again when a named widget left the library", async () => {
+        const args = { forgetWidgets: ["longest-ride", "other-ride"] };
+        const { asked } = await call(sequence(dropOther, yes, no), args);
+        expect(messages(asked)).toEqual([
+          "Delete from the widget library: longest-ride, other-ride. No backup. Confirm?",
+          "Delete from the widget library: longest-ride. No backup. Confirm?",
+        ]);
+        expect(library().map((w) => w.id)).toEqual(["longest-ride"]);
+      });
+
+      it("deletes exactly the shorter list after a yes to the new question", async () => {
+        const args = { forgetWidgets: ["longest-ride", "other-ride"] };
+        await call(sequence(dropOther, yes, yes), args);
+        expect(library()).toEqual([]);
+      });
+
+      it("asks once and deletes after one yes when the list is unchanged", async () => {
+        const { asked } = await call(
+          sequence(() => {}, yes, no),
+          named,
+        );
+        expect(asked).toHaveLength(1);
+        expect(library().map((w) => w.id)).toEqual(["other-ride"]);
+      });
+
+      it("deletes nothing when a language was removed meanwhile: the call is refused", async () => {
+        const gone = () => void writer.edit({ removeLanguages: ["de"] });
+        const { r, asked } = await call(sequence(gone, yes, yes), { removeLanguages: ["de"] });
+        await writer.edit({});
+        expect(asked).toHaveLength(1);
+        expect(r.isError).toBe(true);
+        expect(Object.keys(readBlock(page(), "i18n") as object)).toEqual(["fr"]);
+      });
     });
 
     it("deletes at once without the form", async () => {

@@ -1767,7 +1767,10 @@ export function registerDashboardWriter(server: McpServer, writer: DashboardWrit
           ...(languages.length > 0 ? [`Delete the added texts of: ${languages.join(", ")}.`] : []),
         ];
         if (parts.length > 0) {
-          const c = confirm(server, ctx, "confirm", `${parts.join(" ")} No backup. Confirm?`);
+          // the question is the key: a yes to another list is no answer to this one, so a list that
+          // changed while the form was open makes a new form
+          const question = `${parts.join(" ")} No backup. Confirm?`;
+          const c = confirm(server, ctx, question, question);
           if ("ask" in c) return c.ask;
           if (c.answer === "no") {
             const read = await writer.edit({ path: a.path, englishTexts: a.englishTexts });
