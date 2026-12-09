@@ -279,7 +279,44 @@ describe("the card page", () => {
   });
 });
 
+/** The CSS animations of the shown slide's texts, bars and badges, by name. */
+const slideAnimations = (page: Page | Frame) =>
+  page.$$eval("[data-slide].on *", (els) =>
+    [...new Set(els.map((e) => getComputedStyle(e).animationName))].filter(
+      (name) => name !== "none",
+    ),
+  );
+
 describe("moving between the slides", () => {
+  it.each(STYLES)(
+    "moves no slide text under reduced motion in the %s style, and moves them otherwise",
+    async (style) => {
+      const { page, errors } = await openCard(cardFile(full, {}, {}, style));
+      const badges = () =>
+        page.$$eval("[data-slide].on .badge", (els) =>
+          els.map((e) => getComputedStyle(e).animationName),
+        );
+      const still = new Set<string>();
+      const moving = new Set<string>();
+      const popped: string[] = [];
+      for (let i = 0; i < ALL_SLIDES.length; i++) {
+        for (const name of await slideAnimations(page)) still.add(name);
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        for (const name of await slideAnimations(page)) moving.add(name);
+        popped.push(...(await badges()));
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.keyboard.press("ArrowRight");
+      }
+      expect([...still]).toEqual([]);
+      // the same slides, allowed to move, rise in, grow their bars, and pop their badges as the video does
+      expect([...moving].toSorted()).toEqual(["bar", "col", "pop", "rise"]);
+      // every slide's badge, seen once each
+      expect(popped).toHaveLength(await page.$$eval("[data-slide] .badge", (els) => els.length));
+      expect(new Set(popped)).toEqual(new Set(["pop"]));
+      expect(errors).toEqual([]);
+    },
+  );
+
   it("moves with the arrow keys and stops at both ends", async () => {
     const { page } = await openCard(cardFile());
     await page.keyboard.press("ArrowLeft");
@@ -463,6 +500,19 @@ async function storySize(page: Page): Promise<number[]> {
   ]);
 }
 
+/** Makes the drawing of an image throw, until `heal`. */
+const breakMeasure = (page: Page) =>
+  page.evaluate(() => {
+    const measure = Range.prototype.getClientRects;
+    Range.prototype.getClientRects = () => {
+      throw new Error("measure failed");
+    };
+    (window as unknown as { heal: () => void }).heal = () =>
+      (Range.prototype.getClientRects = measure);
+  });
+const heal = (page: Page) =>
+  page.evaluate(() => (window as unknown as { heal: () => void }).heal());
+
 describe("saving the image", () => {
   it.each([
     [".save-story", "story", 1920],
@@ -613,17 +663,79 @@ describe("saving the image", () => {
     },
   );
 
-  it("removes the off-screen stage when the measuring fails", async () => {
+  it.each([".save-story", ".save-square"])(
+    "says so when %s fails, removes the off-screen stage, and saves on the next try",
+    async (button) => {
+      const { page, errors } = await openCard(cardFile());
+      await breakMeasure(page);
+      await pick(page, "image", button);
+      // the user hears of it, and the error does not escape the page
+      await expect.poll(() => status(page)).toBe(cardEn["card.saveFailed"]);
+      expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
+      // nothing is left half open: no menu, no dialog, not even one with an empty image
+      expect(await page.$(".menu:popover-open")).toBeNull();
+      expect(await page.$("dialog[open]")).toBeNull();
+      expect(await page.getAttribute("dialog img", "src")).toBeNull();
+      // the next try saves, and its message goes
+      await heal(page);
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        pick(page, "image", button),
+      ]);
+      expect(download.suggestedFilename()).toMatch(/\.png$/);
+      await page.waitForSelector("dialog[open]");
+      expect(await status(page)).toBe("");
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it("keeps the video's message when an image saves", async () => {
     const { page, errors } = await openCard(cardFile());
-    await page.evaluate(() => {
-      Range.prototype.getClientRects = () => {
-        throw new Error("measure failed");
-      };
-    });
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    await page.click("dialog.vdlg .close");
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+    await page.waitForSelector("dialog[open]");
+    expect(await status(page)).toBe(cardEn["card.ready"]);
+    expect(errors).toEqual([]);
+  });
+
+  it("puts the video's message back when a save works after a failed one", async () => {
+    const { page, errors } = await openCard(cardFile());
+    await page.click(".ctl .video");
+    await page.waitForSelector("dialog.vdlg[open]");
+    await page.click("dialog.vdlg .close");
+    await breakMeasure(page);
+    // two failures: the second does not take the first one's message for the video's
+    for (const button of [".save-story", ".save-square"]) {
+      await pick(page, "image", button);
+      await expect.poll(() => status(page)).toBe(cardEn["card.saveFailed"]);
+    }
+    await heal(page);
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+    await page.waitForSelector("dialog[open]");
+    await expect.poll(() => status(page)).toBe(cardEn["card.ready"]);
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps a newer message of the video when a save works after a failed one", async () => {
+    const { page, errors } = await openCard(cardFile(), { reducedMotion: "reduce", init: GATE });
+    await page.click(".ctl .video");
+    expect(await status(page)).toBe(cardEn["card.making"]);
+    await breakMeasure(page);
     await pick(page, "image", ".save-story");
-    await expect.poll(() => errors.length).toBe(1);
-    expect(errors[0]).toContain("measure failed");
-    expect(await page.$$eval("body > .card", (e) => e.length)).toBe(0);
+    await expect.poll(() => status(page)).toBe(cardEn["card.saveFailed"]);
+    // the video (which measures too) ends over the failure's message: the save after it must not
+    // bring back "making"
+    await heal(page);
+    await release(page);
+    await page.waitForSelector("dialog.vdlg[open]");
+    await page.click("dialog.vdlg .close");
+    expect(await status(page)).toBe(cardEn["card.ready"]);
+    await Promise.all([page.waitForEvent("download"), pick(page, "image", ".save-story")]);
+    await page.waitForSelector("dialog[open]");
+    await expect.poll(() => status(page)).toBe(cardEn["card.ready"]);
+    expect(errors).toEqual([]);
   });
 });
 

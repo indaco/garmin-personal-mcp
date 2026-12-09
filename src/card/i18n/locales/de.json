@@ -59,5 +59,6 @@
   "card.save": "Speichern",
   "card.noVideo": "Dieser Browser kann kein Video erstellen. Speichere stattdessen ein Bild.",
   "card.videoFailed": "Das Video konnte nicht erstellt werden.",
+  "card.saveFailed": "Das Bild konnte nicht gespeichert werden.",
   "card.shareFailed": "Das Teilen-Menü hat sich nicht geöffnet: Speichere das Video und teile die Datei."
 }
