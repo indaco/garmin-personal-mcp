@@ -4,6 +4,68 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The changelog is generated and managed by [sley](https://github.com/indaco/sley).
 
+## v0.18.0 - 2026-12-09
+
+### Highlights
+
+This release gives your year card new styles, and makes your health data more private and your confirmations safer.
+
+- **Choose a look for your year card.** Pick one of seven new styles in the Style menu or with `year-card`, and the saved images and video use that style.
+- **Keep your health data private.** Only you can read the server logs, and a page that you stop sharing becomes private again.
+- **Approve only what you see.** A "yes" to a scheduled update or a deletion applies only to the plan that the question showed.
+
+#### Upgrading
+
+If your client configuration has `@latest`, restart the client to get this release:
+
+- Claude Code: start a new session.
+- Claude Desktop: quit the client, then start it again.
+
+If the configuration has a fixed version after the package name, the client keeps that version. Change the version to `@latest`, then restart the client.
+
+A release can add functions to the dashboard and correct problems in it. These changes also apply to your existing pages. To get them, update the page. Use the `/mcp__garmin-personal__training-dashboard-update` prompt or this command:
+
+```bash
+npx -y @indaco/garmin-personal-mcp@latest refresh
+```
+
+This command updates `garmin-dashboard.html`. For another page, add its file name to the command. A scheduled refresh does the same update.
+
+The update keeps your layout, custom widgets, languages and page settings. For more data, see [Update the page code after a release](https://github.com/indaco/garmin-personal-mcp/blob/main/guide/dashboard.md#update-the-page-code-after-a-release).
+
+If you are new to garmin-personal-mcp, see the [quick start](https://github.com/indaco/garmin-personal-mcp#quick-start).
+
+---
+
+### 🚀 Enhancements
+
+- **card:** choose a style for the year card ([cb0c79b](https://github.com/indaco/garmin-personal-mcp/commit/cb0c79b)) ([#336](https://github.com/indaco/garmin-personal-mcp/pull/336))
+
+### 🩹 Fixes
+
+- confirmations, language codes and a hanging save ([5b3fad3](https://github.com/indaco/garmin-personal-mcp/commit/5b3fad3)) ([#340](https://github.com/indaco/garmin-personal-mcp/pull/340))
+- keep pages and logs private when a setting changes or after an upgrade ([35845d5](https://github.com/indaco/garmin-personal-mcp/commit/35845d5)) ([#339](https://github.com/indaco/garmin-personal-mcp/pull/339))
+- **card:** report a failed save and honour reduced motion ([22f4aef](https://github.com/indaco/garmin-personal-mcp/commit/22f4aef)) ([#337](https://github.com/indaco/garmin-personal-mcp/pull/337))
+- **card:** keep the best times clear of their captions on phones ([81f5d15](https://github.com/indaco/garmin-personal-mcp/commit/81f5d15)) ([#335](https://github.com/indaco/garmin-personal-mcp/pull/335))
+
+### 📖 Documentation
+
+- list year-card, map the card code, and test that the docs stay complete ([1d28c30](https://github.com/indaco/garmin-personal-mcp/commit/1d28c30)) ([#341](https://github.com/indaco/garmin-personal-mcp/pull/341))
+
+### ✅ Tests
+
+- **card:** pin what readCard accepts ([bbc152f](https://github.com/indaco/garmin-personal-mcp/commit/bbc152f)) ([#342](https://github.com/indaco/garmin-personal-mcp/pull/342))
+
+### 🏡 Chores
+
+- drop the stale oxfmt 0.75.0 cooldown exclusions ([dfd3863](https://github.com/indaco/garmin-personal-mcp/commit/dfd3863)) ([#343](https://github.com/indaco/garmin-personal-mcp/pull/343))
+- bump oxfmt ([9de12b2](https://github.com/indaco/garmin-personal-mcp/commit/9de12b2)) ([#329](https://github.com/indaco/garmin-personal-mcp/pull/329))
+
+### ❤️ Contributors
+
+- [@indaco](https://github.com/indaco)
+- [@dependabot[bot]](https://github.com/dependabot[bot])
+
 ## v0.17.0 - 2026-12-08
 
 ### Highlights
