@@ -582,6 +582,24 @@ describe("the style sheets", () => {
     }
   });
 
+  it("keeps the shrunk poster fallbacks after the condensed faces and before system-ui", () => {
+    // a wider face placed before a shrunk one would win and overflow "2025" on Linux, Android, ChromeOS
+    const css = noComments(read("poster"));
+    for (const family of ["Poster Wide", "Poster Roboto"]) {
+      const face = css.match(new RegExp(`@font-face\\s*\\{[^}]*"${family}"[^}]*\\}`))?.[0] ?? "";
+      expect(face, family).toMatch(/font-weight:\s*700/);
+      expect(Number(/size-adjust:\s*(\d+)%/.exec(face)?.[1]), family).toBeLessThan(100);
+    }
+    const stack = /\.big,[^{]*\{\s*font-family:([^;]+);/.exec(css)?.[1] ?? "";
+    expect([...stack.matchAll(/"([^"]+)"|(system-ui)/g)].map((m) => m[1] ?? m[2])).toEqual([
+      "DIN Condensed",
+      "Bahnschrift Condensed",
+      "Poster Wide",
+      "Poster Roboto",
+      "system-ui",
+    ]);
+  });
+
   it("stays in what the video can draw", () => {
     // the video draws solid fills, borders and text: a gradient, shadow, filter, transform or url() would show on the page only
     const banned = /gradient\(|box-shadow|filter:|transform:|text-transform|writing-mode|url\(/;
