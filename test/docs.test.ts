@@ -686,7 +686,7 @@ describe("guide/custom-widgets.md", () => {
   it("says what a custom widget can still send out of the page", () => {
     const guide = flat("guide/custom-widgets.md");
     for (const sentence of [
-      "The page blocks requests to other sites, also from a widget. It does not block a link.",
+      "The page blocks most requests to other sites, also from a widget. It does not block WebRTC or a link.",
       "A widget can open a web address, and in the chat it can ask for a link to open, so it could put your data in the address.",
       "Read the code of a widget before you keep it, and before you share a page: a shared page carries your whole widget library.",
     ])
