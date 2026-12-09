@@ -2214,9 +2214,53 @@ const DATA = /* garmin-data:start */null/* garmin-data:end */;</script></html>`;
       expect(mode(join(dir, "coach", "page.html"))).toBe(0o644);
     });
 
-    it("keeps the mode of a page that exists when it becomes shared", async () => {
+    // privacy: the page now holds the full data, so it must not stay readable by others
+    it("makes a page private when it stops being shared", async () => {
+      await writer.write({ settings: { shared: true } });
+      expect(mode(file)).toBe(0o644);
+      await later(() => writer.write({ settings: { shared: false } }));
+      expect(mode(file)).toBe(0o600);
+    });
+
+    it("makes a page private when settings are replaced by ones without shared", async () => {
+      await writer.write({ settings: { shared: true } });
+      await later(() => writer.write({ settings: { title: "Mine" } }));
+      expect(mode(file)).toBe(0o600);
+    });
+
+    // function: the coach can only read the page when its mode follows the setting
+    it("makes a page readable when it starts being shared", async () => {
       await writer.write({});
+      expect(mode(file)).toBe(0o600);
       await later(() => writer.write({ settings: { shared: true } }));
+      expect(mode(file)).toBe(0o644);
+    });
+
+    // the documented way to share a page by hand is chmod 644: a plain update must not undo it
+    it("keeps a mode the user set at an update that does not change shared", async () => {
+      await writer.write({});
+      chmodSync(file, 0o644);
+      await later(() => writer.write({ notes: ["n"] }));
+      expect(mode(file)).toBe(0o644);
+    });
+
+    // privacy: a page with unreadable settings may have been shared; the new settings decide its mode
+    it("sets the mode from the new settings when the old settings cannot be read", async () => {
+      await writer.write({ settings: { shared: true } });
+      damageSettings();
+      await later(() => writer.write({ settings: { title: "Coach" } }));
+      expect(mode(file)).toBe(0o600);
+      damageSettings();
+      await later(() => writer.write({ settings: { shared: true } }));
+      expect(mode(file)).toBe(0o644);
+    });
+
+    it("lets a change of shared win over a mode the user set", async () => {
+      await writer.write({});
+      chmodSync(file, 0o644);
+      await later(() => writer.write({ settings: { shared: true } }));
+      expect(mode(file)).toBe(0o644);
+      await later(() => writer.write({ settings: { shared: false } }));
       expect(mode(file)).toBe(0o600);
     });
   });

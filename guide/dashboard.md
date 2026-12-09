@@ -417,7 +417,7 @@ assistant calls `writeDashboard` with `settings`:
 | `workouts`        | compare the same run workout across weeks (the Workout trend widget)       | off                                                    |
 | `recoveryHistory` | keep sleep and resting HR for the whole period (the Recovery trend widget) | off                                                    |
 | `yearReview`      | adds the Year tab, with the recap of the calendar year                     | off                                                    |
-| `shared`          | a page for another person: a new file of it is readable by other users     | off                                                    |
+| `shared`          | a page for another person: other users can read its file                   | off                                                    |
 | `since`           | the first day of the page, as `yyyy-MM-dd`, in place of `weeks`            | none: the last `weeks` weeks                           |
 
 The server leaves the excluded data and sports out of the file, and out of the digest for the coach
