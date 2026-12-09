@@ -2256,6 +2256,20 @@ it("realEntry gives the real path of the script, or nothing", () => {
   expect(realEntry(undefined)).toBe("");
 });
 
+// each form gets the next answer; the getters are read once per form
+const inOrder = (...given: Answer[]): Answer => {
+  let form = -1;
+  return {
+    get action() {
+      form += 1;
+      return given[form].action;
+    },
+    get content() {
+      return given[form].content;
+    },
+  };
+};
+
 describe("scheduleDashboardRefresh", () => {
   const status: Status = { scheduled: true, cron: "0 7 * * *", pages: ["p"] };
   const planned: Plan = {
@@ -2326,6 +2340,60 @@ describe("scheduleDashboardRefresh", () => {
       expect(asked).toHaveLength(1);
       expect(fake.set).not.toHaveBeenCalled();
       expect(reply).toEqual({ ...status, declined: true });
+    });
+
+    const no: Answer = { action: "decline" };
+
+    describe("when the plan changes between the question and the answer", () => {
+      const other = { ...planned, cron: "0 6 * * *" };
+      const morePages = { ...planned, pages: ["/data/coach.html", "/data/two.html"] };
+
+      // the SDK calls the handler again with the yes: a yes must only install the plan the user saw
+      it.each([
+        ["the cron", other],
+        ["the pages", morePages],
+      ])(
+        "asks again when %s changes, and a no to the new plan installs nothing",
+        async (_what, changed) => {
+          fake.plan
+            .mockResolvedValueOnce(planned)
+            .mockResolvedValueOnce(changed)
+            .mockResolvedValueOnce(changed);
+          const { reply, asked } = await ask({ cron: "0 18 * * 1,4" }, inOrder(yes, no));
+          expect(asked).toHaveLength(2);
+          expect(asked[1]).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining(
+                `"${changed.cron}" for ${changed.pages.join(", ")}.`,
+              ),
+            }),
+          );
+          expect(fake.set).not.toHaveBeenCalled();
+          expect(reply).toEqual({ ...status, declined: true });
+        },
+      );
+
+      it("sets the schedule after a yes to the new plan", async () => {
+        fake.plan
+          .mockResolvedValueOnce(planned)
+          .mockResolvedValueOnce(other)
+          .mockResolvedValueOnce(other);
+        const { asked } = await ask({ cron: "0 18 * * 1,4" }, inOrder(yes, yes));
+        expect(asked).toHaveLength(2);
+        expect(fake.set).toHaveBeenCalledOnce();
+      });
+    });
+
+    // the times move with the clock: they are not what the user approves
+    it("keeps the yes when only the next runs moved", async () => {
+      fake.plan.mockResolvedValueOnce(planned).mockResolvedValueOnce({
+        ...planned,
+        next: ["2026-11-26 18:00", "2026-11-30 18:00", "2026-12-03 18:00"],
+      });
+      const { reply, asked } = await ask({ cron: "0 18 * * 1,4" }, inOrder(yes, no));
+      expect(asked).toHaveLength(1);
+      expect(fake.set).toHaveBeenCalledOnce();
+      expect(reply).toEqual(status);
     });
 
     it("gives the refusal of the plan without a question", async () => {
