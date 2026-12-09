@@ -76,6 +76,11 @@ draw in its tile. The assistant writes it only when you ask, and the server stor
 page and in your widget library (`widgets.json`). Each page from the template gets the library,
 also a page that you share. Read the code in the page file if you want to see it.
 
+The page blocks requests to other sites, also from a widget. It does not block a link. A widget can
+open a web address, and in the chat it can ask for a link to open, so it could put your data in the
+address. Read the code of a widget before you keep it, and before you share a page: a shared page
+carries your whole widget library.
+
 ## The widget API
 
 The assistant gets this text from `editDashboard`. It is the same text that the server sends.
