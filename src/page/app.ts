@@ -188,7 +188,7 @@ export function start(): void {
   setLanguage(
     store.get("garmin-lang") ??
       S.language ??
-      [own, own.slice(0, 2)].find((code) => code in LANGUAGE_NAMES) ??
+      [own, own.slice(0, 2)].find((code) => Object.hasOwn(LANGUAGE_NAMES, code)) ??
       "auto",
   );
   const data = G.data;
@@ -244,7 +244,7 @@ function setLanguage(choice: string): void {
   langChoice = choice;
   lang = pickLang(choice, navigator.languages ?? [navigator.language]);
   // a language the page does not offer (English left out) gives its first language
-  if (!(lang in LANGUAGE_NAMES)) lang = Object.keys(LANGUAGE_NAMES)[0];
+  if (!Object.hasOwn(LANGUAGE_NAMES, lang)) lang = Object.keys(LANGUAGE_NAMES)[0];
   t = translator(lang);
   fmt = formatter(lang, G.data?.units);
   document.documentElement.lang = lang;
@@ -455,7 +455,7 @@ function languageMenu(): HTMLElement {
 /** A note when the page has no texts in the language of the Garmin profile, by its own name. */
 function missingLanguage(): HTMLElement | false {
   const own = G.data?.locale ?? "";
-  if (!own || [own, own.slice(0, 2)].some((code) => code in CATALOGUES)) return false;
+  if (!own || [own, own.slice(0, 2)].some((code) => Object.hasOwn(CATALOGUES, code))) return false;
   return h(
     "p",
     { class: "muted small menu-note" },

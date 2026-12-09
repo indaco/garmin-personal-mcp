@@ -27,9 +27,13 @@ export const screen = { offered: false, full: false, redraw: () => {} };
 /** What the host offers, from its `ui/initialize` reply: `download` when it saves files for the page. */
 export const host = { download: false };
 
+/** A host may ask the user first; past this, the page saves the file itself. */
+const DOWNLOAD_WAIT_MS = 60_000;
+
 /**
  * Asks the host to save a file for the page (`ui/download-file`); true when the host says it did.
- * The host may ask the user first, so a false is also a "no" of the user.
+ * The host may ask the user first, so a false is also a "no" of the user. A host that does not
+ * answer within DOWNLOAD_WAIT_MS counts as "no". A late reply then settles a promise that nobody awaits.
  */
 export async function downloadFile(
   name: string,
@@ -37,14 +41,20 @@ export async function downloadFile(
   base64: string,
 ): Promise<boolean> {
   if (!host.download) return false;
-  const r = await request("ui/download-file", {
-    contents: [
-      {
-        type: "resource",
-        resource: { uri: `file:///${encodeURIComponent(name)}`, mimeType, blob: base64 },
-      },
-    ],
-  });
+  let timer: number | undefined;
+  const r = await Promise.race([
+    request("ui/download-file", {
+      contents: [
+        {
+          type: "resource",
+          resource: { uri: `file:///${encodeURIComponent(name)}`, mimeType, blob: base64 },
+        },
+      ],
+    }),
+    new Promise<undefined>((done) => {
+      timer = setTimeout(done, DOWNLOAD_WAIT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
   return r !== undefined && r.isError !== true;
 }
 

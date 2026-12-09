@@ -1033,11 +1033,12 @@ export function registerSchedule(server: McpServer, auto: AutoRefresh): void {
       if (cron === undefined && path === undefined) return reply(await auto.status());
       // checked before the question: the SDK calls this handler again with the answer
       const plan = await auto.plan({ cron, path });
+      // the plan is the key: a yes to another plan is no answer to this one ("Next runs" moves, so it is not in the key)
       const c = plan.changed
         ? confirm(
             server,
             ctx,
-            "confirm",
+            `schedule ${plan.cron} ${plan.pages.join(",")}`,
             `Automatic refresh "${plan.cron}" for ${plan.pages.join(", ")}. Next runs: ${plan.next.join(", ")}. Confirm?`,
           )
         : { answer: "unasked" as const };
