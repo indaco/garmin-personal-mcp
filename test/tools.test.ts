@@ -1382,13 +1382,19 @@ describe("MCP tools", () => {
   });
 
   describe("dashboard tools", () => {
-    const writer = { write: vi.fn(), preview: vi.fn(), edit: vi.fn(), removals: vi.fn() };
+    const writer = {
+      write: vi.fn(),
+      preview: vi.fn(),
+      edit: vi.fn(),
+      removals: vi.fn(),
+      newOutside: vi.fn(),
+    };
     const dashboard = { getDashboardData: vi.fn() };
     beforeEach(() => {
       writer.write.mockResolvedValue({ wrote: 1 });
       writer.preview.mockResolvedValue({ previewed: 1 });
       writer.edit.mockResolvedValue({ edited: 1 });
-      writer.removals.mockResolvedValue({ widgets: [], languages: ["de"] });
+      writer.removals.mockResolvedValue({ widgets: [], languages: ["de"], code: [] });
       dashboard.getDashboardData.mockResolvedValue('{"end":"2026-10-26"}');
     });
 
@@ -1428,6 +1434,7 @@ describe("MCP tools", () => {
       expect(writer.write).toHaveBeenCalledWith(args);
       expect(writer.preview).not.toHaveBeenCalled();
       expect(textOf(result)).toBe('{"wrote":1}');
+      expect(writer.newOutside).toHaveBeenCalledWith("a.html");
     });
 
     it.each([
@@ -1466,6 +1473,8 @@ describe("MCP tools", () => {
       });
       expect(writer.preview).toHaveBeenCalledWith({ weeks: 4 });
       expect(writer.write).not.toHaveBeenCalled();
+      // a preview writes no file: no question about where
+      expect(writer.newOutside).not.toHaveBeenCalled();
       expect(textOf(result)).toBe('{"previewed":1}');
     });
 

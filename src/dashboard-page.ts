@@ -1,6 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { copyFile, readFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import nodePath, { resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { expandHome } from "./config";
@@ -165,10 +165,14 @@ export interface EditOptions {
   path?: string;
 }
 
-/** What an edit deletes that has no backup: library entries by id and added languages by code. */
+/**
+ * What an edit deletes that has no backup (library entries by id, added languages by code), and the
+ * custom widget code that it saves new or changed: that code runs in every page from the template.
+ */
 export interface Removals {
   widgets: string[];
   languages: string[];
+  code: { id: string; code: string }[];
 }
 
 export interface EditResult {
@@ -1131,6 +1135,7 @@ export class DashboardWriter {
     // the entries of the file before this call, also those that cannot run
     const saved = new Set([...library, ...this.#skipped].map((w) => w.id));
     widgets = merged(widgets, library);
+    const codeBefore = new Map(widgets.map((w) => [w.id, w.code]));
     let layoutChanged = false;
 
     if (o.layout !== undefined) {
@@ -1222,6 +1227,10 @@ export class DashboardWriter {
     const removals: Removals = {
       widgets: [...forget].filter((id) => saved.has(id)),
       languages: o.removeLanguages ?? [],
+      // the code as saved: a widget forgotten in the same call is not saved
+      code: library
+        .filter((w) => o.widgets?.some((x) => x.id === w.id) && codeBefore.get(w.id) !== w.code)
+        .map(({ id, code }) => ({ id, code })),
     };
     return { target, old, page, layout, widgets, library, settings, changed, removals };
   }
@@ -1317,10 +1326,35 @@ export class DashboardWriter {
     return json;
   }
 
+  /**
+   * The page file that a write would create outside the data dir, for the user to confirm; undefined
+   * for a page in the data dir and for a file that exists: an update never asks.
+   */
+  async newOutside(path: string | undefined): Promise<string | undefined> {
+    const target = this.#target(path);
+    if (inFolder(this.dataDir, target) || (await stat(target).catch(() => undefined))) {
+      return undefined;
+    }
+    return target;
+  }
+
   /** The page file: relative paths sit in the data dir; only .html files. */
   #target(path: string | undefined): string {
     return pageTarget(this.dataDir, path);
   }
+}
+
+/**
+ * Whether `file` is in `folder` or below it. A name that only starts with "..", such as
+ * "..notes.html", is inside; another drive on Windows is not. `p` is for the tests of each system.
+ */
+export function inFolder(
+  folder: string,
+  file: string,
+  p: Pick<typeof nodePath, "relative" | "isAbsolute" | "sep"> = nodePath,
+): boolean {
+  const rel = p.relative(folder, file);
+  return rel.split(p.sep)[0] !== ".." && !p.isAbsolute(rel);
 }
 
 /** The absolute page file: a relative path is inside the data dir; only .html files. */
@@ -1664,14 +1698,30 @@ export function registerDashboardWriter(server: McpServer, writer: DashboardWrit
           .optional(),
       }),
     },
-    async ({ preview, ...a }) => ({
-      content: [
-        {
-          type: "text" as const,
-          text: JSON.stringify(await (preview ? writer.preview(a) : writer.write(a))),
-        },
-      ],
-    }),
+    async ({ preview, ...a }, ctx) => {
+      // a new page anywhere holds the user's health data: the user, not the model, picks the place
+      const outside = preview ? undefined : await writer.newOutside(a.path);
+      if (outside !== undefined) {
+        const question = `Create a dashboard page outside the data folder: ${outside}? It holds your health data. Confirm?`;
+        const c = confirm(server, ctx, question, question);
+        if ("ask" in c) return c.ask;
+        if (c.answer === "no") {
+          return {
+            content: [
+              { type: "text" as const, text: JSON.stringify({ path: outside, declined: true }) },
+            ],
+          };
+        }
+      }
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(await (preview ? writer.preview(a) : writer.write(a))),
+          },
+        ],
+      };
+    },
   );
 
   server.registerTool(
@@ -1759,18 +1809,30 @@ export function registerDashboardWriter(server: McpServer, writer: DashboardWrit
       }),
     },
     async (a, ctx) => {
-      if (a.forgetWidgets !== undefined || a.removeLanguages !== undefined) {
+      if (
+        a.forgetWidgets !== undefined ||
+        a.removeLanguages !== undefined ||
+        a.widgets !== undefined
+      ) {
         // checked before the question: the SDK calls this handler again with the answer
-        const { widgets, languages } = await writer.removals(a);
+        const { widgets, languages, code } = await writer.removals(a);
         const parts = [
           ...(widgets.length > 0 ? [`Delete from the widget library: ${widgets.join(", ")}.`] : []),
           ...(languages.length > 0 ? [`Delete the added texts of: ${languages.join(", ")}.`] : []),
         ];
+        if (parts.length > 0) parts.push("No backup.");
+        // the user, not the model, lets new code run: text in the Garmin data can steer the model
+        if (code.length > 0) {
+          parts.push(
+            `Save the code of the custom widgets ${code.map((w) => w.id).join(", ")}: it runs in each dashboard page and can read your data. Say yes only if you asked for these widgets.`,
+          );
+        }
         if (parts.length > 0) {
-          // the question is the key: a yes to another list is no answer to this one, so a list that
-          // changed while the form was open makes a new form
-          const question = `${parts.join(" ")} No backup. Confirm?`;
-          const c = confirm(server, ctx, question, question);
+          // the question is the key: a yes to another list or other code is no answer to this one,
+          // so a list that changed while the form was open makes a new form
+          const question = `${parts.join(" ")} Confirm?${code.map((w) => `\n\n${w.id}:\n${w.code}`).join("")}`;
+          const key = `edit ${createHash("sha256").update(question).digest("hex")}`;
+          const c = confirm(server, ctx, key, question);
           if ("ask" in c) return c.ask;
           if (c.answer === "no") {
             const read = await writer.edit({ path: a.path, englishTexts: a.englishTexts });

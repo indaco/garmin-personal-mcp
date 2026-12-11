@@ -50,7 +50,10 @@ The server writes `garmin-dashboard.html` in the data folder. The assistant give
 the command to open the file. An existing page stays as `garmin-dashboard.html.bak`. A new page
 keeps the languages that you added, but not a languages block that it cannot read or write back. The `.bak` keeps the page from before the build, also when the
 assistant then writes the coach notes or your title. To write the page in a different place, ask
-your assistant for a path. A relative path is in the data folder.
+your assistant for a path. A relative path is in the data folder. Before the server makes a new
+page outside the data folder, your client can ask you to confirm the path in a form. An update of a
+page that exists never asks. Claude Code and the MCP Inspector show this form. A client without the
+form writes the page at once.
 
 A page from the template works offline. It has Chart.js inside, and its own code sends no
 requests. Its footer tells the date and
