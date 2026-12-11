@@ -8,11 +8,12 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { basename, join, posix, win32 } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DashboardWriter,
+  inFolder,
   readBlock,
   registerDashboardWriter,
   writeBlock,
@@ -1328,3 +1329,122 @@ describe.each<Era>(["2025", "2026-07-28"])(
     });
   },
 );
+
+/** The question before a new page outside the data folder. */
+const question = (target: string) =>
+  `Create a dashboard page outside the data folder: ${target}? It holds your health data. Confirm?`;
+
+describe.each<Era>(["2025", "2026-07-28"])(
+  "writeDashboard on the %s era asks before it makes a page outside the data folder",
+  (era) => {
+    const yes: Answer = { action: "accept", content: { confirm: true } };
+    let out: string;
+
+    afterEach(closeAll);
+    beforeEach(() => {
+      out = mkdtempSync(join(tmpdir(), "dashboard-out-"));
+    });
+
+    async function call(answer: Answer | undefined, path: string) {
+      const { client, asked } = await connect(era, answer, (s) =>
+        registerDashboardWriter(s, writer),
+      );
+      const r = await client.callTool({ name: "writeDashboard", arguments: { path } });
+      const text = (r.content as { text: string }[])[0]?.text ?? "";
+      return { asked, text };
+    }
+
+    it("writes the new page after a yes, and updates it later without asking", async () => {
+      const target = join(out, "coach.html");
+      expect(messages((await call(yes, target)).asked)).toEqual([question(target)]);
+      expect(existsSync(target)).toBe(true);
+      expect((await call(yes, target)).asked).toEqual([]);
+    });
+
+    it("writes nothing after a no", async () => {
+      const target = join(out, "coach.html");
+      const { text } = await call({ action: "decline" }, target);
+      expect(JSON.parse(text)).toEqual({ path: target, declined: true });
+      expect(existsSync(target)).toBe(false);
+    });
+
+    it("asks for a relative path that leaves the data folder, with the real path", async () => {
+      const target = join(out, "up.html");
+      const { asked } = await call({ action: "decline" }, join("..", basename(out), "up.html"));
+      expect(messages(asked)).toEqual([question(target)]);
+    });
+
+    it("shows the real path of a ~ path, and writes nothing after a no", async () => {
+      const target = join(homedir(), "garmin-never-written-by-a-test.html");
+      const { asked } = await call({ action: "decline" }, "~/garmin-never-written-by-a-test.html");
+      expect(messages(asked)).toEqual([question(target)]);
+      expect(existsSync(target)).toBe(false);
+    });
+
+    it("asks nothing for a preview of a new page outside, and writes no file", async () => {
+      const target = join(out, "coach.html");
+      const { client, asked } = await connect(era, yes, (s) => registerDashboardWriter(s, writer));
+      await client.callTool({ name: "writeDashboard", arguments: { path: target, preview: true } });
+      expect(asked).toEqual([]);
+      expect(existsSync(target)).toBe(false);
+    });
+
+    it.each<[string, (target: string) => void, string, string]>([
+      [
+        "a file outside that is not a dashboard",
+        (t) => writeFileSync(t, "<p>mine</p>"),
+        "notes.html",
+        "is not a dashboard page",
+      ],
+      ["a path that is not an .html file", () => {}, "notes.txt", "must be an .html file"],
+    ])("asks nothing and refuses as before for %s", async (_name, make, name, error) => {
+      const target = join(out, name);
+      make(target);
+      const { asked, text } = await call(yes, target);
+      expect(asked).toEqual([]);
+      expect(text).toContain(error);
+      if (existsSync(target)) expect(readFileSync(target, "utf8")).toBe("<p>mine</p>");
+    });
+
+    it.each<[string, Answer | undefined, string]>([
+      ["a new page in the data folder", yes, "coach.html"],
+      ["a new page in a folder of the data folder", yes, "coach/page.html"],
+      ["the default page", yes, ""],
+      ["a client without the form", undefined, "OUT/coach.html"],
+    ])("writes at once for %s", async (_name, answer, path) => {
+      const target = path.replace("OUT", out);
+      const { asked, text } = await call(answer, target);
+      expect(asked).toEqual([]);
+      expect(JSON.parse(text)).not.toHaveProperty("declined");
+    });
+  },
+);
+
+describe("inFolder", () => {
+  it.each<[string, string, boolean]>([
+    ["/data", "/data/a.html", true],
+    ["/data", "/data/sub/a.html", true],
+    ["/data", "/data/..notes.html", true],
+    ["/data", "/data", true],
+    ["/data", "/a.html", false],
+    ["/data", "/data2/a.html", false],
+    ["/data/sub", "/data/a.html", false],
+  ])("posix: %s holds %s: %s", (folder, target, inside) => {
+    expect(inFolder(folder, target, posix)).toBe(inside);
+  });
+
+  it.each<[string, string, boolean]>([
+    ["C:\\data", "C:\\data\\a.html", true],
+    ["C:\\data", "c:\\DATA\\a.html", true],
+    ["C:\\data", "C:\\a.html", false],
+    ["C:\\data", "D:\\data\\a.html", false],
+    ["C:\\data", "\\\\server\\share\\a.html", false],
+  ])("win32: %s holds %s: %s", (folder, target, inside) => {
+    expect(inFolder(folder, target, win32)).toBe(inside);
+  });
+
+  it("uses the path of this system without a third argument", () => {
+    expect(inFolder(dir, join(dir, "a.html"))).toBe(true);
+    expect(inFolder(dir, join(tmpdir(), "a.html"))).toBe(false);
+  });
+});
