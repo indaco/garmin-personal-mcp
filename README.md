@@ -350,7 +350,7 @@ A path can start with `~` (your home folder).
 | `GARMIN_PERSONAL_API_KEY` | not set                                  | the personal API key. It has priority over the key file. The automatic refresh needs the key file. |
 | `GARMIN_API_KEY_FILE`     | `~/.config/garmin-mcp/api-key`           | the file with the API key                                                                          |
 | `GARMIN_DATA_DIR`         | `~/workspace/garmin-data`                | the data folder                                                                                    |
-| `GARMIN_BASE_URL`         | `https://personal.connectapi.garmin.com` | the Personal API host                                                                              |
+| `GARMIN_BASE_URL`         | `https://personal.connectapi.garmin.com` | the Personal API host; `https://` only, or `http://` to this computer for a test server            |
 
 To set a variable in Claude Desktop, add an `env` object next to `args`:
 

@@ -170,6 +170,8 @@ export class GarminApiClient {
   }
 
   async #requestToken(): Promise<string> {
+    // the token only comes from here: one check covers the key and the token
+    checkBaseUrl(this.config.baseUrl);
     const source = await this.#apiKey();
     const apiKey = source.key;
     let resp: Response;
@@ -332,6 +334,24 @@ function replaceKey(source: ApiKey): string {
     case "env":
       return `Create a new key at ${KEY_PAGE_URL}, put it in GARMIN_PERSONAL_API_KEY in the MCP client configuration and restart the client.`;
   }
+}
+
+/**
+ * The key and the token travel only over https. Plain http is for this computer only (a test
+ * server): elsewhere anyone on the network could read them.
+ */
+function checkBaseUrl(base: string): void {
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    throw new GarminApiError(`GARMIN_BASE_URL is not a URL: ${base}`);
+  }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol === "https:" || (url.protocol === "http:" && local)) return;
+  throw new GarminApiError(
+    `GARMIN_BASE_URL must start with https://, or the key and the token would travel unencrypted: ${base}`,
+  );
 }
 
 /** A key or token is printable ASCII without spaces; anything else would break the header and show in fetch's error. */

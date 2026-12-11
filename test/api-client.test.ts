@@ -901,3 +901,64 @@ describe("secrets", () => {
     expect(error).toEqual(new GarminApiError("Network error obtaining token: down"));
   });
 });
+
+const at = (baseUrl: string) =>
+  new GarminApiClient({ baseUrl, apiKeyFile: "/nonexistent/api-key", dataDir: "/nonexistent" });
+
+describe("base URL", () => {
+  it.each([
+    "http://api.test",
+    "ftp://api.test",
+    "not a url",
+    "",
+    "http://127.0.0.2.example",
+    "http://localhost.evil.test",
+    "http://127.0.0.1@evil.test",
+    "http://127.0.0.1.evil.test",
+  ])("sends neither the key nor a request to %s", async (base) => {
+    mockFetch();
+    await expect(at(base).getJson("/x")).rejects.toThrow(/GARMIN_BASE_URL/);
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    "http://127.0.0.1:8080",
+    "http://localhost:3000",
+    "http://[::1]:9000",
+    "http://LOCALHOST:3000",
+    "HTTPS://api.test",
+  ])("allows plain http to this computer: %s", async (base) => {
+    mockFetch(tokenJson({ access_token: "tok" }), ok({ a: 1 }));
+    await expect(at(base).getJson("/x")).resolves.toEqual({ a: 1 });
+    expect(calls[0].url.toLowerCase().startsWith(base.toLowerCase())).toBe(true);
+  });
+
+  it("refuses the URL before it reads the key, and the error has no key", async () => {
+    mockFetch();
+    vi.stubEnv("GARMIN_PERSONAL_API_KEY", "");
+    const e = await at("http://api.test")
+      .testKey()
+      .catch((err: unknown) => err);
+    expect(e).toBeInstanceOf(GarminApiError);
+    expect((e as Error).message).toBe(
+      "GARMIN_BASE_URL must start with https://, or the key and the token would travel unencrypted: http://api.test",
+    );
+    expect(vi.mocked(readFile)).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  it("names a value that is not a URL", async () => {
+    mockFetch();
+    await expect(at("not a url").getBytes("/x")).rejects.toThrow(
+      "GARMIN_BASE_URL is not a URL: not a url",
+    );
+  });
+
+  it("keeps the key out of the error", async () => {
+    mockFetch();
+    const e = await at("http://api.test")
+      .getJson("/x")
+      .catch((err: Error) => err.message);
+    expect(e).not.toContain(KEY);
+  });
+});
