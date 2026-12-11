@@ -957,7 +957,7 @@ describe("removals", () => {
       removeLanguages: ["de"],
       layout: { base: "blank", boards: { all: [] } },
     });
-    expect(r).toEqual({ widgets: ["longest-ride"], languages: ["de"] });
+    expect(r).toEqual({ widgets: ["longest-ride"], languages: ["de"], code: [] });
     expect(files()).toEqual(before);
   });
 
@@ -966,16 +966,18 @@ describe("removals", () => {
     expect(await writer.removals({ forgetWidgets: ["other-ride", "hrv"] })).toEqual({
       widgets: ["other-ride", "hrv"],
       languages: [],
+      code: [],
     });
   });
 
   it("lists a repeated id once, and not a built-in widget or empty lists", async () => {
     expect(
       await writer.removals({ forgetWidgets: ["longest-ride", "longest-ride", "kpis"] }),
-    ).toEqual({ widgets: ["longest-ride"], languages: [] });
+    ).toEqual({ widgets: ["longest-ride"], languages: [], code: [] });
     expect(await writer.removals({ forgetWidgets: [], removeLanguages: [] })).toEqual({
       widgets: [],
       languages: [],
+      code: [],
     });
   });
 
@@ -984,6 +986,7 @@ describe("removals", () => {
     expect(await writer.removals({ forgetWidgets: ["longest-ride"] })).toEqual({
       widgets: ["longest-ride"],
       languages: [],
+      code: [],
     });
     expect(library()).toEqual([expect.objectContaining({ id: "longest-ride" })]);
   });
@@ -992,7 +995,39 @@ describe("removals", () => {
     expect(await writer.removals({ widgets: [other], forgetWidgets: ["other-ride"] })).toEqual({
       widgets: [],
       languages: [],
+      code: [],
     });
+  });
+
+  it("lists new and changed widget code, not code that the library already has", async () => {
+    const changed = { ...widget, code: "el.textContent = 'new';" };
+    expect(await writer.removals({ widgets: [other, changed] })).toEqual({
+      widgets: [],
+      languages: [],
+      code: [
+        { id: "other-ride", code: other.code },
+        { id: "longest-ride", code: changed.code },
+      ],
+    });
+    expect((await writer.removals({ widgets: [widget] })).code).toEqual([]);
+    expect((await writer.removals({ widgets: [{ ...widget, title: "Other" }] })).code).toEqual([]);
+  });
+
+  it("lists a widget given twice once, with its last code", async () => {
+    const last = { ...other, code: "el.textContent = 'last';" };
+    expect((await writer.removals({ widgets: [other, last] })).code).toEqual([
+      { id: "other-ride", code: last.code },
+    ]);
+  });
+
+  it("does not list the code of a widget that only this page has, sent again as it is", async () => {
+    put([]);
+    expect((await writer.removals({ widgets: [widget] })).code).toEqual([]);
+  });
+
+  it("does not list the code of a widget that the same call forgets", async () => {
+    const r = await writer.removals({ widgets: [other], forgetWidgets: ["other-ride"] });
+    expect(r.code).toEqual([]);
   });
 
   it("refuses what edit refuses, with the same text", async () => {
@@ -1140,6 +1175,92 @@ describe.each<Era>(["2025", "2026-07-28"])(
       const { asked, text } = await call(answer, args);
       expect(asked).toEqual([]);
       expect(JSON.parse(text)).toMatchObject({ changed: true });
+    });
+
+    describe("new widget code", () => {
+      const fresh = { ...widget, id: "fresh-ride", code: "el.textContent = 'fresh';" };
+      const question =
+        "Save the code of the custom widgets fresh-ride: it runs in each dashboard page and can read your data. Say yes only if you asked for these widgets. Confirm?\n\nfresh-ride:\nel.textContent = 'fresh';";
+
+      it("shows the code and saves it after a yes", async () => {
+        const { asked, text } = await call(yes, { widgets: [fresh] });
+        expect(messages(asked)).toEqual([question]);
+        expect(JSON.parse(text)).toMatchObject({ changed: true });
+        expect(library().map((w) => w.id)).toContain("fresh-ride");
+      });
+
+      it("changes no file after a no, and replies what a read replies", async () => {
+        const before = files();
+        const read = await writer.edit({});
+        const { r, text } = await call({ action: "decline" }, { widgets: [fresh] });
+        expect(r.isError).toBeUndefined();
+        expect(JSON.parse(text)).toEqual({ ...read, declined: true });
+        expect(files()).toEqual(before);
+      });
+
+      it("lists each new widget with its code in one form", async () => {
+        const second = { ...widget, id: "second-ride", code: "el.textContent = 2;" };
+        const { asked } = await call({ action: "decline" }, { widgets: [fresh, second] });
+        expect(messages(asked)).toEqual([
+          "Save the code of the custom widgets fresh-ride, second-ride: it runs in each dashboard page and can read your data. Say yes only if you asked for these widgets. Confirm?\n\nfresh-ride:\nel.textContent = 'fresh';\n\nsecond-ride:\nel.textContent = 2;",
+        ]);
+      });
+
+      it("asks for changed code of a widget that the library has", async () => {
+        const changed = { ...widget, code: "el.textContent = 'changed';" };
+        const { asked } = await call({ action: "decline" }, { widgets: [changed] });
+        expect(messages(asked)).toEqual([
+          "Save the code of the custom widgets longest-ride: it runs in each dashboard page and can read your data. Say yes only if you asked for these widgets. Confirm?\n\nlongest-ride:\nel.textContent = 'changed';",
+        ]);
+        expect(raw()).toContainEqual(expect.objectContaining({ code: widget.code }));
+      });
+
+      it("asks for the code that a widget removed from this page still saves in the library", async () => {
+        const { asked } = await call(yes, { widgets: [fresh], removeWidgets: ["fresh-ride"] });
+        expect(messages(asked)).toEqual([question]);
+        expect(library().map((w) => w.id)).toContain("fresh-ride");
+        expect(ids(page())).not.toContain("fresh-ride");
+      });
+
+      it.each<[string, Record<string, unknown>]>([
+        ["texts of a widget", { widgetTexts: { "longest-ride": { de: { title: "Längste" } } } }],
+        ["code that the same call forgets", { widgets: [fresh], forgetWidgets: ["fresh-ride"] }],
+      ])("asks nothing about code for %s", async (_name, args) => {
+        const { asked } = await call(yes, args);
+        expect(messages(asked).filter((m) => m.includes("Save the code"))).toEqual([]);
+      });
+
+      it("asks nothing and refuses as before when a widget is not valid", async () => {
+        const before = files();
+        const { r, asked, text } = await call(yes, { widgets: [{ ...fresh, id: "Bad id" }] });
+        expect(r.isError).toBe(true);
+        expect(text).toContain("Bad widget id");
+        expect(asked).toEqual([]);
+        expect(files()).toEqual(before);
+      });
+
+      it("saves at once in a client without the form", async () => {
+        const { asked, text } = await call(undefined, { widgets: [fresh] });
+        expect(asked).toEqual([]);
+        expect(JSON.parse(text)).toMatchObject({ changed: true });
+        expect(library().map((w) => w.id)).toContain("fresh-ride");
+      });
+
+      it("asks for a deletion and new code in one form", async () => {
+        const { asked } = await call(
+          { action: "decline" },
+          { widgets: [fresh], forgetWidgets: ["other-ride"] },
+        );
+        expect(messages(asked)).toEqual([
+          `Delete from the widget library: other-ride. No backup. ${question}`,
+        ]);
+      });
+
+      it("asks nothing when the code is the code of the library", async () => {
+        const { asked, text } = await call(yes, { widgets: [{ ...widget, title: "Longest" }] });
+        expect(asked).toEqual([]);
+        expect(JSON.parse(text)).toMatchObject({ changed: true });
+      });
     });
 
     const no: Answer = { action: "decline" };

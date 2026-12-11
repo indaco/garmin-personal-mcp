@@ -52,6 +52,9 @@ does not send it anywhere.
 - A widget removed from one page (`removeWidgets`) stays in the library. A forgotten widget
   (`forgetWidgets`) leaves the library and this page; other pages keep their copy until you remove
   it there.
+- Before new or changed widget code goes into the library, your client can ask you to confirm in a
+  form. The form shows the code. When you decline, the server saves nothing. The same clients show
+  this form, and a client without the form saves the code at once.
 - Before a widget leaves the library, your client can ask you to confirm in a form. When you
   decline, the server deletes nothing. Claude Code (tested with 2.1.329) and the MCP Inspector
   (tested with 2.16.0) show this form. A client without the form deletes the widget at once: Claude
@@ -80,6 +83,10 @@ The page blocks most requests to other sites, also from a widget. It does not bl
 link. A widget can open a web address, and in the chat it can ask for a link to open, so it could
 put your data in the address. Read the code of a widget before you keep it, and before you share a
 page: a shared page carries your whole widget library.
+
+Text in your Garmin data, such as the name of an activity or a workout, can try to steer the
+assistant. So the server asks you before it saves new widget code, in clients that show the form.
+Say yes only to a widget that you asked for.
 
 ## The widget API
 

@@ -1388,7 +1388,7 @@ describe("MCP tools", () => {
       writer.write.mockResolvedValue({ wrote: 1 });
       writer.preview.mockResolvedValue({ previewed: 1 });
       writer.edit.mockResolvedValue({ edited: 1 });
-      writer.removals.mockResolvedValue({ widgets: [], languages: ["de"] });
+      writer.removals.mockResolvedValue({ widgets: [], languages: ["de"], code: [] });
       dashboard.getDashboardData.mockResolvedValue('{"end":"2026-10-26"}');
     });
 
