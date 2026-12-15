@@ -846,7 +846,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## mediabunny 1.66.6
+## mediabunny 1.66.7
 
 License: MPL-2.0
 Source: <https://github.com/Vanilagy/mediabunny>
