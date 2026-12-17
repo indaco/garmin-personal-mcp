@@ -2,6 +2,8 @@
 
 ## Before you start
 
+- Use Linux or macOS. CI tests the server on Linux. On macOS the tests were run by hand, on macOS 26.7.3
+  with Node.js 24.11.1. Windows is not tested: use [Docker](docker.md) there.
 - Install Node.js 24 or later, and pnpm.
 - Open a public address with [Tailscale Funnel](tailscale-funnel.md) or
   [Cloudflare Tunnel](cloudflare-tunnel.md), and copy it. This page shows a Tailscale address.

@@ -57,7 +57,7 @@ You need Node.js 24 or later, pnpm, Docker, and a
 [Garmin API key](../README.md#1-create-a-personal-api-key). The full test takes these steps:
 
 1. [Open a public address](guide/tailscale-funnel.md) with Tailscale Funnel. You do not need a domain.
-2. [Start the server](guide/docker.md) with Docker, or [without Docker](guide/native.md).
+2. [Start the server](guide/docker.md) with Docker, or [without Docker](guide/native.md) on Linux or macOS.
 3. [Connect Claude](guide/connect-claude.md) in the next hour, and type the password that the server gave you.
 
 To run the server all the time, first read [where to run it](guide/hosting.md).
