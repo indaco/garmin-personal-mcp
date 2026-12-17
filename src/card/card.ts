@@ -265,7 +265,7 @@ export function slidesOf(v: View): Slide[] {
       body: () => [
         head(long.sport, t("card.longest")),
         h("div", { class: "grow" }),
-        h("div", { class: "big hl" }, fmt.hms(long.hours * 3600)),
+        h("div", { class: "big hl" }, fmt.hms(long.seconds ?? long.hours * 3600)),
         h(
           "div",
           { class: "sub" },

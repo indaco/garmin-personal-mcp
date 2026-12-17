@@ -63,7 +63,7 @@ const full: YearCard = {
     days: { from: "2025-05-01", to: "2025-05-09", length: 9 },
     weeks: { from: "2025-01-06", to: "2025-06-29", length: 25 },
   },
-  longest: { date: "2025-09-14", sport: "cycling", hours: 4.5, km: 120 },
+  longest: { date: "2025-09-14", sport: "cycling", hours: 4.5, seconds: 16_200, km: 120 },
   bests: [
     { distance: "5k", date: "2025-04-01", time: "22:10", beat: "23:05" },
     { distance: "10k", date: "2025-06-01", time: "47:00", beat: null },
@@ -218,6 +218,23 @@ describe("the card page", () => {
     expect(note.top).toBeGreaterThanOrEqual(time.bottom - 1);
     expect(Math.abs(note.right - time.right)).toBeLessThan(1);
     expect(name.right).toBeLessThan(time.left);
+  });
+
+  it("shows the exact time of the longest session", async () => {
+    const { page } = await openCard(cardFile(full));
+    expect(await page.$eval("[data-slide=longest] .big", (e) => e.textContent)).toBe("4:30:00");
+  });
+
+  it("shows the time of a card of an older version, that has the hours only", async () => {
+    const { seconds: _seconds, ...old } = full.longest!;
+    const { page } = await openCard(cardFile({ ...full, longest: old }));
+    expect(await page.$eval("[data-slide=longest] .big", (e) => e.textContent)).toBe("4:30:00");
+  });
+
+  it("shows the seconds, not the rounded hours, when a card has both", async () => {
+    const card = { ...full, longest: { ...full.longest!, hours: 1.5, seconds: 5560 } };
+    const { page } = await openCard(cardFile(card));
+    expect(await page.$eval("[data-slide=longest] .big", (e) => e.textContent)).toBe("1:32:40");
   });
 
   it("shows a session without distance with its sport only", async () => {
@@ -1418,7 +1435,7 @@ describe("the styles", () => {
     biggestMonth: { month: "2025-09", hours: 30 },
     weekdays: [20, 25, 20, 40, 10, 30, 35],
     topWeekday: 3,
-    longest: { ...full.longest!, hours: 45_296 / 3600 },
+    longest: { ...full.longest!, hours: 12.6, seconds: 45_296 },
     bests: full.bests.map((b) => ({ ...b, time: "12:34:56" })),
   };
   const empty: YearCard = {
@@ -1430,7 +1447,7 @@ describe("the styles", () => {
   const bigTotals: YearCard = {
     ...stress,
     totals: { sessions: 999, activeDays: 365, km: 12_345, hours: 1234, ascentM: 123_456 },
-    longest: { ...stress.longest!, hours: 86_399 / 3600 },
+    longest: { ...stress.longest!, hours: 24, seconds: 86_399 },
   };
   const SPORTS = ["running", "cycling", "strengthTraining", "swimming", "racket", "hiking"];
   it.each(

@@ -313,7 +313,14 @@ describe("yearOf", () => {
       "2026-10-26",
     );
     expect(y.sports.map((s) => s.sport)).toEqual(["running"]);
-    expect(y.longest).toEqual({ date: "2026-03-02", id: 1, sport: "running", hours: 1, km: 10 });
+    expect(y.longest).toEqual({
+      date: "2026-03-02",
+      id: 1,
+      sport: "running",
+      hours: 1,
+      seconds: 3600,
+      km: 10,
+    });
     for (const key of ["hrv", "rhr"]) {
       expect(y).not.toHaveProperty(key);
       expect(y.coverage).not.toHaveProperty(key);
