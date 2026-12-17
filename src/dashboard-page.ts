@@ -171,6 +171,8 @@ export interface EditOptions {
  */
 export interface Removals {
   widgets: string[];
+  /** custom widgets that are not in the widget library, and whose code the edit deletes or changes */
+  pageWidgets: string[];
   languages: string[];
   code: { id: string; code: string }[];
 }
@@ -217,6 +219,9 @@ export class UnwritableBlockError extends Error {
 
 /** A block of the page that is not valid JSON or has the wrong shape; only a hand edit makes one. */
 class BadBlockError extends Error {}
+
+/** `readExisting` refused a year card: a file with a `garmin-data` block that is no dashboard page. */
+export class YearCardError extends Error {}
 
 /** The JSON text of a block value. A depth check before the write fails at one depth, so the real write is caught. */
 function jsonOf(block: Block, value: unknown, space?: number): string {
@@ -357,8 +362,15 @@ function serverOf(page: string): string {
   }
 }
 
+/** Whether the text is a year card: its data block starts with the key `card`, as `cardPage` writes it.
+ * A card edited by hand can have another form: this is accepted. */
+export function isYearCard(page: string): boolean {
+  return /\/\*\s*garmin-data:start\s*\*\/\s*\{\s*"card"\s*:/.test(page);
+}
+
 /** What the data block of a page says; undefined when the text is not a dashboard page. */
 export function pageInfo(page: string): { server: string; updated: unknown } | undefined {
+  if (isYearCard(page)) return undefined;
   try {
     const data = readBlock(page, "data");
     return isObject(data) ? { server: serverOf(page), updated: data.updated } : undefined;
@@ -1142,6 +1154,8 @@ export class DashboardWriter {
     library = await this.#library();
     // the entries of the file before this call, also those that cannot run
     const saved = new Set([...library, ...this.#skipped].map((w) => w.id));
+    // not in the library: no file has the code of these but this page
+    const pageOnly = widgets.filter((w) => !library.some((l) => l.id === w.id));
     widgets = merged(widgets, library);
     // only the library: the user approved no code of the page, which can come from somebody else
     const codeBefore = new Map(library.map((w) => [w.id, w.code]));
@@ -1233,8 +1247,15 @@ export class DashboardWriter {
         page = writeBlock(page, "i18n", texts);
       }
     }
+    const listed = [...forget].filter((id) => saved.has(id));
     const removals: Removals = {
-      widgets: [...forget].filter((id) => saved.has(id)),
+      widgets: listed,
+      pageWidgets: pageOnly
+        .filter((w) => !listed.includes(w.id))
+        .filter((w) => !widgets.some((x) => x.id === w.id && x.code === w.code))
+        // the same call saves this code in the library
+        .filter((w) => !library.some((x) => x.id === w.id && x.code === w.code))
+        .map((w) => w.id),
       languages: o.removeLanguages ?? [],
       // the code as saved: a widget forgotten in the same call is not saved
       code: library
@@ -1585,6 +1606,9 @@ export async function readExisting(target: string): Promise<string | undefined> 
     return undefined;
   }
   const page = await readFile(target, "utf8");
+  if (isYearCard(page)) {
+    throw new YearCardError(`${target} is a year card, not a dashboard page: it is left as it is`);
+  }
   if (!marker("data").test(page)) {
     throw new Error(
       `${target} is not a dashboard page (no garmin-data block): it is left as it is`,
@@ -1866,13 +1890,19 @@ export function registerDashboardWriter(server: McpServer, writer: DashboardWrit
     async (a, ctx) => {
       if (
         a.forgetWidgets !== undefined ||
+        a.removeWidgets !== undefined ||
         a.removeLanguages !== undefined ||
         a.widgets !== undefined
       ) {
         // checked before the question: the SDK calls this handler again with the answer
-        const { widgets, languages, code } = await writer.removals(a);
+        const { widgets, pageWidgets, languages, code } = await writer.removals(a);
         const parts = [
           ...(widgets.length > 0 ? [`Delete from the widget library: ${widgets.join(", ")}.`] : []),
+          ...(pageWidgets.length > 0
+            ? [
+                `Delete the code of these custom widgets, which are not in the widget library: ${pageWidgets.join(", ")}.`,
+              ]
+            : []),
           ...(languages.length > 0 ? [`Delete the added texts of: ${languages.join(", ")}.`] : []),
         ];
         if (parts.length > 0) parts.push("No backup.");

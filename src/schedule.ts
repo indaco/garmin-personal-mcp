@@ -16,6 +16,7 @@ import {
   pageTarget,
   patchDue,
   readExisting,
+  YearCardError,
 } from "./dashboard-page";
 import { syncGaps } from "./digest";
 import { LOG_DIR, log } from "./log";
@@ -696,6 +697,12 @@ export class AutoRefresh {
     try {
       text = await readExisting(page);
     } catch (e) {
+      if (e instanceof YearCardError) {
+        throw new Error(
+          `${page} is a year card, not a dashboard page: name a page that the training-dashboard prompt made`,
+          { cause: e },
+        );
+      }
       // a read error has a code; the error of a page without the block has none
       const code = (e as { code?: unknown }).code;
       if (typeof code === "string") {

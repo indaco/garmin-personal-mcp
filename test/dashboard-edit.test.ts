@@ -994,7 +994,7 @@ describe("removals", () => {
       removeLanguages: ["de"],
       layout: { base: "blank", boards: { all: [] } },
     });
-    expect(r).toEqual({ widgets: ["longest-ride"], languages: ["de"], code: [] });
+    expect(r).toEqual({ widgets: ["longest-ride"], pageWidgets: [], languages: ["de"], code: [] });
     expect(files()).toEqual(before);
   });
 
@@ -1002,6 +1002,7 @@ describe("removals", () => {
     put([widget, other, bad]);
     expect(await writer.removals({ forgetWidgets: ["other-ride", "hrv"] })).toEqual({
       widgets: ["other-ride", "hrv"],
+      pageWidgets: [],
       languages: [],
       code: [],
     });
@@ -1010,9 +1011,10 @@ describe("removals", () => {
   it("lists a repeated id once, and not a built-in widget or empty lists", async () => {
     expect(
       await writer.removals({ forgetWidgets: ["longest-ride", "longest-ride", "kpis"] }),
-    ).toEqual({ widgets: ["longest-ride"], languages: [], code: [] });
+    ).toEqual({ widgets: ["longest-ride"], pageWidgets: [], languages: [], code: [] });
     expect(await writer.removals({ forgetWidgets: [], removeLanguages: [] })).toEqual({
       widgets: [],
+      pageWidgets: [],
       languages: [],
       code: [],
     });
@@ -1022,6 +1024,7 @@ describe("removals", () => {
     unlinkSync(libraryFile());
     expect(await writer.removals({ forgetWidgets: ["longest-ride"] })).toEqual({
       widgets: [],
+      pageWidgets: ["longest-ride"],
       languages: [],
       code: [],
     });
@@ -1031,6 +1034,7 @@ describe("removals", () => {
   it("does not list a widget that the same call adds", async () => {
     expect(await writer.removals({ widgets: [other], forgetWidgets: ["other-ride"] })).toEqual({
       widgets: [],
+      pageWidgets: [],
       languages: [],
       code: [],
     });
@@ -1040,6 +1044,7 @@ describe("removals", () => {
     const changed = { ...widget, code: "el.textContent = 'new';" };
     expect(await writer.removals({ widgets: [other, changed] })).toEqual({
       widgets: [],
+      pageWidgets: [],
       languages: [],
       code: [
         { id: "other-ride", code: other.code },
@@ -1100,6 +1105,19 @@ describe("removals", () => {
     await expect(writer.removals({ removeLanguages: ["de"] })).rejects.toThrow(
       /garmin-i18n.*garmin-dashboard\.html/,
     );
+  });
+
+  it("does not take a library entry that cannot run for a copy of a page widget with its id", async () => {
+    put([widget, bad]);
+    writeFileSync(file, writeBlock(page(), "widgets", [widget, bad]));
+    expect(await writer.removals({ removeWidgets: ["hrv"] })).toMatchObject({
+      widgets: [],
+      pageWidgets: ["hrv"],
+    });
+    expect(await writer.removals({ forgetWidgets: ["hrv"] })).toMatchObject({
+      widgets: ["hrv"],
+      pageWidgets: [],
+    });
   });
 
   it("leaves the next edit as it would be without it", async () => {
@@ -1310,6 +1328,74 @@ describe.each<Era>(["2025", "2026-07-28"])(
       });
     });
 
+    describe("a widget that only the page has", () => {
+      const sentence =
+        "Delete the code of these custom widgets, which are not in the widget library: longest-ride. No backup. Confirm?";
+      beforeEach(() => put(library().filter((w) => w.id !== "longest-ride")));
+
+      it("asks before removeWidgets, and a no changes no file", async () => {
+        const before = files();
+        const { asked } = await call(no, { removeWidgets: ["longest-ride"] });
+        expect(messages(asked)).toEqual([sentence]);
+        expect(files()).toEqual(before);
+      });
+
+      it("removes the widget after a yes", async () => {
+        const { asked } = await call(yes, { removeWidgets: ["longest-ride"] });
+        expect(messages(asked)).toEqual([sentence]);
+        expect(ids(page())).not.toContain("longest-ride");
+      });
+
+      it("asks the same for forgetWidgets, without the library sentence", async () => {
+        const { asked } = await call(no, { forgetWidgets: ["longest-ride"] });
+        expect(messages(asked)).toEqual([sentence]);
+      });
+
+      it("asks when the same call changes its code, and shows the new code", async () => {
+        const changed = { ...widget, code: "el.textContent = 'other';" };
+        const { asked } = await call(no, { widgets: [changed] });
+        expect(messages(asked)).toEqual([
+          `Delete the code of these custom widgets, which are not in the widget library: longest-ride. No backup. Save the code of the custom widgets longest-ride: it runs in each dashboard page and can read your data. Say yes only if you asked for these widgets. Confirm?\n\nlongest-ride:\nel.textContent = 'other';`,
+        ]);
+      });
+
+      it("asks only to save the code when the same call saves the same code in the library", async () => {
+        const { asked } = await call(yes, { widgets: [widget] });
+        expect(messages(asked)).toHaveLength(1);
+        expect(messages(asked)[0]).toContain("Save the code");
+        expect(messages(asked)[0]).not.toContain("Delete the code of these custom widgets");
+        expect(library().map((w) => w.id)).toContain("longest-ride");
+      });
+
+      it("asks only to save the code when the call saves the same code and removes the widget", async () => {
+        const { asked } = await call(yes, { widgets: [widget], removeWidgets: ["longest-ride"] });
+        expect(messages(asked)).toHaveLength(1);
+        expect(messages(asked)[0]).toContain("Save the code");
+        expect(messages(asked)[0]).not.toContain("Delete the code of these custom widgets");
+        expect(library().map((w) => w.id)).toContain("longest-ride");
+        expect(ids(page())).not.toContain("longest-ride");
+      });
+
+      it("still counts other code in the same call as a delete", async () => {
+        const changed = { ...widget, code: "el.textContent = 'other';" };
+        const { asked } = await call(no, { widgets: [changed], removeWidgets: ["longest-ride"] });
+        expect(messages(asked)[0]).toContain(
+          "Delete the code of these custom widgets, which are not in the widget library: longest-ride.",
+        );
+      });
+
+      it("asks nothing for removeWidgets of a library widget", async () => {
+        const { asked } = await call(yes, { removeWidgets: ["other-ride"] });
+        expect(asked).toEqual([]);
+      });
+
+      it("does not count a widget of the library that the page also has", async () => {
+        put([...library(), { ...widget, code: "el.textContent = 'lib';" }]);
+        const { asked } = await call(yes, { removeWidgets: ["longest-ride"] });
+        expect(asked).toEqual([]);
+      });
+    });
+
     const no: Answer = { action: "decline" };
 
     describe("when the list changes between the question and the answer", () => {
@@ -1338,7 +1424,7 @@ describe.each<Era>(["2025", "2026-07-28"])(
         const { asked } = await call(sequence(dropOther, yes, no), args);
         expect(messages(asked)).toEqual([
           "Delete from the widget library: longest-ride, other-ride. No backup. Confirm?",
-          "Delete from the widget library: longest-ride. No backup. Confirm?",
+          "Delete from the widget library: longest-ride. Delete the code of these custom widgets, which are not in the widget library: other-ride. No backup. Confirm?",
         ]);
         expect(library().map((w) => w.id)).toEqual(["longest-ride"]);
       });

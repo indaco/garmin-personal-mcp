@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cardFile } from "./card-file";
 import type { Config } from "../src/config";
 import { DashboardWriter, pageCode, readBlock, writeBlock } from "../src/dashboard-page";
 import { preset } from "../src/page/presets";
@@ -1379,6 +1380,22 @@ describe("AutoRefresh", () => {
         NPX_ENTRY,
       );
       await expect(missing.set({ path: "odd.html" })).rejects.toThrow(/not a dashboard page/);
+    });
+
+    it("refuses a year card and says so", async () => {
+      writeFileSync(join(config.dataDir, "garmin-year-2025.html"), cardFile());
+      await expect(auto("linux").set({ path: "garmin-year-2025.html" })).rejects.toThrow(
+        `${join(config.dataDir, "garmin-year-2025.html")} is a year card, not a dashboard page: name a page that the training-dashboard prompt made`,
+      );
+    });
+
+    it("does not take a folder name for a year card", async () => {
+      const folder = join(config.dataDir, "is a year card");
+      mkdirSync(folder);
+      writeFileSync(join(folder, "odd.html"), "<p>hello</p>");
+      await expect(auto("linux").set({ path: "is a year card/odd.html" })).rejects.toThrow(
+        `${join(folder, "odd.html")} is not a dashboard page (no garmin-data block): name a page that the training-dashboard prompt made`,
+      );
     });
 
     it("keeps the refusal of a page that does not exist", async () => {
