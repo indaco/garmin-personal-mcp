@@ -59,6 +59,8 @@ const PAGE_CODE_ID = /^[0-9a-f]{16}$/;
 
 /** The largest page that a remote app can write, in characters; a page with a year of data is far smaller. */
 export const MAX_REMOTE_PAGE = 10_000_000;
+/** The largest page after an edit: the next update always has space for its data. */
+export const MAX_REMOTE_EDIT = MAX_REMOTE_PAGE / 2;
 /** More limits for a remote app: the reply of an edit and the work of a layout grow with these. */
 export const MAX_REMOTE_LANGUAGES = 20;
 export const MAX_REMOTE_PLACED = 50;
@@ -1119,7 +1121,8 @@ export class DashboardWriter {
   async #edit(o: EditOptions): Promise<EditResult> {
     const { target, old, page, layout, widgets, library, settings, changed } = await this.#check(o);
     // before the library is saved: a page that is too large or a copy that fails changes no file
-    if (changed) this.#checkSize(page);
+    // an edit that makes a large page smaller is the way out
+    if (changed && page.length >= old.length) this.#checkSize(page, MAX_REMOTE_EDIT);
     const backup = changed
       ? await this.#backup(target, o.layout !== undefined && !this.#inBuild(target, old))
       : undefined;
@@ -1420,9 +1423,9 @@ export class DashboardWriter {
   }
 
   /** A remote app must not fill the disk: each edit can add texts and widgets. */
-  #checkSize(page: string): void {
-    if (this.insideOnly && page.length > MAX_REMOTE_PAGE) {
-      throw new Error("The dashboard page is too large: give writeDashboard a new `layout`");
+  #checkSize(page: string, max = MAX_REMOTE_PAGE): void {
+    if (this.insideOnly && page.length > max) {
+      throw new Error("The dashboard page is too large: use shorter texts, also in `languages`");
     }
   }
 

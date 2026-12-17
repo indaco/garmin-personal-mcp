@@ -16,6 +16,7 @@ import {
   DashboardWriter,
   inFolder,
   localTarget,
+  MAX_REMOTE_EDIT,
   MAX_REMOTE_LANGUAGES,
   MAX_REMOTE_PAGE,
   MAX_REMOTE_PLACED,
@@ -1832,6 +1833,13 @@ const remote = (text: string, insideOnly = true) =>
 const copies = () => readdirSync(dir).filter((f) => f.endsWith(".bak"));
 const grow = (text: string, size: number) => `${text}<!--${"x".repeat(size - text.length)}-->`;
 
+/** The largest language that the server takes: each "<" needs 6 characters in the page. */
+const LONG = Object.fromEntries(
+  Object.entries(en)
+    .filter(([, text]) => !text.includes("{"))
+    .map(([key]) => [key, "<".repeat(500)]),
+);
+
 describe("the size limit of a page that a remote app writes", () => {
   it("refuses an edit and a write of a larger page, and changes no file", async () => {
     const big = grow(page(), MAX_REMOTE_PAGE + 100);
@@ -1850,6 +1858,30 @@ describe("the size limit of a page that a remote app writes", () => {
     writeFileSync(file, grow(page(), MAX_REMOTE_PAGE + 100));
     await remote(template).write({ layout: "preset" });
     expect(page().length).toBeLessThan(MAX_REMOTE_PAGE);
+  });
+
+  it("leaves space for the next update: an app cannot lock the page with long texts", async () => {
+    const w = remote(template);
+    let refused = "";
+    for (const code of Object.keys(codes(MAX_REMOTE_LANGUAGES))) {
+      await w.edit({ languages: { [code]: LONG } }).catch((e: Error) => (refused = e.message));
+    }
+    expect(refused).toMatch(/shorter texts/);
+    expect(page().length).toBeGreaterThan(MAX_REMOTE_EDIT / 2);
+    // the rest is for the data of the updates
+    expect(page().length).toBeLessThanOrEqual(MAX_REMOTE_PAGE / 2);
+    await w.write({ layout: "blank", notes: ["still works"] });
+    expect(page()).toContain("still works");
+  });
+
+  it("lets an edit make a page smaller that is above the limit of an edit", async () => {
+    const all = Object.fromEntries(Object.keys(codes(MAX_REMOTE_LANGUAGES)).map((c) => [c, LONG]));
+    await remote(template, false).edit({ languages: all });
+    const before = page().length;
+    expect(before).toBeGreaterThan(MAX_REMOTE_EDIT * 1.5);
+    const short = Object.fromEntries(Object.keys(LONG).map((k) => [k, "x"]));
+    await remote(template).edit({ languages: { [Object.keys(all)[0]]: short } });
+    expect(page().length).toBeLessThan(before);
   });
 
   it("still reads a page that is too large, and has no limit on this computer", async () => {
