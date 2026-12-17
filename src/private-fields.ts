@@ -16,6 +16,12 @@ const isPrivate = (holder: object, key: string) =>
   (/^(id|location)$/i.test(key) &&
     Object.keys(holder).some((k) => PROFILE_KEYS.test(k) || k === "userData"));
 
+/** An object with the id of a device as the key of each value: the answer gets a list in its place. */
+const byDevice = (v: unknown): v is Record<string, unknown> =>
+  isObject(v) &&
+  Object.keys(v).length > 0 &&
+  Object.entries(v).every(([k, x]) => isObject(x) && String(x.deviceId) === k);
+
 /** A tool result: the JSON without private keys and without the keys `drop` names. */
 export function toJson(value: unknown, drop?: (key: string, v: unknown) => boolean): string {
   const dropped = (holder: object, k: string, v: unknown) =>
@@ -28,6 +34,7 @@ export function toJson(value: unknown, drop?: (key: string, v: unknown) => boole
   // the root always stays, so the answer is JSON; an item of ids only leaves its array (a null would count as an entry)
   return JSON.stringify(value, function (this: object, k: string, v: unknown) {
     if (k !== "" && (dropped(this, k, v) || emptied(v))) return undefined;
-    return Array.isArray(v) ? v.filter((x) => !emptied(x)) : v;
+    const list = byDevice(v) ? Object.values(v) : v;
+    return Array.isArray(list) ? list.filter((x) => !emptied(x)) : list;
   });
 }

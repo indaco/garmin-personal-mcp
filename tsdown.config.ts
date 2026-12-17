@@ -26,7 +26,7 @@ export default defineConfig([
     // everything is bundled on purpose: no hint about bundled dependencies
     deps: { alwaysBundle: [/.*/], onlyBundle: false },
   },
-  // The remote handler, for the companion project that serves it over HTTP with a login.
+  // The remote handler, for remote/, which serves it over HTTP with a login. The npm package leaves it out.
   {
     entry: ["src/remote.ts"],
     format: ["esm"],
