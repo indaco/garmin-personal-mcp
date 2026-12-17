@@ -314,6 +314,8 @@ export function createApp(options: Options): Server {
   );
   app.on(["GET", "POST"], "/sign-in/:uid", async (c) => {
     const { incoming, outgoing } = c.env;
+    // first the body: a form that comes two times must see the access that the first one gave
+    const sentForm = c.req.method === "POST" ? await c.req.parseBody() : undefined;
     // finds the sign-in by its cookie, so the link alone does nothing in another browser
     const { params, uid, result: sent } = await provider.interactionDetails(incoming, outgoing);
     if (c.req.param("uid") !== uid) throw new Error("the sign-in and the cookie differ");
@@ -376,8 +378,8 @@ export function createApp(options: Options): Server {
           <p>Then <a href="${c.req.path}">load this page again</a>.</p>`,
       );
     };
-    if (c.req.method === "GET") return options.signInOpen(code) ? show(200) : closed();
-    const { password } = await c.req.parseBody();
+    if (!sentForm) return options.signInOpen(code) ? show(200) : closed();
+    const { password } = sentForm;
     // before the password: a closed page must not tell if it is correct
     if (!options.signInOpen(code)) return closed();
     // only a wrong password counts: a stranger who guesses cannot keep the owner out
@@ -391,7 +393,6 @@ export function createApp(options: Options): Server {
     const grant = new provider.Grant({ accountId: "owner", clientId });
     grant.addOIDCScope("openid offline_access");
     grant.addResourceScope(resource, SCOPE);
-    // a form that comes two times gives one access
     const grantId = sent?.consent?.grantId ?? (await grant.save());
     // a "revoke" or a new password in the meantime did not see this access
     if (!options.signInOpen(code) || !isPassword(password, options.secrets())) {

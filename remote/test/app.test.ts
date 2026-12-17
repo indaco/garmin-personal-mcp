@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApp, KNOWN_CLIENTS, type Options } from "../src/app.ts";
-import { allowSignIn, closeSignIn, isSignInOpen, readSecrets, setup } from "../src/state.ts";
+import {
+  allowSignIn,
+  closeOthers,
+  closeSignIn,
+  isSignInOpen,
+  readSecrets,
+  setup,
+} from "../src/state.ts";
 import { Store } from "../src/store.ts";
 import {
   Assistant,
@@ -217,7 +224,7 @@ it("gives nothing for a wrong password; the right one then works", async () => {
 
 const realWindow = {
   signInOpen: (code: string) => isSignInOpen(dir, code),
-  closeOthers: (code: string) => allowSignIn(dir, code),
+  closeOthers: (code: string) => closeOthers(dir, code),
 };
 async function startWithWindow(): Promise<void> {
   await stop();
@@ -292,6 +299,39 @@ it("gives one access for a form that comes two times", async () => {
   const code = new URL(at).searchParams.get("code") ?? "";
   expect((await claude.exchange(code)).status).toBe(200);
   expect(store.access()).toHaveLength(1);
+});
+
+it("gives one access when the second form starts before the first one ends", async () => {
+  await startWithWindow();
+  const { browser, path } = await claude.openPage();
+  const body = `password=${password}`;
+  const cookie = browser.cookie();
+  const head = `POST ${path} HTTP/1.1\r\nHost: garmin.example\r\nOrigin: ${ISSUER}\r\nCookie: ${cookie}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n`;
+  const slow = connectTcp(port, "127.0.0.1");
+  let got = "";
+  slow.on("data", (d) => (got += d));
+  slow.write(head);
+  const other = connectTcp(port, "127.0.0.1");
+  other.write(head);
+  other.resume();
+  // both requests are in the server, without a body
+  await vi.waitFor(async () => {
+    const open = await new Promise<number>((done) => server.getConnections((_, n) => done(n)));
+    expect(open).toBeGreaterThanOrEqual(2);
+  });
+  await new Promise((done) => setTimeout(done, 50));
+  other.write(body);
+  await new Promise((done) => other.once("close", done));
+  slow.write(body);
+  await new Promise((done) => slow.once("close", done));
+  expect(got).toMatch(/^HTTP\/1\.1 303/);
+  expect(store.access()).toHaveLength(1);
+});
+
+it("takes a HEAD for a look at the page, not for a wrong password", async () => {
+  const { browser, path } = await claude.openPage();
+  expect((await browser.go("HEAD", path)).status).toBe(200);
+  expect(log).not.toHaveBeenCalledWith("wrong password");
 });
 
 it("a wrong password does not use up the first sign-in", async () => {

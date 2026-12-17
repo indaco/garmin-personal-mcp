@@ -103,8 +103,10 @@ export class Browser {
     this.port = port;
   }
 
+  cookie = () => [...this.#jar].map(([k, v]) => `${k}=${v}`).join("; ");
+
   async go(method: string, path: string, body?: Record<string, string>, headers = {}) {
-    const cookie = [...this.#jar].map(([k, v]) => `${k}=${v}`).join("; ");
+    const cookie = this.cookie();
     const r = await send(this.port, method, path, body, {
       ...(cookie ? { cookie } : {}),
       ...(method === "POST" ? { origin: ISSUER } : {}),

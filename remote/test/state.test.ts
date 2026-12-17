@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   allowSignIn,
+  closeOthers,
   closeSignIn,
   isPassword,
   isSignInOpen,
@@ -117,4 +118,14 @@ it.skipIf(process.platform === "win32")("replaces a file that it cannot write", 
     "sign-in-until",
     "sign-in-until.new",
   ]);
+});
+
+it("keeps the window for one sign-in, but never opens it again after a revoke", () => {
+  setup(dir);
+  closeOthers(dir, "11111111");
+  expect(isSignInOpen(dir, "11111111")).toBe(true);
+  expect(isSignInOpen(dir, "22222222")).toBe(false);
+  closeSignIn(dir);
+  closeOthers(dir, "11111111");
+  expect(isSignInOpen(dir, "11111111")).toBe(false);
 });

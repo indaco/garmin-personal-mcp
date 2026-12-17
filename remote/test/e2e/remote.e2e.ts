@@ -323,6 +323,8 @@ it("a revoke also closes the sign-in that the owner allowed", async () => {
   const { path, browser: b, answer } = await app().openPage();
   expect(answer.status).toBe(403);
   cli("allow", codeOn(answer.body));
+  // a wrong id changes nothing
+  expect(cli("revoke", "nonsense").status).toBe(1);
   expect((await b.go("GET", path)).status).toBe(200);
   cli("revoke", "--all");
   expect((await b.go("POST", path, { password })).status).toBe(403);

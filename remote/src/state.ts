@@ -1,12 +1,15 @@
 import { createHash, generateKeyPairSync, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -65,6 +68,18 @@ export function allowSignIn(dir: string, code: string, minutes = WINDOW): void {
   writeFileSync(next, `${Date.now() + minutes * MINUTE} ${code}`, { mode: 0o600, flag: "wx" });
   // a rename also replaces a file of another user, and the server never reads a half of it
   renameSync(next, windowFile(dir));
+}
+
+/** Keeps the window for this sign-in only. It never opens one: a `revoke` at the same moment must win. */
+export function closeOthers(dir: string, code: string): void {
+  if (!existsSync(windowFile(dir))) return;
+  // "r+" does not make the file again when it goes after the line above
+  const fd = openSync(windowFile(dir), "r+");
+  try {
+    writeSync(fd, `${Date.now() + WINDOW * MINUTE} ${code}`, 0);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export const closeSignIn = (dir: string): void => rmSync(windowFile(dir), { force: true });

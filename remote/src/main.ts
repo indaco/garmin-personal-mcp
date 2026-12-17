@@ -4,6 +4,7 @@ import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
 import { createApp } from "./app.ts";
 import {
   allowSignIn,
+  closeOthers,
   closeSignIn,
   isSignInOpen,
   readSecrets,
@@ -54,7 +55,7 @@ function serve(): void {
     publicUrl: env.GARMIN_REMOTE_URL,
     secrets,
     signInOpen: (code) => isSignInOpen(dir, code),
-    closeOthers: (code) => allowSignIn(dir, code),
+    closeOthers: (code) => closeOthers(dir, code),
     store,
     mcp: garmin.fetch,
     clients: (env.GARMIN_REMOTE_CLIENTS ?? "")
@@ -98,8 +99,12 @@ try {
     if (list.length === 0) console.log("No app has access.");
     else console.table(list);
   } else if (command === "revoke") {
-    closeSignIn(dir); // the password that gave this access must not give it again
-    console.log(`Ended the access of ${withStore((s) => s.revoke(arg ?? ""))} app(s).`);
+    const ended = withStore((s) => {
+      const before = s.revoke(arg ?? ""); // also refuses a wrong id, before anything changes
+      closeSignIn(dir); // the password that gave this access must not give it again
+      return before + s.revoke(arg ?? ""); // a sign-in that ended between the two
+    });
+    console.log(`Ended the access of ${ended} app(s).`);
   } else {
     console.log(HELP);
     process.exitCode = command === undefined || command === "--help" ? 0 : 2;
