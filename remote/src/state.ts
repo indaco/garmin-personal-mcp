@@ -37,20 +37,6 @@ export const WINDOW = 10;
 const FIRST = "first";
 const sha256 = (s: string) => createHash("sha256").update(s).digest();
 
-/** Writes a private file in one step: the server never reads a half of it, and a full disk keeps the old one. */
-function replaceFile(path: string, text: string): void {
-  // a name of its own: the server and a command can write at the same time
-  const next = `${path}.${randomBytes(6).toString("hex")}`;
-  try {
-    writeFileSync(next, text, { mode: 0o600, flag: "wx" });
-    // a rename also replaces a file of another user
-    renameSync(next, path);
-  } catch (e) {
-    rmSync(next, { force: true });
-    throw e;
-  }
-}
-
 /** Makes the secrets and returns the login password, which is shown this one time. */
 export function setup(dir: string, force = false): string {
   if (existsSync(file(dir)) && !force) {
@@ -67,15 +53,24 @@ export function setup(dir: string, force = false): string {
     },
   };
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  // the password goes last: once it is saved, no step can fail before the owner sees it
-  allowSignIn(dir, FIRST, FIRST_WINDOW);
+  // a permission of the old password ends first; the caller opens a new one when the old access is gone
+  closeSignIn(dir);
+  replaceFile(file(dir), JSON.stringify(secrets));
+  return password;
+}
+
+/** Writes a private file in one step: the server never reads a half of it, and a full disk keeps the old one. */
+function replaceFile(path: string, text: string): void {
+  // a name of its own: the server and a command can write at the same time
+  const next = `${path}.${randomBytes(6).toString("hex")}`;
   try {
-    replaceFile(file(dir), JSON.stringify(secrets));
+    writeFileSync(next, text, { mode: 0o600, flag: "wx" });
+    // a rename also replaces a file of another user
+    renameSync(next, path);
   } catch (e) {
-    closeSignIn(dir); // the old password must not get a new sign-in
+    rmSync(next, { force: true });
     throw e;
   }
-  return password;
 }
 
 /** The code of one sign-in. The page shows it, and `allow` takes it. */
@@ -85,6 +80,9 @@ export const signInCode = (uid: string): string => sha256(uid).toString("hex").s
 export function allowSignIn(dir: string, code: string, minutes = WINDOW): void {
   replaceFile(windowFile(dir), `${Date.now() + minutes * MINUTE} ${code}`);
 }
+
+/** Opens the window for the first app after `setup`. */
+export const allowFirst = (dir: string): void => allowSignIn(dir, FIRST, FIRST_WINDOW);
 
 /** Keeps the window for this sign-in only. It never opens one: a `revoke` at the same moment must win. */
 export function closeOthers(dir: string, code: string): void {

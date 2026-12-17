@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
 import { createApp } from "./app.ts";
 import {
+  allowFirst,
   allowSignIn,
   closeOthers,
   closeSignIn,
@@ -95,8 +96,11 @@ try {
     // a new password ends every access that the old one gave
     try {
       if (existsSync(join(dir, "access.db"))) withStore((s) => s.revoke("--all"));
+      allowFirst(dir);
     } catch (e) {
-      throw new Error('The apps still have access. Run "revoke --all".', { cause: e });
+      const message =
+        'The apps can still have access: run "revoke --all". The first app needs a command too.';
+      throw new Error(message, { cause: e });
     }
   } else if (command === "serve") serve();
   else if (command === "allow") {

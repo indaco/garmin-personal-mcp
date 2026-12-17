@@ -354,12 +354,20 @@ it("shows the new password also when it cannot end the old access, and says so",
   file.close();
   expect([r.status, r.stderr]).toEqual([
     1,
-    'The apps still have access. Run "revoke --all". (database is locked)\n',
+    'The apps can still have access: run "revoke --all". The first app needs a command too. (database is locked)\n',
   ]);
   password = /^ {2}(\S{32})$/m.exec(r.stdout)?.[1] ?? "";
   expect(cli("revoke", "--all").status).toBe(0);
+  expect((await app().openPage()).answer.status).toBe(403);
   expect((await app().connect(password)).status).toBe(200);
 }, 30_000);
+
+it("lets the first app in without a command after a new password", async () => {
+  password = /^ {2}(\S{32})$/m.exec(cli("setup", "--force").stdout)?.[1] ?? "";
+  expect((await app().openPage()).answer.status).toBe(200);
+  expect((await app().connect(password)).status).toBe(200);
+  expect((await app().openPage()).answer.status).toBe(403);
+});
 
 it("a new password ends every access, and replaces the old one without a restart", async () => {
   const old = password;

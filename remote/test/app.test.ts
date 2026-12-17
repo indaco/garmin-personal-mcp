@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApp, KNOWN_CLIENTS, type Options } from "../src/app.ts";
 import {
+  allowFirst,
   allowSignIn,
   closeOthers,
   closeSignIn,
@@ -258,6 +259,7 @@ const realWindow = {
 async function startWithWindow(): Promise<void> {
   await stop();
   await start(realWindow);
+  allowFirst(dir);
 }
 
 it("gives nothing while new sign-ins are closed, also for the right password", async () => {
@@ -315,6 +317,7 @@ it.each([
   await stop();
   // it comes after the password check, before the server saves the access
   await start({ ...realWindow, closeOthers: meanwhile });
+  allowFirst(dir);
   const { browser, path } = await claude.openPage();
   expect((await browser.go("POST", path, { password })).status).toBe(403);
   expect(store.access()).toEqual([]);
@@ -387,7 +390,8 @@ it("lets an app that has access continue while new sign-ins are closed", async (
   const second = await claude.refresh(first.refresh_token);
   expect((await call(second.access_token)).status).toBe(200);
   // also after a restart
-  await startWithWindow();
+  await stop();
+  await start(realWindow);
   expect((await call(second.access_token)).status).toBe(200);
   expect((await claude.openPage()).answer.status).toBe(403);
 });
