@@ -57,6 +57,9 @@ exists, because the server does not check its code. A no writes nothing. A later
 or the notes never asks. Claude Code and the MCP Inspector show this form. A client without the form
 writes the page at once.
 
+On Windows, the path cannot be on another computer, such as `\\server\share\coach.html`, unless the
+data folder is there. Use a mapped drive letter, for example `Z:\coach.html`.
+
 A page from the template works offline. It has Chart.js inside, and its own code sends no
 requests. Its footer tells the date and
 time when the server wrote the data, in the time zone of the browser. When Garmin did not give some days, the footer also gives their number: their

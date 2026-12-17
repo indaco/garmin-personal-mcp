@@ -702,6 +702,8 @@ describe("SECURITY.md", () => {
       "It never takes the widgets of a page into the library by itself, because the page can come from another person.",
       "The server asks you before it saves such a page, also in place of a page that exists. A yes is for that exact code only.",
       "A client that cannot show a form gets no question, and the server then saves the widget or the page at once.",
+      "a dashboard path on another computer (`\\\\server\\share`) is refused before the server opens it",
+      "The server starts `icacls` and `schtasks` from the `System32` folder.",
     ])
       expect(security).toContain(sentence);
   });

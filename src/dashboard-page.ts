@@ -1351,7 +1351,7 @@ export class DashboardWriter {
 
   /** The page file: relative paths sit in the data dir; only .html files. */
   #target(path: string | undefined): string {
-    return pageTarget(this.dataDir, path);
+    return localTarget(this.dataDir, path);
   }
 }
 
@@ -1369,10 +1369,33 @@ export function inFolder(
 }
 
 /** The absolute page file: a relative path is inside the data dir; only .html files. */
-export function pageTarget(dataDir: string, path: string | undefined): string {
-  const target = resolve(dataDir, expandHome(path || DASHBOARD_FILE));
+export function pageTarget(
+  dataDir: string,
+  path: string | undefined,
+  p: Pick<typeof nodePath, "resolve"> = nodePath,
+): string {
+  const target = p.resolve(dataDir, expandHome(path || DASHBOARD_FILE));
   if (!/\.html$/i.test(target)) {
     throw new Error(`The dashboard must be an .html file: ${target}`);
+  }
+  return target;
+}
+
+/**
+ * `pageTarget` for a path that a tool or a command gives. It refuses a Windows network path (\\server\share)
+ * outside the data dir: Windows signs in to that computer when the file is opened, so before any question.
+ */
+export function localTarget(
+  dataDir: string,
+  path: string | undefined,
+  p: Pick<typeof nodePath, "relative" | "isAbsolute" | "sep" | "resolve"> = nodePath,
+): string {
+  const target = pageTarget(dataDir, path, p);
+  // on macOS and Linux an absolute path never starts with a backslash
+  if (target.startsWith("\\\\") && !inFolder(dataDir, target, p)) {
+    throw new Error(
+      `The dashboard cannot be on another computer: ${target}. Use a path in the data folder or on a drive letter`,
+    );
   }
   return target;
 }

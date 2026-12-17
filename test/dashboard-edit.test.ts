@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DashboardWriter,
   inFolder,
+  localTarget,
   readBlock,
   registerDashboardWriter,
   writeBlock,
@@ -1646,6 +1647,53 @@ describe("the answer to the question about a whole page", () => {
     expect(existsSync(join(dir, "other.html"))).toBe(false);
     await run({ page: own("first()") }, yes);
     expect(page()).toContain("first()");
+  });
+});
+
+// Windows signs in to the other computer when it opens such a path: the refusal must come first
+describe("localTarget", () => {
+  it.each([
+    "\\\\server\\share\\a.html",
+    "//server/share/a.html",
+    "\\\\?\\UNC\\server\\share\\a.html",
+    "\\\\.\\C:\\a.html",
+  ])("refuses %s on Windows", (path) => {
+    expect(() => localTarget("C:\\data", path, win32)).toThrow("on another computer");
+  });
+
+  it.each<[string, string | undefined, string]>([
+    ["C:\\data", undefined, "C:\\data\\garmin-dashboard.html"],
+    ["C:\\data", "coach.html", "C:\\data\\coach.html"],
+    ["C:\\data", "Z:\\coach.html", "Z:\\coach.html"],
+    ["\\\\nas\\me\\data", "coach.html", "\\\\nas\\me\\data\\coach.html"],
+    ["\\\\nas\\me\\data", "\\\\nas\\me\\data\\coach.html", "\\\\nas\\me\\data\\coach.html"],
+  ])("with the data folder %s, %s is %s", (folder, path, target) => {
+    expect(localTarget(folder, path, win32)).toBe(target);
+  });
+
+  it.each(["..\\coach.html", "\\\\nas\\other\\coach.html"])(
+    "refuses %s when the data folder is on a share: only the data folder is trusted",
+    (path) => {
+      expect(() => localTarget("\\\\nas\\me\\data", path, win32)).toThrow("on another computer");
+    },
+  );
+
+  it("takes the same text as a file name on macOS and Linux", () => {
+    expect(localTarget("/data", "\\\\server\\a.html", posix)).toBe("/data/\\\\server\\a.html");
+    expect(localTarget("/data", "//server/a.html", posix)).toBe("/server/a.html");
+  });
+
+  it.runIf(process.platform === "win32")("stops each call of the writer", async () => {
+    const path = "\\\\garmin.invalid\\share\\a.html";
+    const calls = [
+      writer.write({ path }),
+      writer.preview({ path }),
+      writer.view({ path }),
+      writer.edit({ path }),
+      writer.settings(path),
+      writer.newOutside(path),
+    ];
+    for (const call of calls) await expect(call).rejects.toThrow("on another computer");
   });
 });
 

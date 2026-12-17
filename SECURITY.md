@@ -55,6 +55,9 @@
   that provider. The server cannot control this.
 - **Paths**: `garminGet` accepts only a relative API path. It refuses a full URL and `..`, so
   the token goes only to the Personal API host.
+- **Windows**: a dashboard path on another computer (`\\server\share`) is refused before the server
+  opens it, because Windows signs in to that computer when a file is opened. A data folder that you
+  put on a share still works. The server starts `icacls` and `schtasks` from the `System32` folder.
 - **Revoke the key**: you can revoke the key at any time on the Garmin Connect page where you
   created it.
 
