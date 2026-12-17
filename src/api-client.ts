@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { Config } from "./config";
 import { otherUsersHaveAccess, shellArg } from "./key-file";
 import { log } from "./log";
+import { toJson } from "./private-fields";
 
 const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
 /** Where the user creates a new personal API key. */
@@ -14,6 +15,15 @@ const DEFAULT_TOKEN_TTL_MS = 23 * 3600_000;
 const MAX_TOKEN_TTL_S = 30 * 24 * 3600;
 /** The largest answer for a caller that is not on this computer: many at once must not fill the memory. */
 const MAX_REMOTE_ANSWER = 20_000_000;
+
+/** An error answer can be a profile too: its JSON without private keys. JSON that cannot be read is left out. */
+function withoutPrivate(body: string): string {
+  try {
+    return toJson(JSON.parse(body));
+  } catch {
+    return /^\s*[[{]/.test(body) ? "JSON that cannot be read" : body;
+  }
+}
 
 /** The text of a fetch error and its cause: undici gives the reason (ENOTFOUND, a TLS error) only in the cause. */
 function failure(e: unknown): string {
@@ -300,7 +310,7 @@ export class GarminApiClient {
   /** The start of a body for an error message, without the secret: a server can echo the request. */
   #preview(body: Uint8Array | string, secret: string | undefined): string {
     const s = typeof body === "string" ? body : new TextDecoder().decode(body);
-    return preview(this.#scrub(s, secret));
+    return preview(this.#scrub(withoutPrivate(s), secret));
   }
 
   async #apiKey(): Promise<ApiKey> {

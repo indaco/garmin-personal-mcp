@@ -555,6 +555,23 @@ describe("retries", () => {
     await expect(client().getBytes("/file")).rejects.toThrow("GET /file -> HTTP 406: nope");
   });
 
+  it("leaves personal details out of an error, and keeps its message", async () => {
+    const body = { message: "no", profile: { id: 11, fullName: "Ann Example" } };
+    mockFetch(tokenJson({ access_token: "tok" }), { status: 403, body: JSON.stringify(body) });
+    const error = await client()
+      .getJson("/x")
+      .catch((e: Error) => e.message);
+    expect(error).toBe('GET /x -> HTTP 403: {"message":"no"}');
+  });
+
+  it.each([200, 500])("shows nothing of damaged JSON with status %i", async (status) => {
+    mockFetch(tokenJson({ access_token: "tok" }), { status, body: ' {"fullName":"Ann Exam' });
+    const error = await client()
+      .getJson("/x")
+      .catch((e: Error) => e.message);
+    expect(error).toMatch(/: JSON that cannot be read$/);
+  });
+
   it("reports other errors with a body preview of 500 characters", async () => {
     mockFetch(tokenJson({ access_token: "tok" }), { status: 500, body: "e".repeat(600) });
     await expect(client().getJson("/x")).rejects.toThrow(
