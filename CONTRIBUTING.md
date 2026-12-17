@@ -129,6 +129,7 @@ Where each part of the server and the page is.
 | `scripts/demo-dashboard.mjs`         | writes the demo of the website in `dist-site/demo/`: sample data and the filled page |
 | `scripts/demo-gif.mjs`               | records `assets/dashboard.gif` and `assets/dashboard-chat.webp` from the demo data   |
 | `scripts/demo-stamp.mjs`             | the hash of the inputs of the demo images, in `assets/dashboard.gif.sha256`          |
+| `scripts/rerun-lost-job.mjs`         | starts the macOS job of CI again when GitHub had no runner for it                    |
 | `site/`                              | the project website: template, partials, styles, script and public files             |
 | `scripts/build-site.mjs`             | writes `dist-site/`: the website, with facts from code, README and `.changes/`       |
 
