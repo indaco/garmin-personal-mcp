@@ -186,6 +186,20 @@ const volumeLine = async (extra: object, hash = "") => {
 
 const namedRun = (start: string, km: number, name: string) => ({ ...kmRun(start, km), name });
 
+/** The value and all sub texts of the tile "HRV last night" of the Overview. */
+const overviewHrv = (hrv: unknown[]) =>
+  open(browser, pageFile({ data: { ...data, v: DASHBOARD_VERSION, hrv } })).then(
+    async ({ page, errors }) => {
+      const tile = page.locator("[data-id=kpis] .kpi", { hasText: "HRV last night" });
+      const out = {
+        value: await tile.locator(".kpi-value").textContent(),
+        subs: await tile.locator(".kpi-sub").allTextContents(),
+      };
+      expect(errors).toEqual([]);
+      return out;
+    },
+  );
+
 describe("overview widgets", () => {
   it("shows a tooltip on every chart", async () => {
     const { page, errors } = await open(browser, pageFile());
@@ -276,6 +290,22 @@ describe("overview widgets", () => {
       expect(s["Resting HR"][1]).toBe("from Oct 25");
       expect(s["HRV status"]).toEqual([]);
       expect(errors).toEqual([]);
+    });
+
+    it("says the date of an HRV value that is not from the last day, Overview", async () => {
+      const { value, subs } = await overviewHrv(oldHrv);
+      expect(value).not.toBe("n/a");
+      expect(subs.at(-1)).toBe("from Oct 24");
+    });
+
+    it("says no date for the HRV of the last day, Overview", async () => {
+      const { subs } = await overviewHrv(data.hrv);
+      expect(subs.length).toBeGreaterThan(0);
+      expect(subs.some((x) => x.startsWith("from"))).toBe(false);
+    });
+
+    it("has n/a and no line without HRV rows, Overview", async () => {
+      expect(await overviewHrv([])).toEqual({ value: "n/a", subs: [] });
     });
 
     it("does not say a date for a readiness value that the last day lacks", async () => {
