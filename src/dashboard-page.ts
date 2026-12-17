@@ -220,6 +220,9 @@ export class UnwritableBlockError extends Error {
 /** A block of the page that is not valid JSON or has the wrong shape; only a hand edit makes one. */
 class BadBlockError extends Error {}
 
+/** `readExisting` refused a year card: a file with a `garmin-data` block that is no dashboard page. */
+export class YearCardError extends Error {}
+
 /** The JSON text of a block value. A depth check before the write fails at one depth, so the real write is caught. */
 function jsonOf(block: Block, value: unknown, space?: number): string {
   try {
@@ -359,8 +362,15 @@ function serverOf(page: string): string {
   }
 }
 
+/** Whether the text is a year card: its data block starts with the key `card`, as `cardPage` writes it.
+ * A card edited by hand can have another form: this is accepted. */
+export function isYearCard(page: string): boolean {
+  return /\/\*\s*garmin-data:start\s*\*\/\s*\{\s*"card"\s*:/.test(page);
+}
+
 /** What the data block of a page says; undefined when the text is not a dashboard page. */
 export function pageInfo(page: string): { server: string; updated: unknown } | undefined {
+  if (isYearCard(page)) return undefined;
   try {
     const data = readBlock(page, "data");
     return isObject(data) ? { server: serverOf(page), updated: data.updated } : undefined;
@@ -1596,6 +1606,9 @@ export async function readExisting(target: string): Promise<string | undefined> 
     return undefined;
   }
   const page = await readFile(target, "utf8");
+  if (isYearCard(page)) {
+    throw new YearCardError(`${target} is a year card, not a dashboard page: it is left as it is`);
+  }
   if (!marker("data").test(page)) {
     throw new Error(
       `${target} is not a dashboard page (no garmin-data block): it is left as it is`,
