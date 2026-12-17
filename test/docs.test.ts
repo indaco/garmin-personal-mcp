@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LONG_RUN_SHARE_WARN } from "../src/analytics/running";
 import { yearSummary } from "../src/analytics/year";
@@ -665,6 +666,21 @@ describe("README and guide completeness", () => {
 
   it.each(variables)("lists the environment variable %s in the README table", (name) => {
     expect(readme).toMatch(new RegExp(`^\\| \`${name}\` +\\|`, "m"));
+  });
+
+  it("links only files that are in Git: an ignored one is only on this computer", () => {
+    const tracked = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n");
+    const folders = new Set(tracked.map((f) => posix.dirname(f)));
+    const gone = tracked
+      .filter((f) => f.endsWith(".md") && !f.startsWith(".changes/") && f !== "CHANGELOG.md")
+      .flatMap((f) =>
+        [...readFileSync(f, "utf8").matchAll(/\]\(([^)#\s]+)/g)]
+          .filter(([, to]) => !/^[a-z]+:|[<{]/.test(to))
+          .map(([, to]) => posix.join(posix.dirname(f), to).replace(/\/$/, ""))
+          .filter((to) => !tracked.includes(to) && !folders.has(to))
+          .map((to) => `${f} -> ${to}`),
+      );
+    expect(gone).toEqual([]);
   });
 
   it("indexes each guide page, and links no page that is gone", () => {
