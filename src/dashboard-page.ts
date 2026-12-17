@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { copyFile, readdir, readFile, rm, stat } from "node:fs/promises";
 import nodePath, { basename, dirname, join, resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -1432,16 +1432,34 @@ export class DashboardWriter {
   /** The page file: relative paths sit in the data dir; only .html files. */
   #target(path: string | undefined): string {
     const target = localTarget(this.dataDir, path);
-    const inside = () =>
-      inFolder(resolve(this.dataDir), target) &&
-      // a link in the folder can lead out of it
-      (!existsSync(target) || inFolder(realpathSync(this.dataDir), realpathSync(target)));
+    const inside = () => {
+      if (!inFolder(resolve(this.dataDir), target)) return false;
+      if (!existsSync(this.dataDir)) return true;
+      // a link in the folder can lead out of it: look at the nearest part that exists, also for a new file
+      let part = target;
+      while (!lstatExists(part)) part = dirname(part);
+      try {
+        return inFolder(realpathSync(this.dataDir), realpathSync(part));
+      } catch {
+        // a link to nothing
+        return false;
+      }
+    };
     if (this.insideOnly && !inside()) {
       throw new Error("The page must be in the data folder of the server");
     }
     return target;
   }
 }
+
+const lstatExists = (path: string): boolean => {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Whether `file` is in `folder` or below it. A name that only starts with "..", such as

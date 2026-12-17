@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -1821,10 +1822,10 @@ describe("inFolder", () => {
   });
 });
 
-const remote = (text: string, insideOnly = true) =>
+const remote = (text: string, insideOnly = true, folder = dir) =>
   new DashboardWriter(
     async () => JSON.stringify(data),
-    dir,
+    folder,
     async () => text,
     undefined,
     undefined,
@@ -1896,6 +1897,61 @@ describe("the size limit of a page that a remote app writes", () => {
     expect((await local.edit({ languages: { de: { title: "T" } } })).changed).toBe(true);
   });
 });
+
+describe.skipIf(process.platform === "win32")(
+  "a link in the data folder of a remote server",
+  () => {
+    let outside: string;
+    beforeEach(() => {
+      outside = mkdtempSync(join(tmpdir(), "outside-"));
+      symlinkSync(outside, join(dir, "linked"));
+    });
+    const refused = /must be in the data folder/;
+
+    it("is not followed to a new file, and no file is made outside", async () => {
+      await expect(remote(template).write({ path: "linked/new.html" })).rejects.toThrow(refused);
+      expect(readdirSync(outside)).toEqual([]);
+    });
+
+    it("is the nearest part that exists, also for a file in a folder that is not there", async () => {
+      await expect(remote(template).write({ path: "linked/deeper/new.html" })).rejects.toThrow(
+        refused,
+      );
+      expect(readdirSync(outside)).toEqual([]);
+    });
+
+    it("is refused when it leads to a file outside that does not exist", async () => {
+      symlinkSync(join(outside, "none.html"), join(dir, "gone.html"));
+      await expect(remote(template).write({ path: "gone.html" })).rejects.toThrow(refused);
+      expect(readdirSync(outside)).toEqual([]);
+    });
+
+    it("is followed on this computer, where the user can link as they like", async () => {
+      await remote(template, false).write({ path: "linked/new.html" });
+      expect(existsSync(join(outside, "new.html"))).toBe(true);
+    });
+
+    it("does not stop a new page in a folder or in a folder that is not there", async () => {
+      mkdirSync(join(dir, "sub"));
+      await remote(template).write({ path: "sub/new.html" });
+      await remote(template).write({ path: "none/new.html" });
+      expect(existsSync(join(dir, "sub", "new.html"))).toBe(true);
+      expect(existsSync(join(dir, "none", "new.html"))).toBe(true);
+    });
+
+    it("does not stop a data folder that is not there yet, or that is itself a link", async () => {
+      const gone = join(dir, "not-yet");
+      await remote(template, true, gone).write({ path: "new.html" });
+      expect(existsSync(join(gone, "new.html"))).toBe(true);
+      const real = join(dir, "real");
+      mkdirSync(real);
+      const via = join(dir, "via");
+      symlinkSync(real, via);
+      await remote(template, true, via).write({ path: "new.html" });
+      expect(existsSync(join(real, "new.html"))).toBe(true);
+    });
+  },
+);
 
 const codes = (n: number, first = "a") =>
   Object.fromEntries(
