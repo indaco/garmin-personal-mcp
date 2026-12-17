@@ -37,6 +37,8 @@ docker compose run --rm garmin setup
 
 The command shows the password one time only. Save it in your password manager.
 
+The first app can connect without more steps in the first hour after this command. For each app after that, the sign-in page shows a [command](#commands) to run.
+
 ## 3. Start the server
 
 ```bash
@@ -77,12 +79,15 @@ Delete this copy when you do not use the server any more.
 | Task                           | Command                                                     |
 | ------------------------------ | ----------------------------------------------------------- |
 | Show the log                   | `docker compose logs -f`                                    |
+| Allow one sign-in              | `docker compose exec garmin node dist/main.js allow <code>` |
 | List the apps that have access | `docker compose exec garmin node dist/main.js clients`      |
 | End the access of one app      | `docker compose exec garmin node dist/main.js revoke <id>`  |
 | End the access of all apps     | `docker compose exec garmin node dist/main.js revoke --all` |
 | Make a new password            | `docker compose run --rm garmin setup --force`              |
 
 A new password operates immediately, and ends the access of all apps.
+
+New sign-ins are closed by default. An app that has access continues to operate. When you connect an app, its sign-in page shows the `allow` command with a code. Run it only if you started the connection yourself. It lets in only that sign-in. A sign-in ends 10 minutes after you start the connection.
 
 ## Stop the server
 

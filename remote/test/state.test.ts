@@ -1,12 +1,31 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, expect, it } from "vitest";
-import { isPassword, readSecrets, setup, stateDir } from "../src/state.ts";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import {
+  allowSignIn,
+  closeSignIn,
+  isPassword,
+  isSignInOpen,
+  readSecrets,
+  setup,
+  stateDir,
+} from "../src/state.ts";
 
 let dir = "";
 beforeEach(() => {
   dir = join(mkdtempSync(join(tmpdir(), "state-")), "new");
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 it("keeps the state in the home folder, or where the owner says", () => {
@@ -30,6 +49,7 @@ it.skipIf(process.platform === "win32")("lets only the owner read the files", ()
   setup(dir);
   expect(statSync(dir).mode & 0o777).toBe(0o700);
   expect(statSync(join(dir, "secrets.json")).mode & 0o777).toBe(0o600);
+  expect(statSync(join(dir, "sign-in-until")).mode & 0o777).toBe(0o600);
 });
 
 it("does not replace a login by accident; --force replaces the password and the keys", () => {
@@ -46,4 +66,55 @@ it("does not replace a login by accident; --force replaces the password and the 
 
 it("says what to do before the first setup", () => {
   expect(() => readSecrets(dir)).toThrow('run "setup" first');
+});
+
+it("lets the first sign-in in for an hour after setup, and one sign-in for 10 minutes after allow", () => {
+  vi.useFakeTimers();
+  setup(dir);
+  vi.advanceTimersByTime(60 * 60_000 - 1);
+  expect(isSignInOpen(dir, "11111111")).toBe(true);
+  vi.advanceTimersByTime(1);
+  expect(isSignInOpen(dir, "11111111")).toBe(false);
+  allowSignIn(dir, "11111111");
+  vi.advanceTimersByTime(10 * 60_000 - 1);
+  expect(isSignInOpen(dir, "11111111")).toBe(true);
+  expect(isSignInOpen(dir, "22222222")).toBe(false);
+  vi.advanceTimersByTime(1);
+  expect(isSignInOpen(dir, "11111111")).toBe(false);
+  setup(dir, true);
+  expect(isSignInOpen(dir, "22222222")).toBe(true);
+  closeSignIn(dir);
+  expect(isSignInOpen(dir, "22222222")).toBe(false);
+});
+
+it("keeps the sign-in closed when the file does not say a near time and a sign-in", () => {
+  setup(dir);
+  const file = join(dir, "sign-in-until");
+  const soon = Date.now() + 60_000;
+  // the time far ahead: the clock went back, or somebody wrote it
+  const far = `${Date.now() + 2 * 3600_000} first`;
+  for (const text of ["", "0 first", "soon first", "Infinity first", far, `${soon}`, `${soon} `]) {
+    writeFileSync(file, text);
+    expect(isSignInOpen(dir, "11111111"), text).toBe(false);
+  }
+  // a server from before this function has no file
+  rmSync(file);
+  expect(isSignInOpen(dir, "11111111")).toBe(false);
+});
+
+it.skipIf(process.platform === "win32")("replaces a file that it cannot write", () => {
+  // `sudo ... allow` makes such a file: then "setup --force" must not stop after the new password
+  setup(dir);
+  chmodSync(join(dir, "sign-in-until"), 0o444);
+  // what an older write left must not stop it
+  writeFileSync(join(dir, "sign-in-until.new"), "", { mode: 0o444 });
+  const password = setup(dir, true);
+  expect(isPassword(password, readSecrets(dir))).toBe(true);
+  expect(isSignInOpen(dir, "11111111")).toBe(true);
+  expect(statSync(join(dir, "sign-in-until")).mode & 0o777).toBe(0o600);
+  expect(readdirSync(dir).toSorted()).toEqual([
+    "secrets.json",
+    "sign-in-until",
+    "sign-in-until.new",
+  ]);
 });

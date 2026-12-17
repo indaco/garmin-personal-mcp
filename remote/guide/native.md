@@ -27,6 +27,8 @@ node dist/main.js setup
 
 The command shows the password one time only. Save it in your password manager.
 
+The first app can connect without more steps in the first hour after this command. For each app after that, the sign-in page shows a [command](#commands) to run.
+
 ## 3. Start the server
 
 For the first test, use an empty key file. Then the server cannot get data from Garmin. Make sure that `GARMIN_PERSONAL_API_KEY` is not set, because the server uses it before the file.
@@ -59,12 +61,15 @@ The server now reads the key of your local server, `~/.config/garmin-mcp/api-key
 
 | Task                           | Command                           |
 | ------------------------------ | --------------------------------- |
+| Allow one sign-in              | `node dist/main.js allow <code>`  |
 | List the apps that have access | `node dist/main.js clients`       |
 | End the access of one app      | `node dist/main.js revoke <id>`   |
 | End the access of all apps     | `node dist/main.js revoke --all`  |
 | Make a new password            | `node dist/main.js setup --force` |
 
 A new password operates immediately, and ends the access of all apps.
+
+New sign-ins are closed by default. An app that has access continues to operate. When you connect an app, its sign-in page shows the `allow` command with a code. Run it only if you started the connection yourself. It lets in only that sign-in. A sign-in ends 10 minutes after you start the connection.
 
 ## Stop the server
 

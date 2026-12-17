@@ -27,6 +27,8 @@ on 16 December 2026.
 1. When the sign-in page of your server opens, make sure that it shows `chatgpt.com` two times. If it shows a different name, close the page.
 2. Enter the password that `setup` showed. Click **Give access**.
 
+If the page shows **New sign-ins are closed**, run the command of the page on your server. Then load the page again. A sign-in ends 10 minutes after it starts: if it ended, start again.
+
 ## 3. Do a test
 
 1. Start a new chat.

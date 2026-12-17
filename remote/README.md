@@ -58,7 +58,7 @@ You need Node.js 24 or later, pnpm, Docker, and a
 
 1. [Open a public address](guide/tailscale-funnel.md) with Tailscale Funnel. You do not need a domain.
 2. [Start the server](guide/docker.md) with Docker, or [without Docker](guide/native.md).
-3. [Connect Claude](guide/claude.md), and type the password that the server gave you.
+3. [Connect Claude](guide/claude.md) in the next hour, and type the password that the server gave you.
 
 To run the server all the time, first read [where to run it](guide/hosting.md).
 
@@ -73,13 +73,14 @@ To run the server all the time, first read [where to run it](guide/hosting.md).
 ## Good to know
 
 - **Layout**: to change the boards, ask your assistant. A change that you make in the chat is not saved.
+- **New sign-ins are closed by default**: only the first app can connect in the hour after `setup`. For each app after that, the sign-in page shows a command to run on your server. You cannot do this from the app on your phone.
 - **Sign-in links**: type your password only if you started the connection yourself. With a link from
   another person, you can give that person your data.
 - **Your disk**: the server does not encrypt your health data or your Garmin key.
   [Encrypt the disk](guide/hosting.md#rules-for-each-location) of the machine.
 - **Garmin limit**: the server makes at most 100 calls to Garmin in a minute. If a first download stops
   there, ask again after a minute.
-- **Sign in again**: access ends after 180 days, or after 30 days without use.
+- **Sign in again**: access ends after 180 days, or after 30 days without use. Then connect again, and run the command that the sign-in page shows.
 - **Many requests from strangers** can stop new sign-ins while they last. An app that has access
   continues.
 

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApp, KNOWN_CLIENTS, type Options } from "../src/app.ts";
-import { readSecrets, setup } from "../src/state.ts";
+import { allowSignIn, closeSignIn, isSignInOpen, readSecrets, setup } from "../src/state.ts";
 import { Store } from "../src/store.ts";
 import {
   Assistant,
@@ -16,6 +16,7 @@ import {
   CALLBACK,
   CHATGPT,
   CLAUDE,
+  codeOn,
   documentAt,
   ISSUER,
   RESOURCE,
@@ -36,7 +37,10 @@ const web = vi.fn(async (url: string | URL | Request) => documentAt(String(url))
 async function start(extra: Partial<Options> = {}): Promise<void> {
   store = new Store(dir);
   const secrets = () => readSecrets(dir);
-  server = createApp({ publicUrl: ISSUER, secrets, store, log, mcp, fetch: web, ...extra });
+  // open for each sign-in: the tests of the window use the real functions
+  const always = { signInOpen: () => true, closeOthers: () => {} };
+  const options = { publicUrl: ISSUER, secrets, ...always, store, log, mcp, fetch: web };
+  server = createApp({ ...options, ...extra });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   port = (server.address() as AddressInfo).port;
   claude = new Assistant(port, CLAUDE);
@@ -211,6 +215,114 @@ it("gives nothing for a wrong password; the right one then works", async () => {
   expect(new URL(at).searchParams.get("code")).toBeTruthy();
 });
 
+const realWindow = {
+  signInOpen: (code: string) => isSignInOpen(dir, code),
+  closeOthers: (code: string) => allowSignIn(dir, code),
+};
+async function startWithWindow(): Promise<void> {
+  await stop();
+  await start(realWindow);
+}
+
+it("gives nothing while new sign-ins are closed, also for the right password", async () => {
+  await startWithWindow();
+  closeSignIn(dir);
+  const { browser, path, answer } = await claude.openPage();
+  expect(answer.status).toBe(403);
+  expect(answer.headers["cache-control"]).toBe("no-store");
+  // a link from a stranger must not lead the owner to run the command
+  expect(answer.body.indexOf("Did you press Connect")).toBeLessThan(answer.body.indexOf(" allow "));
+  expect(answer.body).not.toContain("<form");
+  const right = await browser.go("POST", path, { password });
+  const wrong = await browser.go("POST", path, { password: "wrong" });
+  expect([right.status, right.headers.location]).toEqual([403, undefined]);
+  // the answer must not tell that a stolen password is correct
+  expect([wrong.status, wrong.body.length]).toEqual([403, right.body.length]);
+  expect(store.access()).toEqual([]);
+  expect(log).toHaveBeenCalledWith("sign-in refused: new sign-ins are closed");
+  // the owner runs the command: the same page then works
+  allowSignIn(dir, codeOn(answer.body));
+  expect((await browser.go("GET", path)).body).toContain("<form");
+  const { at } = await browser.follow(await browser.go("POST", path, { password }));
+  expect(new URL(at).searchParams.get("code")).toBeTruthy();
+});
+
+it("lets in only the sign-in that the owner allowed, not a thief who waits with the password", async () => {
+  await startWithWindow();
+  closeSignIn(dir);
+  const thief = await chatgpt.openPage();
+  const owner = await claude.openPage();
+  expect(codeOn(thief.answer.body)).not.toBe(codeOn(owner.answer.body));
+  allowSignIn(dir, codeOn(owner.answer.body));
+  expect((await thief.browser.go("GET", thief.path)).status).toBe(403);
+  expect((await thief.browser.go("POST", thief.path, { password })).status).toBe(403);
+  const r = await owner.browser.go("POST", owner.path, { password });
+  expect(r.status).toBe(303);
+  expect((await thief.browser.go("POST", thief.path, { password })).status).toBe(403);
+  expect(store.access().map((a) => a.client)).toEqual([CLAUDE]);
+});
+
+it("lets only one app in after setup, also when two send the password at the same time", async () => {
+  await startWithWindow();
+  const pages = [await claude.openPage(), await chatgpt.openPage()];
+  expect(pages.map((p) => p.answer.status)).toEqual([200, 200]);
+  const sent = pages.map((p) => p.browser.go("POST", p.path, { password }));
+  const statuses = (await Promise.all(sent)).map((r) => r.status);
+  expect(statuses.toSorted()).toEqual([303, 403]);
+  expect(store.access()).toHaveLength(1);
+});
+
+it.each([
+  ["a revoke", () => closeSignIn(dir)],
+  ["a new password", () => void setup(dir, true)],
+])("keeps no access that %s in another terminal did not see", async (_, meanwhile) => {
+  await stop();
+  // it comes after the password check, before the server saves the access
+  await start({ ...realWindow, closeOthers: meanwhile });
+  const { browser, path } = await claude.openPage();
+  expect((await browser.go("POST", path, { password })).status).toBe(403);
+  expect(store.access()).toEqual([]);
+});
+
+it("gives one access for a form that comes two times", async () => {
+  await startWithWindow();
+  const { browser, path } = await claude.openPage();
+  await browser.go("POST", path, { password });
+  const { at } = await browser.follow(await browser.go("POST", path, { password }));
+  const code = new URL(at).searchParams.get("code") ?? "";
+  expect((await claude.exchange(code)).status).toBe(200);
+  expect(store.access()).toHaveLength(1);
+});
+
+it("a wrong password does not use up the first sign-in", async () => {
+  await startWithWindow();
+  const { browser, path } = await claude.openPage();
+  expect((await browser.go("POST", path, { password: "wrong" })).status).toBe(401);
+  expect((await claude.connect(password)).status).toBe(200);
+});
+
+it("refuses the password when the sign-in closed after the page opened", async () => {
+  await startWithWindow();
+  const { browser, path, answer } = await claude.openPage();
+  expect(answer.status).toBe(200);
+  closeSignIn(dir);
+  expect((await browser.go("POST", path, { password })).status).toBe(403);
+  expect(store.access()).toEqual([]);
+});
+
+it("lets an app that has access continue while new sign-ins are closed", async () => {
+  await startWithWindow();
+  const first = await claude.connect(password);
+  closeSignIn(dir);
+  expect((await call(first.access_token)).status).toBe(200);
+  const second = await claude.refresh(first.refresh_token);
+  expect((await call(second.access_token)).status).toBe(200);
+  // also after a restart
+  await startWithWindow();
+  expect((await call(second.access_token)).status).toBe(200);
+  expect((await claude.openPage()).answer.status).toBe(403);
+});
+
 it("lets the owner in while a stranger tries passwords", async () => {
   const stranger = await claude.openPage();
   const seen: number[] = [];
@@ -343,9 +455,8 @@ it.each(["http://garmin.example", "https://garmin.example/x", "https://garmin.ex
   "does not start with the address %s",
   (publicUrl) => {
     const secrets = readSecrets(dir);
-    expect(() => createApp({ publicUrl, secrets: () => secrets, store, mcp })).toThrow(
-      /must be https/,
-    );
+    const options = { secrets: () => secrets, ...realWindow, store, mcp };
+    expect(() => createApp({ publicUrl, ...options })).toThrow(/must be https/);
   },
 );
 

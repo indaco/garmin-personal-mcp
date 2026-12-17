@@ -8,7 +8,7 @@ import { html } from "hono/html";
 import { NONCE, secureHeaders } from "hono/secure-headers";
 import { errors, Provider } from "oidc-provider";
 import { RateLimiterMemory } from "rate-limiter-flexible";
-import { isPassword, type Secrets } from "./state.ts";
+import { isPassword, type Secrets, signInCode } from "./state.ts";
 import type { Store } from "./store.ts";
 
 /** The client documents of claude.ai and ChatGPT: the only apps that can ask for access. */
@@ -25,6 +25,10 @@ export interface Options {
   publicUrl: string;
   /** Read again at each sign-in: a new password replaces the old one at once. */
   secrets: () => Secrets;
+  /** Read again at each step of a sign-in: whether the owner lets the one with this code in. */
+  signInOpen: (code: string) => boolean;
+  /** Lets no other sign-in in than the one with this code. */
+  closeOthers: (code: string) => void;
   store: Store;
   /** The MCP server. It gets only requests with a valid access token. */
   mcp: (request: Request) => Promise<Response>;
@@ -72,7 +76,7 @@ function sparing(get: typeof fetch): typeof fetch {
 }
 
 /** A page of the sign-in; `html` escapes each value. */
-const page = (c: Context<Env>, status: 200 | 400 | 401 | 429, body: unknown) =>
+const page = (c: Context<Env>, status: 200 | 400 | 401 | 403 | 429, body: unknown) =>
   c.html(
     html`<!doctype html>
       <html lang="en">
@@ -311,7 +315,7 @@ export function createApp(options: Options): Server {
   app.on(["GET", "POST"], "/sign-in/:uid", async (c) => {
     const { incoming, outgoing } = c.env;
     // finds the sign-in by its cookie, so the link alone does nothing in another browser
-    const { params, uid } = await provider.interactionDetails(incoming, outgoing);
+    const { params, uid, result: sent } = await provider.interactionDetails(incoming, outgoing);
     if (c.req.param("uid") !== uid) throw new Error("the sign-in and the cookie differ");
     const clientId = String(params.client_id);
     const show = (status: 200 | 401 | 429, error?: string) => {
@@ -350,21 +354,51 @@ export function createApp(options: Options): Server {
           </form>`,
       );
     };
-    if (c.req.method === "GET") return show(200);
+    const code = signInCode(uid);
+    const closed = () => {
+      logNoise("sign-in refused: new sign-ins are closed");
+      c.header("Cache-Control", "no-store");
+      return page(
+        c,
+        403,
+        html`<h1>New sign-ins are closed</h1>
+          <p>
+            <strong>Did you press Connect in your assistant a moment ago?</strong> If not, close
+            this page. A link from another person can give that person your data.
+          </p>
+          <p>If you did, run this command on your server:</p>
+          <dl>
+            <dt>With Docker</dt>
+            <dd><code>docker compose exec garmin node dist/main.js allow ${code}</code></dd>
+            <dt>Without Docker</dt>
+            <dd><code>node dist/main.js allow ${code}</code></dd>
+          </dl>
+          <p>Then <a href="${c.req.path}">load this page again</a>.</p>`,
+      );
+    };
+    if (c.req.method === "GET") return options.signInOpen(code) ? show(200) : closed();
     const { password } = await c.req.parseBody();
+    // before the password: a closed page must not tell if it is correct
+    if (!options.signInOpen(code)) return closed();
     // only a wrong password counts: a stranger who guesses cannot keep the owner out
     if (typeof password !== "string" || !isPassword(password, options.secrets())) {
       if (!(await guessAllowed())) return show(429, "Too many attempts. Wait a minute.");
       log("wrong password");
       return show(401, "The password is not correct.");
     }
+    // before the first await: of two sign-ins at the same time, only one passes
+    options.closeOthers(code);
     const grant = new provider.Grant({ accountId: "owner", clientId });
     grant.addOIDCScope("openid offline_access");
     grant.addResourceScope(resource, SCOPE);
-    const result = {
-      login: { accountId: "owner", remember: false },
-      consent: { grantId: await grant.save() },
-    };
+    // a form that comes two times gives one access
+    const grantId = sent?.consent?.grantId ?? (await grant.save());
+    // a "revoke" or a new password in the meantime did not see this access
+    if (!options.signInOpen(code) || !isPassword(password, options.secrets())) {
+      await store.adapter("Grant").destroy(grantId);
+      return closed();
+    }
+    const result = { login: { accountId: "owner", remember: false }, consent: { grantId } };
     log(`access given to ${clientId}`);
     await provider.interactionFinished(incoming, outgoing, result, {
       mergeWithLastSubmission: false,

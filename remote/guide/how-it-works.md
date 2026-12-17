@@ -18,9 +18,12 @@ Then delete the architecture.* files in this folder. -->
 
 1. The assistant calls the server without a token. The gate answers 401, and tells where the login is.
 2. The assistant opens the login in your browser. The login accepts only the apps on its list.
-3. You enter the password. The page shows which app asks for access.
-4. Your browser takes a code back to the assistant. The code works one time, for 60 seconds.
-5. The assistant exchanges the code for an access token and a refresh token.
+3. The login makes sure that you allowed this sign-in. The first one in the hour after `setup` is allowed. For each other one, the page shows a command with a code. You run it on the server.
+4. You enter the password. The page shows which app asks for access.
+5. Your browser takes a code back to the assistant. The code works one time, for 60 seconds.
+6. The assistant exchanges the code for an access token and a refresh token.
+
+Thus, after the first app signed in, a stolen password is not sufficient: its thief cannot run the command on your server.
 
 ## Each question
 

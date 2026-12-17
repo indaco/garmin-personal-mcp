@@ -145,13 +145,19 @@ export const authorizePath = (client = CLAUDE, extra: Record<string, string> = {
     ...extra,
   })}`;
 
+/** The code in the command that a closed sign-in page shows. */
+export const codeOn = (page: string): string => / allow ([0-9a-f]{8})</.exec(page)?.[1] ?? "";
+
 /** One of the two apps, connecting to the server on `port`. */
 export class Assistant {
   readonly port: number;
   readonly client: string;
-  constructor(port: number, client = CLAUDE) {
+  /** What the owner does with the code of a closed sign-in page. */
+  readonly allow?: (code: string) => void;
+  constructor(port: number, client = CLAUDE, allow?: (code: string) => void) {
     this.port = port;
     this.client = client;
+    this.allow = allow;
   }
 
   /** Opens the sign-in page. `at` is "" when the server sends the browser nowhere. */
@@ -163,7 +169,8 @@ export class Assistant {
   }
   /** Signs in with the password: the address that the app gets the code at. */
   async signIn(password: string): Promise<URL> {
-    const { browser, path } = await this.openPage();
+    const { browser, path, answer } = await this.openPage();
+    if (answer.status === 403) this.allow?.(codeOn(answer.body));
     const { at } = await browser.follow(await browser.go("POST", path, { password }));
     return new URL(at);
   }

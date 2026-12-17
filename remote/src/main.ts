@@ -2,13 +2,22 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
 import { createApp } from "./app.ts";
-import { readSecrets, setup, stateDir } from "./state.ts";
+import {
+  allowSignIn,
+  closeSignIn,
+  isSignInOpen,
+  readSecrets,
+  setup,
+  stateDir,
+  WINDOW,
+} from "./state.ts";
 import { Store } from "./store.ts";
 
 const HELP = `Usage: node dist/main.js <command>
 
-  setup [--force]       make the login password (shown one time)
+  setup [--force]       make the login password (shown one time), and allow one sign-in in 1 hour
   serve                 start the server
+  allow <code>          allow one sign-in for 10 minutes; its page shows the code
   clients               list the apps that have access
   revoke <id>|--all     end the access of one app or of all
 
@@ -44,6 +53,8 @@ function serve(): void {
   const server = createApp({
     publicUrl: env.GARMIN_REMOTE_URL,
     secrets,
+    signInOpen: (code) => isSignInOpen(dir, code),
+    closeOthers: (code) => allowSignIn(dir, code),
     store,
     mcp: garmin.fetch,
     clients: (env.GARMIN_REMOTE_CLIENTS ?? "")
@@ -72,14 +83,22 @@ try {
     // a new password ends every access that the old one gave
     if (existsSync(join(dir, "access.db"))) withStore((s) => s.revoke("--all"));
     console.log(
-      `Login password, shown only now. Save it in your password manager:\n\n  ${password}\n`,
+      `Login password, shown only now. Save it in your password manager:\n\n  ${password}\n\n` +
+        "Connect your first app in the next hour. For each app after it, the sign-in page shows a command to run.",
     );
   } else if (command === "serve") serve();
-  else if (command === "clients") {
+  else if (command === "allow") {
+    readSecrets(dir); // a clear message before "setup"
+    const code = (arg ?? "").toLowerCase();
+    if (!/^[0-9a-f]{8}$/.test(code)) throw new Error("Give the code that the sign-in page shows");
+    allowSignIn(dir, code);
+    console.log(`This sign-in is allowed, for at most ${WINDOW} minutes. Load its page again now.`);
+  } else if (command === "clients") {
     const list = withStore((s) => s.access());
     if (list.length === 0) console.log("No app has access.");
     else console.table(list);
   } else if (command === "revoke") {
+    closeSignIn(dir); // the password that gave this access must not give it again
     console.log(`Ended the access of ${withStore((s) => s.revoke(arg ?? ""))} app(s).`);
   } else {
     console.log(HELP);

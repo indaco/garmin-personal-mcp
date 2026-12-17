@@ -64,7 +64,7 @@ docker compose run --rm garmin setup
 docker compose up -d
 ```
 
-The first command shows the password one time only. Save it in your password manager.
+The first command shows the password one time only. Save it in your password manager. The first app can connect without more steps in the first hour after this command. For each app after that, the sign-in page shows a [command](docker.md#commands) to run.
 
 On your computer, open `https://garmin.example.com/health`. The page must show `ok`. The first certificate can take one minute. If the page does not open, look at the log of the proxy. For Traefik, replace `caddy` with `traefik`:
 

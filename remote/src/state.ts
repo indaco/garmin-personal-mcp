@@ -1,5 +1,13 @@
 import { createHash, generateKeyPairSync, randomBytes, timingSafeEqual } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { JWK } from "oidc-provider";
@@ -15,6 +23,14 @@ export const stateDir = (env: NodeJS.ProcessEnv = process.env): string =>
   env.GARMIN_REMOTE_STATE_DIR || join(homedir(), ".config", "garmin-mcp-remote");
 
 const file = (dir: string) => join(dir, "secrets.json");
+const windowFile = (dir: string) => join(dir, "sign-in-until");
+const MINUTE = 60_000;
+/** The window after `setup`: time to start the server and to connect the first app. */
+const FIRST_WINDOW = 60;
+/** The window after `allow`. The sign-in itself ends 10 minutes after its start, so this is the most. */
+export const WINDOW = 10;
+/** In place of a code after `setup`: the first sign-in that comes. */
+const FIRST = "first";
 const sha256 = (s: string) => createHash("sha256").update(s).digest();
 
 /** Makes the secrets and returns the login password, which is shown this one time. */
@@ -35,7 +51,30 @@ export function setup(dir: string, force = false): string {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(file(dir), JSON.stringify(secrets), { mode: 0o600 });
   chmodSync(file(dir), 0o600);
+  allowSignIn(dir, FIRST, FIRST_WINDOW);
   return password;
+}
+
+/** The code of one sign-in. The page shows it, and `allow` takes it. */
+export const signInCode = (uid: string): string => sha256(uid).toString("hex").slice(0, 8);
+
+/** Opens the window for the sign-in with this code only, or for the first one that comes. */
+export function allowSignIn(dir: string, code: string, minutes = WINDOW): void {
+  // a name of its own: the server and a command can write at the same time
+  const next = `${windowFile(dir)}.${randomBytes(6).toString("hex")}`;
+  writeFileSync(next, `${Date.now() + minutes * MINUTE} ${code}`, { mode: 0o600, flag: "wx" });
+  // a rename also replaces a file of another user, and the server never reads a half of it
+  renameSync(next, windowFile(dir));
+}
+
+export const closeSignIn = (dir: string): void => rmSync(windowFile(dir), { force: true });
+
+/** Whether this sign-in can go on. A missing or damaged file, or a time too far ahead, means no. */
+export function isSignInOpen(dir: string, code: string): boolean {
+  if (!existsSync(windowFile(dir))) return false;
+  const [until, allowed] = readFileSync(windowFile(dir), "utf8").split(" ");
+  const left = Number(until) - Date.now();
+  return left > 0 && left <= FIRST_WINDOW * MINUTE && (allowed === FIRST || allowed === code);
 }
 
 export function readSecrets(dir: string): Secrets {

@@ -46,6 +46,7 @@
 
 - **You host it**: the project runs no shared server and does not get your data. The person who controls the machine can read your key and your health data. The server does not encrypt them on the disk.
 - **Sign-in**: an app gets access only after you type the password on the sign-in page. `setup` makes a random password, shows it one time and keeps only its hash. `setup --force` makes a new password and ends the access of all apps.
+- **New sign-ins are closed by default**: the server lets in the first sign-in in the hour after `setup`. For each other sign-in, the page shows a code, and you run `allow <code>` on the server. It lets in only that sign-in, for at most 10 minutes. The page refuses each other password, also the correct one. Thus, after the first app signed in or the hour ended, a person with a stolen password also needs your server. `revoke` and `setup --force` end a permission that was not used. An app that has access continues to operate. If the clock of the server goes back, a permission that was not used can become valid again.
 - **Apps**: only the apps of claude.ai and ChatGPT can ask for access. You can add others with
   `GARMIN_REMOTE_CLIENTS`.
 - **Access of an app**: an access token is for this server only and is valid for one hour. A refresh token works one time, and a second use ends the access. The access ends after 180 days, or after 30 days without use. `clients` lists the apps, and `revoke` ends their access at once: the server refuses the next request, and it keeps no stream open. The server keeps only hashes of the tokens.
@@ -54,7 +55,7 @@
   `garmin-dashboard.html.<time>.bak` in the data folder. The copies of the last 10 changes stay, and the first copy of each of the last 7 days with a change. An app that makes more than 10 changes on one day can thus remove the work of that day, but not the page from before it. Changes on 7 different days can remove all the copies from before them. An app cannot read, restore or delete the copies directly: to go back, [copy the file yourself](remote/guide/problems.md#get-an-older-dashboard-back).
 - **Limits**: the server limits the size of the dashboard, its languages and its widgets, and the size of an answer from Garmin. It also limits the calls to Garmin, the calls of the apps, the wrong passwords and the requests to the public pages. Many requests from strangers can stop new sign-ins while they last.
 - **Network**: the server listens only on the same machine (`127.0.0.1`), or only to its proxy with `compose.caddy.yaml` or `compose.traefik.yaml`. It has no encryption of its own: use a tunnel or a proxy with HTTPS. Cloudflare Tunnel can read the traffic; Tailscale Funnel and your own proxy do not show it to another company.
-- **Sign-in links**: type the password only if you started the connection yourself. With a link from another person, you can give that person access to your data. The server cannot see the difference.
+- **Sign-in links**: type the password only if you started the connection yourself. With a link from another person, you can give that person access to your data. The server cannot see the difference. Run `allow` only for a connection that you started yourself, also when a page or a person asks you to.
 
 ## Reporting a Vulnerability
 
@@ -92,6 +93,7 @@ examples of problems in scope:
 For the remote server, also:
 
 - a person without the password gets access, or an app that is not on the list
+- the sign-in page accepts a password for a sign-in that was not allowed
 - an access continues after `revoke`, after `setup --force` or after its end date
 - a stranger or an app with access can stop the server, or fill its memory or its disk
 - an app with access gets the Garmin key, the Garmin token or the password, reads a file outside the data folder, or adds code to the dashboard page

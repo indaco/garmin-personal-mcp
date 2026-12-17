@@ -144,8 +144,8 @@ the MCP server. It is a preview and is not published. It needs Node.js 24 or lat
 | `src/remote.ts`       | the MCP server as one function, with the allowed tools and prompts. No login      |
 | `remote/src/app.ts`   | the HTTP server, the login (`oidc-provider`), the sign-in page and the token gate |
 | `remote/src/store.ts` | who has access: one SQLite file, with hashes in place of tokens                   |
-| `remote/src/state.ts` | the password and the keys, made by `setup`                                        |
-| `remote/src/main.ts`  | the commands: `setup`, `serve`, `clients`, `revoke`                               |
+| `remote/src/state.ts` | the password and the keys, made by `setup`, and the sign-in that can go on        |
+| `remote/src/main.ts`  | the commands: `setup`, `serve`, `allow`, `clients`, `revoke`                      |
 | `remote/test/`        | the unit tests, with the attacks on the login; `e2e/` runs the real commands      |
 | `remote/guide/`       | the guide for the people who run the server                                       |
 

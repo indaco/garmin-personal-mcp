@@ -1,4 +1,4 @@
-// Runs the commands as the owner does: setup, serve, clients and revoke, with the real MCP server behind
+// Runs the commands as the owner does: setup, serve, allow, clients and revoke, with the real MCP server behind
 // the login, a fake Garmin, a real MCP client, and the sign-in page in Chromium over HTTPS.
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -8,7 +8,7 @@ import { type AddressInfo, createServer as createTcp } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { type Browser, chromium } from "playwright-core";
+import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import {
   Assistant,
@@ -17,6 +17,7 @@ import {
   CHATGPT,
   CLAUDE,
   CLIENT_KEY,
+  codeOn,
   ISSUER,
   send,
 } from "../assistant.ts";
@@ -42,6 +43,9 @@ const listen = async (s: Server | ReturnType<typeof createTcp>): Promise<number>
 };
 const cli = (...args: string[]) =>
   spawnSync(process.execPath, [...NODE, "dist/main.js", ...args], { env, encoding: "utf8" });
+
+/** An app whose owner runs `allow` with the code on the closed page. */
+const app = (client = CLAUDE) => new Assistant(port, client, (code) => cli("allow", code));
 
 async function serve(): Promise<void> {
   server = spawn(process.execPath, [...NODE, "dist/main.js", "serve"], { env });
@@ -106,7 +110,9 @@ beforeAll(async () => {
   };
   const before = cli("serve");
   expect([before.status, before.stderr]).toEqual([1, 'No login yet: run "setup" first.\n']);
+  expect(cli("allow")).toMatchObject({ status: 1, stderr: 'No login yet: run "setup" first.\n' });
   const made = cli("setup");
+  expect(made.stdout).toContain("in the next hour");
   password = /^ {2}(\S{32})$/m.exec(made.stdout)?.[1] ?? "";
   expect(password).not.toBe("");
   await serve();
@@ -154,13 +160,29 @@ async function openSignIn(client: string) {
   return { page, problems, context };
 }
 
+/** Does what a closed sign-in page says: the command, then the link. */
+async function runCommandOf(page: Page): Promise<void> {
+  await expect.poll(() => page.locator("h1").textContent()).toBe("New sign-ins are closed");
+  expect(await page.getByLabel("Password").count()).toBe(0);
+  const command = (await page.locator("code").last().textContent()) ?? "";
+  const [node, file, ...args] = command.split(" ");
+  expect([node, file, args[0]]).toEqual(["node", "dist/main.js", "allow"]);
+  // the server runs, and does not start again
+  expect(cli(...args)).toMatchObject({ status: 0, stdout: expect.stringContaining("10 minutes") });
+  await page.getByRole("link", { name: "load this page again" }).click();
+  await expect.poll(() => page.getByLabel("Password").count()).toBe(1);
+}
+
 it.each([CLAUDE, CHATGPT])("signs in as %s in a browser, and uses the tools", async (client) => {
   const { page, problems, context } = await openSignIn(client);
+  // setup let the first app in; the second one needs the command that its page shows
+  if (client === CHATGPT) await runCommandOf(page);
   const host = new URL(client).host;
   await expect.poll(() => page.locator("dd").first().textContent()).toContain(host);
   // the style of the page must pass its own policy
   expect(await page.locator("button").evaluate((b) => getComputedStyle(b).minHeight)).toBe("44px");
-  expect(problems).toEqual([]);
+  // the browser also writes the 403 of a closed page to its console
+  expect(problems.filter((p) => !p.includes("403"))).toEqual([]);
   await page.getByLabel("Password").fill("wrong");
   await page.getByRole("button", { name: "Give access" }).click();
   await expect.poll(() => page.getByRole("alert").textContent()).toContain("not correct");
@@ -171,7 +193,7 @@ it.each([CLAUDE, CHATGPT])("signs in as %s in a browser, and uses the tools", as
   const code = new URL(page.url()).searchParams.get("code") ?? "";
   await context.close();
 
-  const tokens = await new Assistant(port, client).exchange(code);
+  const tokens = await app(client).exchange(code);
   expect(tokens, output).toMatchObject({ status: 200 });
   const { access_token } = tokens;
   const mcp = await connect(access_token);
@@ -185,7 +207,7 @@ it.each([CLAUDE, CHATGPT])("signs in as %s in a browser, and uses the tools", as
 });
 
 it("gives the dashboard and the year card for the chat", async () => {
-  const { access_token } = await new Assistant(port).connect(password);
+  const { access_token } = await app().connect(password);
   const mcp = await connect(access_token);
   for (const [name, uri] of [
     ["showDashboard", "ui://garmin-personal/dashboard.html"],
@@ -203,7 +225,7 @@ it("gives the dashboard and the year card for the chat", async () => {
 });
 
 it("makes a dashboard, changes it, and shows it in the chat after a restart", async () => {
-  const { access_token } = await new Assistant(port).connect(password);
+  const { access_token } = await app().connect(password);
   let mcp = await connect(access_token);
   const call = async (name: string, args: Record<string, unknown>) => {
     const r = await mcp.callTool({ name, arguments: args });
@@ -255,7 +277,7 @@ it("makes a dashboard, changes it, and shows it in the chat after a restart", as
 });
 
 it("reads no file outside the data folder", async () => {
-  const { access_token } = await new Assistant(port).connect(password);
+  const { access_token } = await app().connect(password);
   const mcp = await connect(access_token);
   const r = await mcp.callTool({ name: "showDashboard", arguments: { path: "/etc/x.html" } });
   expect(r.isError).toBe(true);
@@ -264,8 +286,8 @@ it("reads no file outside the data folder", async () => {
 });
 
 it("lists the access and ends it from another terminal, while the server runs", async () => {
-  const app = new Assistant(port, CHATGPT);
-  const { access_token, refresh_token } = await app.connect(password);
+  const chatgpt = app(CHATGPT);
+  const { access_token, refresh_token } = await chatgpt.connect(password);
   const list = cli("clients").stdout;
   expect(list).toContain(CHATGPT);
   expect(cli("revoke", "nonsense")).toMatchObject({ status: 1 });
@@ -273,11 +295,11 @@ it("lists the access and ends it from another terminal, while the server runs", 
   expect(cli("clients").stdout).toBe("No app has access.\n");
   const headers = { authorization: `Bearer ${access_token}` };
   expect((await send(port, "POST", "/mcp", "{}", headers)).status).toBe(401);
-  expect((await app.refresh(refresh_token)).error).toBe("invalid_grant");
+  expect((await chatgpt.refresh(refresh_token)).error).toBe("invalid_grant");
 });
 
 it("keeps the access after a restart, and stops cleanly", async () => {
-  const { access_token } = await new Assistant(port).connect(password);
+  const { access_token } = await app().connect(password);
   expect(await stop()).toBe(0);
   await serve();
   const mcp = await connect(access_token);
@@ -287,14 +309,32 @@ it("keeps the access after a restart, and stops cleanly", async () => {
 
 it("a new password ends every access, and replaces the old one without a restart", async () => {
   const old = password;
-  const { access_token } = await new Assistant(port).connect(old);
+  const { access_token } = await app().connect(old);
   expect(cli("setup").status).toBe(1);
   password = /^ {2}(\S{32})$/m.exec(cli("setup", "--force").stdout)?.[1] ?? "";
   const headers = { authorization: `Bearer ${access_token}` };
   expect((await send(port, "POST", "/mcp", "{}", headers)).status).toBe(401);
-  const { browser: b, path } = await new Assistant(port).openPage();
+  const { browser: b, path } = await app().openPage();
   expect((await b.go("POST", path, { password: old })).status).toBe(401);
-  expect((await new Assistant(port).connect(password)).status).toBe(200);
+  expect((await app().connect(password)).status).toBe(200);
+});
+
+it("a revoke also closes the sign-in that the owner allowed", async () => {
+  const { path, browser: b, answer } = await app().openPage();
+  expect(answer.status).toBe(403);
+  cli("allow", codeOn(answer.body));
+  expect((await b.go("GET", path)).status).toBe(200);
+  cli("revoke", "--all");
+  expect((await b.go("POST", path, { password })).status).toBe(403);
+});
+
+it("needs the code of one sign-in", () => {
+  for (const code of [[], ["first"], ["1234567"], ["../../xx"]]) {
+    expect(cli("allow", ...code)).toMatchObject({
+      status: 1,
+      stderr: "Give the code that the sign-in page shows\n",
+    });
+  }
 });
 
 it("listens on this machine only", () => {
