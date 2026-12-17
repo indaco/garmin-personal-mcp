@@ -8,6 +8,7 @@ import { html } from "hono/html";
 import { NONCE, secureHeaders } from "hono/secure-headers";
 import { errors, Provider } from "oidc-provider";
 import { RateLimiterMemory } from "rate-limiter-flexible";
+import { signInPage, warning } from "./page.ts";
 import { isPassword, type Secrets, signInCode } from "./state.ts";
 import type { Store } from "./store.ts";
 
@@ -75,54 +76,9 @@ function sparing(get: typeof fetch): typeof fetch {
   };
 }
 
-/** A page of the sign-in; `html` escapes each value. */
+/** A page of the sign-in, with the nonce that its style needs. */
 const page = (c: Context<Env>, status: 200 | 400 | 401 | 403 | 429, body: unknown) =>
-  c.html(
-    html`<!doctype html>
-      <html lang="en">
-        <head>
-          <meta charset="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1" />
-          <title>Garmin sign-in</title>
-          <style nonce="${c.get("secureHeadersNonce")}">
-            :root {
-              color-scheme: light dark;
-            }
-            body {
-              font:
-                17px/1.5 system-ui,
-                sans-serif;
-              max-width: 27rem;
-              margin: 8vh auto;
-              padding: 0 1rem;
-            }
-            input,
-            button {
-              display: block;
-              box-sizing: border-box;
-              width: 100%;
-              min-height: 44px;
-              padding: 0.6rem;
-              margin: 0.4rem 0 1rem;
-              font: inherit;
-            }
-            button,
-            dt,
-            [role="alert"] {
-              font-weight: 600;
-            }
-            dd {
-              margin: 0 0 0.8rem;
-              overflow-wrap: anywhere;
-            }
-          </style>
-        </head>
-        <body>
-          <main>${body}</main>
-        </body>
-      </html>`,
-    status,
-  );
+  c.html(signInPage(body, c.get("secureHeadersNonce")), status);
 
 /** The login server and the gate in front of the MCP server. */
 export function createApp(options: Options): Server {
@@ -232,7 +188,7 @@ export function createApp(options: Options): Server {
       c,
       400,
       html`<h1>This did not work</h1>
-        <p>Start again from your assistant.</p>`,
+        <p class="field slate">Start again from your assistant.</p>`,
     );
   });
   app.get("/health", (c) => c.text("ok"));
@@ -325,35 +281,41 @@ export function createApp(options: Options): Server {
       return page(
         c,
         status,
-        html`<h1>Give access to your Garmin data?</h1>
-          ${error ? html`<p role="alert">${error}</p>` : ""}
-          <dl>
-            <dt>App</dt>
-            <dd>${new URL(clientId).host}</dd>
-            <dt>You go back to</dt>
-            <dd>${new URL(String(params.redirect_uri)).host}</dd>
-            <dt>It can</dt>
-            <dd>
-              read your activities, sleep, heart rate and other health data, and change the
-              dashboard that this server keeps. It cannot change anything in Garmin.
-            </dd>
-          </dl>
-          <p>
-            <strong>Continue only if you pressed Connect in your assistant a moment ago.</strong>
-            A link from another person can give that person your data.
-          </p>
-          <form method="post">
-            <label for="password">Password from <code>setup</code></label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autocomplete="current-password"
-              required
-              autofocus
-            />
-            <button>Give access</button>
-          </form>`,
+        html`<div class="lead">
+            <h1>Give access to your Garmin data?</h1>
+            <dl>
+              <dt>App</dt>
+              <dd>${new URL(clientId).host}</dd>
+              <dt>You go back to</dt>
+              <dd>${new URL(String(params.redirect_uri)).host}</dd>
+              <dt>It can</dt>
+              <dd>
+                read your activities, sleep, heart rate and other health data, and change the
+                dashboard that this server keeps. It cannot change anything in Garmin.
+              </dd>
+            </dl>
+          </div>
+          <div class="side">
+            <p class="field amber">
+              <strong>Continue only if you pressed Connect in your assistant a moment ago.</strong>
+              A link from another person can give that person your data.
+            </p>
+            <form class="field sky" method="post">
+              ${error ? html`<p id="error" role="alert">${warning}${error}</p>` : ""}
+              <label for="password">Password from <code>setup</code></label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                ${error ? html`aria-describedby="error"` : ""}
+                ${status === 401 ? html`aria-invalid="true"` : ""}
+                required
+                autofocus
+              />
+              <button>Give access</button>
+            </form>
+          </div>`,
       );
     };
     const code = signInCode(uid);
@@ -363,19 +325,21 @@ export function createApp(options: Options): Server {
       return page(
         c,
         403,
-        html`<h1>New sign-ins are closed</h1>
-          <p>
-            <strong>Did you press Connect in your assistant a moment ago?</strong> If not, close
-            this page. A link from another person can give that person your data.
-          </p>
-          <p>If you did, run this command on your server:</p>
-          <dl>
-            <dt>With Docker</dt>
-            <dd><code>docker compose exec garmin node dist/main.js allow ${code}</code></dd>
-            <dt>Without Docker</dt>
-            <dd><code>node dist/main.js allow ${code}</code></dd>
-          </dl>
-          <p>Then <a href="${c.req.path}">load this page again</a>.</p>`,
+        html`<div class="lead">
+            <h1>New <span class="keep">sign-ins</span> are closed</h1>
+            <p class="field amber">
+              <strong>Did you press Connect in your assistant a moment ago?</strong> If not, close
+              this page. A link from another person can give that person your data.
+            </p>
+          </div>
+          <div class="field slate">
+            <p>If you did, run this command on your server:</p>
+            <h2>With Docker</h2>
+            <code class="command">docker compose exec garmin node dist/main.js allow ${code}</code>
+            <h2>Without Docker</h2>
+            <code class="command">node dist/main.js allow ${code}</code>
+            <a class="next" href="${c.req.path}">Then load this page again</a>
+          </div>`,
       );
     };
     if (!sentForm) return options.signInOpen(code) ? show(200) : closed();

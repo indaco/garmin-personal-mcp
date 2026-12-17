@@ -166,10 +166,19 @@ async function openSignIn(client: string) {
   return { page, problems, context };
 }
 
+/** Nothing is wider than a small phone. */
+async function noSideScroll(page: Page): Promise<void> {
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(320);
+  if (size) await page.setViewportSize(size);
+}
+
 /** Does what a closed sign-in page says: the command, then the link. */
 async function runCommandOf(page: Page): Promise<void> {
   await expect.poll(() => page.locator("h1").textContent()).toBe("New sign-ins are closed");
   expect(await page.getByLabel("Password").count()).toBe(0);
+  await noSideScroll(page);
   const command = (await page.locator("code").last().textContent()) ?? "";
   const [node, file, ...args] = command.split(" ");
   expect([node, file, args[0]]).toEqual(["node", "dist/main.js", "allow"]);
@@ -179,6 +188,24 @@ async function runCommandOf(page: Page): Promise<void> {
   await expect.poll(() => page.getByLabel("Password").count()).toBe(1);
 }
 
+it("shows its pages in the dark theme, on a small phone, and with a very long name", async () => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, colorScheme: "dark" });
+  const page = await context.newPage();
+  const answer = await page.goto(`${ISSUER}/sign-in/none`);
+  expect(answer?.status()).toBe(400);
+  expect(await page.locator("h1").textContent()).toBe("This did not work");
+  const background = () => page.evaluate("getComputedStyle(document.body).backgroundColor");
+  expect(await background()).toBe("rgb(14, 18, 23)");
+  await noSideScroll(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  expect(await background()).toBe("rgb(255, 255, 255)");
+  await page
+    .locator("main")
+    .evaluate((main) => (main.innerHTML = `<dl><dt>App</dt><dd>${"a".repeat(250)}</dd></dl>`));
+  await noSideScroll(page);
+  await context.close();
+});
+
 it.each([CLAUDE, CHATGPT])("signs in as %s in a browser, and uses the tools", async (client) => {
   const { page, problems, context } = await openSignIn(client);
   // setup let the first app in; the second one needs the command that its page shows
@@ -186,12 +213,15 @@ it.each([CLAUDE, CHATGPT])("signs in as %s in a browser, and uses the tools", as
   const host = new URL(client).host;
   await expect.poll(() => page.locator("dd").first().textContent()).toContain(host);
   // the style of the page must pass its own policy
-  expect(await page.locator("button").evaluate((b) => getComputedStyle(b).minHeight)).toBe("44px");
+  expect(await page.locator("button").evaluate((b) => getComputedStyle(b).minHeight)).toBe("56px");
+  // also on a small phone, and with the long commands of a closed page
+  await noSideScroll(page);
   // the browser also writes the 403 of a closed page to its console
   expect(problems.filter((p) => !p.includes("403"))).toEqual([]);
   await page.getByLabel("Password").fill("wrong");
   await page.getByRole("button", { name: "Give access" }).click();
   await expect.poll(() => page.getByRole("alert").textContent()).toContain("not correct");
+  await noSideScroll(page);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Give access" }).click();
   await page.waitForURL(`${CALLBACK[client]}**`);

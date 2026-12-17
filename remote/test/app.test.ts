@@ -245,6 +245,10 @@ it("gives nothing for a wrong password; the right one then works", async () => {
     const r = await browser.go("POST", path, form);
     expect(r.status).toBe(401);
     expect(r.body).toContain("not correct");
+    // a screen reader says the reason at the field
+    expect(r.body).toContain('id="error" role="alert"');
+    expect(r.body).toContain('aria-describedby="error"');
+    expect(r.body).toContain('aria-invalid="true"');
     expect(r.headers.location).toBeUndefined();
   }
   expect(store.access()).toEqual([]);
@@ -402,6 +406,8 @@ it("lets the owner in while a stranger tries passwords", async () => {
   for (let i = 0; i < 20; i++) {
     const r = await stranger.browser.go("POST", stranger.path, { password: "guess" });
     seen.push(r.status);
+    // the password can be correct: the page did not look at it
+    if (r.status === 429) expect(r.body).not.toContain('aria-invalid="true"');
   }
   expect(seen).toEqual([...Array(10).fill(401), ...Array(10).fill(429)]);
   expect((await claude.connect(password)).status).toBe(200);
@@ -440,10 +446,67 @@ it("asks for the password again in a browser that signed in before", async () =>
   expect(answer.body).toContain('type="password"');
 });
 
+it("shows each page of the sign-in with a style that its policy lets in", async () => {
+  await startWithWindow();
+  const { browser, path, answer: form } = await claude.openPage();
+  const wrong = await browser.go("POST", path, { password: "guess" });
+  const failed = await browser.go("GET", "/sign-in/another");
+  closeSignIn(dir);
+  const { answer: closed } = await chatgpt.openPage();
+  const pages = [form, wrong, failed, closed];
+  expect(pages.map((p) => p.status)).toEqual([200, 401, 400, 403]);
+  const nonces = pages.map((p) => {
+    const nonce = /<style nonce="([^"]+)">/.exec(p.body)?.[1];
+    expect(p.headers["content-security-policy"]).toContain(`style-src 'nonce-${nonce}'`);
+    return nonce;
+  });
+  // a nonce that comes again protects nothing
+  expect(new Set(nonces).size).toBe(4);
+  for (const { body } of pages) {
+    expect(body.match(/<h1>/g)).toHaveLength(1);
+    expect(body).not.toMatch(/\sstyle=|undefined|\[object/);
+    const classes = [...body.matchAll(/ class="([^"]+)"/g)].flatMap((m) => m[1].split(" "));
+    for (const name of new Set(classes))
+      expect(body, name).toMatch(new RegExp(`\\.${name}\\b.*[{,]`));
+  }
+});
+
+it("never shows what a person typed, nor what a link says", async () => {
+  const { browser, path } = await claude.openPage();
+  const typed = "my-secret<script>x</script>";
+  const wrong = await browser.go("POST", path, { password: typed });
+  const link = await browser.go("GET", `${path}?error=%3Cscript%3Ex%3C/script%3E-from-a-link`);
+  const other = await browser.go("GET", "/sign-in/%3Cscript%3Ex%3C%2Fscript%3E");
+  expect([wrong.status, link.status, other.status]).toEqual([401, 200, 400]);
+  for (const { body } of [wrong, link, other]) {
+    expect(body).not.toMatch(/<script|my-secret|from-a-link/);
+    expect(body).not.toContain(password);
+  }
+  expect(JSON.stringify(log.mock.calls)).not.toContain("my-secret");
+});
+
+it("shows the warning about a link from another person before the password", async () => {
+  const { answer } = await claude.openPage();
+  const warning = answer.body.indexOf("Continue only if you pressed Connect");
+  expect(warning).toBeGreaterThan(-1);
+  expect(warning).toBeLessThan(answer.body.indexOf("<form"));
+  // no error before the first try
+  expect(answer.body).not.toMatch(/role="alert">|aria-describedby/);
+});
+
 it("names the app and the return address on a page that no site can frame or cache", async () => {
   const { answer } = await chatgpt.openPage();
   expect(answer.body.match(/<dd>\s*chatgpt\.com\s*<\/dd>/g)).toHaveLength(2);
-  expect(answer.headers["content-security-policy"]).toMatch(/default-src 'none'.*frame-ancestors/);
+  const policy = answer.headers["content-security-policy"];
+  expect(String(policy).split(/; ?/).filter(Boolean)).toEqual([
+    "default-src 'none'",
+    expect.stringMatching(/^style-src 'nonce-[\w+/=-]{16,}'$/),
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+  ]);
+  expect(answer.headers["referrer-policy"]).toBe("same-origin");
+  // the form goes to the address of this page, and to no other
+  expect(answer.body.match(/<form[^>]*>/g)).toEqual(['<form class="field sky" method="post">']);
   expect(answer.headers["x-frame-options"]).toBe("DENY");
   expect(answer.headers["cache-control"]).toBe("no-store");
 });
