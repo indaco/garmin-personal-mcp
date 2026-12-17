@@ -1,0 +1,4 @@
+# A pull request uploads only the reports of the jobs that it runs: the other flag keeps its last numbers.
+flag_management:
+  default_rules:
+    carryforward: true

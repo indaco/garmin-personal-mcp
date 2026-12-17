@@ -112,7 +112,7 @@ jobs:
           npm pack --dry-run --json | node -e '
             const files = JSON.parse(require("fs").readFileSync(0, "utf8"))[0].files.map((f) => f.path);
             const allowed = ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "package.json"];
-            const extra = files.filter((p) => !/^(dist|prompts)\//.test(p) && !allowed.includes(p));
+            const extra = files.filter((p) => !/^(dist|prompts|types)\//.test(p) && !allowed.includes(p));
             if (extra.length) { console.error("unexpected files in the package:", extra); process.exit(1); }
             if (!files.includes("dist/dashboard.html")) { console.error("the dashboard template is missing"); process.exit(1); }
             console.log(`${files.length} files in the package`);
@@ -246,10 +246,175 @@ jobs:
         # E2E_SCHEDULE makes a real scheduled task on Windows, and deletes it
         run: E2E_SECOND_USER=1 E2E_SCHEDULE=1 E2E_PTY="$RUNNER_TEMP/pty/node_modules/node-pty" pnpm test:e2e
 
-  # After every job of ci.yml passes. It can publish, so it runs no third-party action, no dependency install and no repo script.
+  # The remote job of ci.yml, then the Docker image, as one file for both processors. It cannot publish.
+  image:
+    name: Build the Docker image
+    needs: tag-validate
+    runs-on: ubuntu-24.04
+    outputs:
+      sha256: ${{ steps.image.outputs.sha256 }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      # the Node version of the image; a release builds from scratch: no cache in a job of the release
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build && pnpm -C remote build
+
+      - name: License notices match the bundle
+        run: git diff --exit-code THIRD-PARTY-NOTICES.md remote/THIRD-PARTY-NOTICES.md
+
+      - name: Typecheck
+        run: pnpm -C remote typecheck
+
+      - name: Test with coverage
+        run: pnpm -C remote test:coverage
+
+      - name: Install the Chromium headless shell
+        run: pnpm -C remote exec playwright-core install --only-shell chromium
+
+      - name: End-to-end test
+        run: pnpm -C remote test:e2e
+
+      - name: Build the image
+        id: image
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          # the default builder cannot build for two processors
+          docker buildx create --use
+          docker buildx build --pull --provenance=false --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.version=${TAG_NAME#v}" \
+            --output type=oci,dest=out/image.tar -f remote/Dockerfile .
+          echo "sha256=$(sha256sum out/image.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      # the file that the publish-image job gets, not another build
+      - name: Test the image
+        run: |
+          skopeo copy oci-archive:out/image.tar docker-daemon:garmin-personal-mcp-remote:latest
+          remote/test/image.sh
+
+      # the runner for ARM has no skopeo: it gets its half of the same file in the format of Docker
+      - name: Take out the ARM half
+        run: |
+          skopeo copy --override-arch arm64 oci-archive:out/image.tar \
+            docker-archive:out/arm64.tar:garmin-personal-mcp-remote:latest
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image
+          path: out/image.tar
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: image-arm64
+          path: out/arm64.tar
+          if-no-files-found: error
+          retention-days: 7
+
+  image-arm64:
+    name: Test the Docker image on ARM
+    needs: image
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: image-arm64
+          path: out
+
+      - name: Test the image
+        run: |
+          docker load -i out/arm64.tar
+          [ "$(docker image inspect -f '{{.Architecture}}' garmin-personal-mcp-remote)" = arm64 ]
+          remote/test/image.sh
+
+  # The remote server has no npm package: this image is its release. It goes before npm: when the registry
+  # gives an error, nothing is published. As the publish job, it runs no third-party action and no repo
+  # script; skopeo is on the runner.
+  publish-image:
+    name: Publish the Docker image
+    needs: [build, check, os, image, image-arm64]
+    runs-on: ubuntu-24.04
+    environment:
+      name: Release
+    permissions:
+      packages: write # pushes to ghcr.io
+      id-token: write # signs the proof of the build
+      attestations: write # saves it
+    env:
+      IMAGE: ghcr.io/indaco/garmin-personal-mcp-remote
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+          path: out
+
+      - name: Push
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ needs.image.outputs.sha256 }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG_NAME#v}"
+          echo "${SHA256:?}  out/image.tar" | sha256sum -c -
+          digest_of() { skopeo inspect --raw "$1" | sha256sum | cut -d' ' -f1; }
+          digest="$(digest_of oci-archive:out/image.tar)"
+          printenv GH_TOKEN | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+          # the version goes last: when it is there, all is done, and a re-run of an old tag does not move latest
+          if error="$(skopeo inspect --raw "docker://$IMAGE:$version" 2>&1 >/dev/null)"; then
+            echo "$version is already published"
+          elif ! grep -qiE 'manifest unknown|name unknown' <<<"$error"; then
+            # a registry that does not answer says nothing about the version: do not replace it
+            echo "::error::cannot tell if $version is published: $error"
+            exit 1
+          else
+            skopeo copy --all --preserve-digests oci-archive:out/image.tar "docker://$IMAGE:latest"
+            skopeo copy --all --preserve-digests oci-archive:out/image.tar "docker://$IMAGE:$version"
+          fi
+          # a published version is never replaced, and this run signs only what it built
+          if [ "$(digest_of "docker://$IMAGE:$version")" = "$digest" ]; then
+            echo "digest=sha256:$digest" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$version on ghcr.io is from another run: it stays as it is"
+          fi
+
+      - name: Sign the proof of the build
+        if: steps.push.outputs.digest != ''
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+
+  # After every job of ci.yml passes and the image is published. It can publish, so it runs no third-party action, no dependency install and no repo script.
   publish:
     name: Publish to npm
-    needs: [build, check, os]
+    needs: [build, publish-image]
     runs-on: ubuntu-24.04
     environment:
       name: Release

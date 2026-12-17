@@ -1,5 +1,9 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { jobsFor } from "../scripts/ci-jobs.mjs";
 
 /**
  * The text of the release gate. A workflow cannot run in a test, but a release must not publish
@@ -18,7 +22,8 @@ function job(lines: string[], name: string): string[] {
   return lines.slice(start, end === -1 ? undefined : end);
 }
 
-const steps = (j: string[]) => j.filter((l) => /^\s+(- name:|- uses:|run:|if:|shell:)/.test(l));
+/** The lines of the steps; the `if` of the job itself has 4 spaces, and only ci.yml has one. */
+const steps = (j: string[]) => j.filter((l) => /^\s{6,}(- name:|- uses:|run:|if:|shell:)/.test(l));
 
 const exclude = (j: string[]) => j.filter((l) => /^\s+(exclude:|- \{ os:)/.test(l));
 
@@ -28,13 +33,136 @@ const releaseOs = job(release, "os");
 const ciOs = job(ci, "os");
 
 describe("release workflow", () => {
-  it("publishes only after the build, the check and the os jobs", () => {
-    expect(job(release, "publish")).toContain("    needs: [build, check, os]");
+  it("publishes only after every check, also those of the remote server", () => {
+    const checks = "    needs: [build, check, os, image, image-arm64]";
+    expect(job(release, "publish-image")).toContain(checks);
+    // npm last: an error of the image registry stops the release before anything is published
+    expect(job(release, "publish")).toContain("    needs: [build, publish-image]");
+    expect(job(release, "release-notes")).toContain("    needs: publish");
+  });
+
+  it("runs each command of the remote job of ci.yml before it builds the image", () => {
+    const image = job(release, "image").join("\n");
+    const names = job(ci, "remote").flatMap((l) => /^ {6}- name: (.+)$/.exec(l)?.[1] ?? []);
+    const only = new Set(["Upload coverage to Codecov", "Docker image"]);
+    for (const name of names.filter((n) => !only.has(n))) {
+      expect(image).toContain(`- name: ${name}\n`);
+    }
+    expect(names.length).toBeGreaterThan(only.size + 5);
+    expect(image.indexOf("test:e2e")).toBeLessThan(image.indexOf("buildx build"));
+    expect(image).toContain("remote/test/image.sh");
+    expect(job(ci, "remote").join("\n")).toContain("test/image.sh");
+  });
+
+  it("names each job whose output a job reads: without it the output is empty", () => {
+    const names = release.flatMap((l) => /^ {2}([\w-]+):$/.exec(l)?.[1] ?? []);
+    const readers = names.slice(names.indexOf("tag-validate")).flatMap((name) => {
+      const text = job(release, name).join("\n");
+      const needs = /^ {4}needs: (.+)$/m.exec(text)?.[1] ?? "";
+      return [...text.matchAll(/needs\.([\w-]+)\.outputs/g)].map((m) => {
+        expect(needs.match(/[\w-]+/g), name).toContain(m[1]);
+        return name;
+      });
+    });
+    expect(readers).toContain("publish");
+  });
+
+  it("builds the image without the right to publish", () => {
+    const image = job(release, "image").join("\n");
+    expect(image).not.toMatch(/: write|environment:|secrets\.|github\.token|cache: pnpm/);
+    expect(image).toContain("      contents: read");
+  });
+
+  it("publishes only the image that the image job tested, with no code of the project", () => {
+    expect(job(release, "image")).toContain("      sha256: ${{ steps.image.outputs.sha256 }}");
+    const lines = job(release, "publish-image");
+    expect(lines).toContain("          SHA256: ${{ needs.image.outputs.sha256 }}");
+    const text = lines.join("\n");
+    expect(text).not.toMatch(/actions\/checkout|pnpm|npm |docker build|buildx/);
+    const uses = lines.flatMap((l) => /uses: (.+)$/.exec(l)?.[1] ?? []);
+    expect(uses.every((u) => u.startsWith("actions/"))).toBe(true);
+    const check = text.indexOf("sha256sum -c -");
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(text.indexOf("skopeo login"));
+    // the version is the sign that all is done, so it goes after latest
+    expect(text.indexOf('$IMAGE:latest"')).toBeLessThan(
+      text.lastIndexOf('image.tar "docker://$IMAGE:$version"'),
+    );
+  });
+
+  it("starts the ARM half of the same image file before a job publishes it", () => {
+    const image = job(release, "image").join("\n");
+    expect(image).toContain("--override-arch arm64 oci-archive:out/image.tar");
+    const arm = job(release, "image-arm64");
+    expect(arm).toContain("    needs: image");
+    expect(arm).toContain("    runs-on: ubuntu-24.04-arm");
+    expect(arm.join("\n")).toContain("remote/test/image.sh");
+    expect(arm.join("\n")).not.toMatch(
+      /: write|environment:|secrets\.|github\.token|docker.* build/,
+    );
+  });
+
+  // the real script of the step, with stand-ins for the registry and the checksum
+  it.skipIf(process.platform === "win32").each([
+    ["is there", "", 0, false],
+    ["is not there", "reading manifest 1.2.3: manifest unknown", 0, true],
+    ["has no package yet", "name unknown: repository name not known", 0, true],
+    ["is unknown: no network", "dial tcp: connection refused", 1, false],
+    ["is unknown: an error of the registry", "received status 503 Service Unavailable", 1, false],
+    ["is unknown: no access", "denied: permission_denied", 1, false],
+  ])(
+    "pushes an image only when the version %s",
+    (_, error, exit, pushes) => {
+      const lines = job(release, "publish-image");
+      const from = lines.indexOf("          set -euo pipefail");
+      const end = lines.findIndex((l, i) => i > from && /^ {6}- /.test(l));
+      const script = lines.slice(from, end).map((l) => l.slice(10));
+      const dir = mkdtempSync(join(tmpdir(), "push-"));
+      const bin = (name: string, text: string) =>
+        writeFileSync(join(dir, name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
+      bin("sha256sum", 'cat >/dev/null; echo "abc  -"');
+      bin(
+        "skopeo",
+        `echo "$*" >> "${dir}/calls"
+[ "$1" = login ] && cat >/dev/null
+if [[ "$*" == "inspect --raw docker://"* && -n "$ERROR" && ! -e "${dir}/pushed" ]]; then echo "$ERROR" >&2; exit 1; fi
+[ "$1" = copy ] && touch "${dir}/pushed"
+exit 0`,
+      );
+      const r = spawnSync("bash", ["-c", script.join("\n")], {
+        encoding: "utf8",
+        env: {
+          PATH: `${dir}:${process.env.PATH}`,
+          ERROR: error,
+          IMAGE: "registry.test/x",
+          TAG_NAME: "v1.2.3",
+          SHA256: "abc",
+          GH_TOKEN: "t",
+          GITHUB_ACTOR: "a",
+          GITHUB_OUTPUT: join(dir, "output"),
+        },
+      });
+      expect(r.status, r.stdout + r.stderr).toBe(exit);
+      const copied = readFileSync(join(dir, "calls"), "utf8").match(/^copy .*$/gm) ?? [];
+      expect(copied.map((c) => c.split(":").at(-1))).toEqual(pushes ? ["latest", "1.2.3"] : []);
+      // a real shell: slow on a busy computer
+    },
+    30_000,
+  );
+
+  it("gives the right to push an image to one job", () => {
+    expect(release.filter((l) => l.includes("packages: write"))).toHaveLength(1);
+    expect(job(release, "publish-image").join("\n")).toContain("packages: write");
   });
 
   it("runs the same steps in the os job as ci.yml", () => {
     expect(steps(ciOs).length).toBeGreaterThan(5);
     expect(steps(releaseOs)).toEqual(steps(ciOs));
+  });
+
+  it("skips no job in a release: only ci.yml selects jobs from the changed files", () => {
+    expect(release.join("\n")).not.toContain("needs.changes");
+    expect(release.join("\n")).not.toContain("ci-jobs");
   });
 
   it("runs the os job on the same systems and Node versions as ci.yml", () => {
@@ -85,5 +213,22 @@ describe("release workflow", () => {
     const latest = release.filter((l) => l.includes("--latest"));
     expect(latest).toHaveLength(1);
     expect(latest[0]).toContain("gh release create");
+  });
+});
+
+describe("the CI of a pull request", () => {
+  it.each(Object.keys(jobsFor([])))("runs the %s job when the changed files ask for it", (name) => {
+    const lines = job(ci, name);
+    expect(lines).toContain("    needs: changes");
+    expect(lines).toContain(`    if: needs.changes.outputs.${name} == 'true'`);
+    expect(job(ci, "changes")).toContain(`      ${name}: \${{ steps.jobs.outputs.${name} }}`);
+  });
+
+  it("always runs the check job", () => {
+    expect(job(ci, "check").join("\n")).not.toContain("changes");
+  });
+
+  it("has the two parents of the merge commit, which the selection compares", () => {
+    expect(job(ci, "changes")).toContain("          fetch-depth: 2");
   });
 });
