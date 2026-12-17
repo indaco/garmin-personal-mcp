@@ -1,0 +1,97 @@
+# Run the server with Docker
+
+The container accepts connections only from your computer, on port 8788. The funnel sends the public
+requests to this port.
+
+## Before you start
+
+- Install Node.js 24 or later, pnpm, and Docker with Docker Compose.
+- Start Docker.
+- Open a public address with [Tailscale Funnel](tailscale-funnel.md) or
+  [Cloudflare Tunnel](cloudflare-tunnel.md), and copy it. This page shows a Tailscale address.
+
+## 1. Build the image
+
+Run these commands from the root of the repository:
+
+```bash
+pnpm install
+pnpm build
+cd remote
+pnpm build
+docker compose build
+```
+
+Run all the subsequent commands in the `remote` folder.
+
+## 2. Make the login password
+
+For the first test, use an empty key file. Then the server cannot get data from Garmin.
+
+```bash
+touch /tmp/empty-key
+export GARMIN_API_KEY_FILE=/tmp/empty-key
+export GARMIN_REMOTE_URL=https://<machine>.<tailnet>.ts.net
+docker compose run --rm garmin setup
+```
+
+The command shows the password one time only. Save it in your password manager.
+
+## 3. Start the server
+
+```bash
+docker compose up -d
+curl https://<machine>.<tailnet>.ts.net/health
+```
+
+The answer must be `ok`. If it is not, refer to [Problems and solutions](problems.md).
+
+## 4. Connect an assistant
+
+Connect [Claude](claude.md) or [ChatGPT](chatgpt.md). Do the sign-in test. Then go to step 5.
+
+## 5. Use your Garmin key
+
+Use the terminal of step 2, because it has the value of `GARMIN_REMOTE_URL`.
+
+```bash
+unset GARMIN_API_KEY_FILE
+docker compose up -d --force-recreate
+```
+
+The server now reads the key of your local server, `~/.config/garmin-mcp/api-key`. If your key is in a
+different file, set `GARMIN_API_KEY_FILE` to its path.
+
+On Linux, the user with the id 1000 must be able to read this file. If `id -u` shows a different
+number, do not give all users access to your key. Make a copy for the container, before you start it:
+
+```bash
+sudo install -m 600 -o 1000 ~/.config/garmin-mcp/api-key ~/.config/garmin-mcp/api-key-docker
+export GARMIN_API_KEY_FILE=~/.config/garmin-mcp/api-key-docker
+```
+
+Delete this copy when you do not use the server any more.
+
+## Commands
+
+| Task                           | Command                                                     |
+| ------------------------------ | ----------------------------------------------------------- |
+| Show the log                   | `docker compose logs -f`                                    |
+| List the apps that have access | `docker compose exec garmin node dist/main.js clients`      |
+| End the access of one app      | `docker compose exec garmin node dist/main.js revoke <id>`  |
+| End the access of all apps     | `docker compose exec garmin node dist/main.js revoke --all` |
+| Make a new password            | `docker compose run --rm garmin setup --force`              |
+
+A new password operates immediately, and ends the access of all apps.
+
+## Stop the server
+
+1. [Close the funnel](tailscale-funnel.md#close-the-funnel).
+2. Stop the container:
+
+   ```bash
+   docker compose down
+   ```
+
+**Caution:** `docker compose down -v` also deletes the password, the access of all apps and the
+downloaded Garmin data.

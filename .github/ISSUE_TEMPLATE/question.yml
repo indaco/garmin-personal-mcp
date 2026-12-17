@@ -7,7 +7,19 @@ body:
       value: |
         Before you ask, read:
         - the [README](https://github.com/indaco/garmin-personal-mcp#readme), mainly "Problems and solutions"
+        - for the remote server, its [guide](https://github.com/indaco/garmin-personal-mcp/tree/main/remote/guide)
         - the [existing issues](https://github.com/indaco/garmin-personal-mcp/issues)
+
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - Local server (garmin-personal-mcp)
+        - Remote server (garmin-personal-mcp-remote, preview)
+        - Both, or I do not know
+    validations:
+      required: true
 
   - type: textarea
     id: question
@@ -25,6 +37,7 @@ body:
         - Tools
         - Prompts and the dashboard
         - Configuration
+        - Remote server (sign-in, hosting, Docker)
         - Other
     validations:
       required: true

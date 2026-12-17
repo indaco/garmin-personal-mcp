@@ -124,7 +124,8 @@ Where each part of the server and the page is.
 | `src/prompts.ts`                     | the prompts. The prompt texts are in `prompts/`.                                     |
 | `src/config.ts`, `src/log.ts`        | the settings and the log                                                             |
 | `scripts/build-template.mjs`         | writes `dist/dashboard.html` and `dist/year-card.html`                               |
-| `scripts/third-party-notices.mjs`    | writes `THIRD-PARTY-NOTICES.md` after each build                                     |
+| `scripts/ci-jobs.mjs`                | selects the CI jobs of a pull request from the places of its files                   |
+| `scripts/third-party-notices.mjs`    | writes `THIRD-PARTY-NOTICES.md` after each build, also the one in `remote/`          |
 | `scripts/fill-dashboard-fixture.mjs` | fills `dist/dashboard.html` with a data file, for screenshots and checks             |
 | `scripts/demo-dashboard.mjs`         | writes the demo of the website in `dist-site/demo/`: sample data and the filled page |
 | `scripts/demo-gif.mjs`               | records `assets/dashboard.gif` and `assets/dashboard-chat.webp` from the demo data   |
@@ -133,10 +134,40 @@ Where each part of the server and the page is.
 | `site/`                              | the project website: template, partials, styles, script and public files             |
 | `scripts/build-site.mjs`             | writes `dist-site/`: the website, with facts from code, README and `.changes/`       |
 
+## The remote server
+
+`remote/` is a second package, `@indaco/garmin-personal-mcp-remote`: an HTTPS server with a login around
+the MCP server. It is a preview and is not published. It needs Node.js 24 or later.
+
+| File                  | Content                                                                           |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `src/remote.ts`       | the MCP server as one function, with the allowed tools and prompts. No login      |
+| `remote/src/app.ts`   | the HTTP server, the login (`oidc-provider`), the sign-in page and the token gate |
+| `remote/src/store.ts` | who has access: one SQLite file, with hashes in place of tokens                   |
+| `remote/src/state.ts` | the password and the keys, made by `setup`                                        |
+| `remote/src/main.ts`  | the commands: `setup`, `serve`, `clients`, `revoke`                               |
+| `remote/test/`        | the unit tests, with the attacks on the login; `e2e/` runs the real commands      |
+| `remote/guide/`       | the guide for the people who run the server                                       |
+
+Build in the root first, then run these commands in `remote/`:
+
+```bash
+pnpm build               # dist/main.js and THIRD-PARTY-NOTICES.md
+pnpm typecheck
+pnpm test:coverage       # the login, the storage and the state
+pnpm test:e2e            # the real commands, an MCP client and the sign-in page in Chromium
+```
+
+The e2e tests need openssl and the Chromium headless shell. The tests use a fake Garmin and copies of
+the client documents, and reach no real service.
+
 ## Before you submit
 
 Run these commands before you open the PR. CI runs lint, typecheck, test and build on Node 22, 24
 and 26, and the page tests one time on Node 26.
+
+In a pull request, CI skips the jobs that the changed files cannot affect, for example the page tests
+after a change only in `remote/`. The rules are in `scripts/ci-jobs.mjs`. A push to `main` runs every job.
 
 ```bash
 pnpm lint                # Oxlint, then an Oxfmt check
@@ -258,17 +289,27 @@ Release from an up-to-date `main` with a clean tree.
 6. After the Release run is green, deploy the website. No workflow does this, and the What's new
    page shows only the releases of the last deploy.
 
+After the first release with a Docker image, open the settings of the package on GitHub and make it
+public: GitHub makes a new image private.
+
 The first version, 0.1.0, was published by hand. Its notes in `.changes/v0.1.0.md` are written by
 hand, because `sley bump` writes the notes file and 0.1.0 needs no bump.
 
-The Release workflow checks the tag and runs the checks on Linux, macOS and Windows. It publishes
-to npm with trusted publishing and skips a version that is already on npm. It creates the GitHub
-Release from `.changes/<TAG>.md`. As a last check, it installs the published version with `npx`.
+The Release workflow checks the tag and runs the checks on Linux, macOS and Windows. It first publishes
+the Docker image of the remote server, `ghcr.io/indaco/garmin-personal-mcp-remote`, with the version and
+as `latest`. The remote server has no npm package. Then it publishes the main package to npm with trusted
+publishing. It skips a version that is already there. It creates the GitHub Release from
+`.changes/<TAG>.md`. As a last check, it installs the published version with `npx`.
 
-If a job before `publish` fails (`tag-validate`, `build`, `check` or `os`), nothing was published.
-Delete the tag (`git push --delete origin <TAG>`, `git tag -d <TAG>`), fix the problem and tag
-again. If the cause is not in the code, for example a network error, re-run the failed jobs instead.
-After a publish, a version cannot be replaced. Fix forward with a new patch version, and use
+If a job before `publish-image` fails (`tag-validate`, `build`, `check`, `os`, `image` or
+`image-arm64`), nothing was published. Delete the tag (`git push --delete origin <TAG>`,
+`git tag -d <TAG>`), fix the problem and tag again. If the cause is not in the code, for example a
+network error, re-run the failed jobs instead.
+
+If `publish-image` fails with "cannot tell if ... is published", nothing was published. The job accepts
+only a clear answer that the version is not there. The answer of ghcr.io for a package that does not
+exist yet is not tested: look at it at the first release. If a job after `publish-image` fails, re-run
+it. After a publish, a version cannot be replaced. Fix forward with a new patch version, and use
 `npm deprecate` for a bad one.
 
 ### Highlights

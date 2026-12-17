@@ -9,6 +9,17 @@ body:
 
         The server is read-only and uses only the official Garmin Connect Personal API. CONTRIBUTING.md lists what is out of scope.
 
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - Local server (garmin-personal-mcp)
+        - Remote server (garmin-personal-mcp-remote, preview)
+        - Both, or I do not know
+    validations:
+      required: true
+
   - type: textarea
     id: problem
     attributes:
@@ -41,6 +52,7 @@ body:
         - getDashboardData and its cache
         - training-dashboard prompts
         - Configuration
+        - Remote server (sign-in, hosting, Docker)
         - Documentation
         - Other
     validations:

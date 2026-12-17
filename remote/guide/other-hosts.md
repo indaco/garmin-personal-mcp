@@ -1,0 +1,40 @@
+# Run the server on other hosts
+
+Use this page for a NAS, a home server or a container platform. We did not test a specific product.
+
+## A home server or a NAS
+
+If the machine has Docker Compose, do the [Docker page](docker.md) on that machine. Open the public address with [Tailscale Funnel](tailscale-funnel.md) or [Cloudflare Tunnel](cloudflare-tunnel.md), also on that machine.
+
+If you cannot build the image there, build it on your computer. Steps 1 and 2 of the
+[VPS page](vps.md#1-build-the-image-on-your-computer) tell you how to copy it. Copy `compose.yaml` in place of the file for Caddy or Traefik.
+
+## A container platform
+
+Make sure that the platform has all these functions:
+
+| Function                       | Why                                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------ |
+| A disk that stays, at `/state` | It keeps the password, the access and the data. The user with the id 1000 must be able to write. |
+| Exactly one copy, always on    | A sign-in in progress is in the memory of one copy.                                              |
+| HTTPS on port 443              | Claude does not connect to a different port.                                                     |
+| The original `Host` header     | The server refuses other host names with the error 421.                                          |
+| Secret settings                | They keep the Garmin key out of the image and the log.                                           |
+| A terminal for one command     | `setup` must run one time, with the same disk, before the server starts.                         |
+
+Serverless functions do not have a disk that stays. Thus the server cannot run there.
+
+Use these settings:
+
+| Setting                   | Value                                                |
+| ------------------------- | ---------------------------------------------------- |
+| Port of the container     | `8788`                                               |
+| Health check              | `/health`                                            |
+| `GARMIN_REMOTE_URL`       | The public address, without a path                   |
+| `GARMIN_PERSONAL_API_KEY` | Your Garmin key, as a secret, after the sign-in test |
+
+The setup command in the container is `node dist/main.js setup`.
+
+**Caution:** Some platforms save the output of each command in a log. `setup` shows the password in its output. If there is such a log, do not use the platform.
+
+**Caution:** The platform can read your Garmin key, your health data and the traffic.

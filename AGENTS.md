@@ -6,6 +6,8 @@ Instructions for coding agents that work in this repository. [CONTRIBUTING.md](C
 
 A stdio MCP server in TypeScript (Node.js 22 or later) for the read-only Garmin Connect Personal API. The client starts `dist/index.js` and speaks JSON-RPC over stdin and stdout. The server gives tools, prompts (`prompts/*.md`) and a dashboard page (`src/page/`, built into `dist/dashboard.html`). `showDashboard` also shows that page inside the chat, as an MCP App.
 
+`remote/` is a second package, `@indaco/garmin-personal-mcp-remote` (preview, not published): an HTTPS server with a login around `src/remote.ts`. It has its own tests: after a change there or to `src/remote.ts`, run `pnpm build`, then `pnpm build`, `pnpm typecheck`, `pnpm test:coverage` and `pnpm test:e2e` in `remote/`. A new tool or prompt must be added to the remote or the local-only list in `src/remote.ts`; a test fails if it is not.
+
 ## Commands
 
 ```bash

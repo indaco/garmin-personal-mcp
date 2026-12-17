@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/@indaco/garmin-personal-mcp"><img src="https://img.shields.io/npm/v/@indaco/garmin-personal-mcp.svg" alt="npm version" /></a>
   <a href="https://glama.ai/mcp/servers/indaco/garmin-personal-mcp"><img src="https://glama.ai/mcp/servers/indaco/garmin-personal-mcp/badges/score.svg" alt="Garmin Personal MCP MCP server – quality and maintenance score on Glama" /></a>
-  <a href="https://codecov.io/gh/indaco/garmin-personal-mcp"><img src="https://codecov.io/gh/indaco/garmin-personal-mcp/branch/main/graph/badge.svg" alt="Code coverage" /></a>
+  <a href="https://codecov.io/gh/indaco/garmin-personal-mcp"><img src="https://codecov.io/gh/indaco/garmin-personal-mcp/branch/main/graph/badge.svg?flag=local" alt="Code coverage" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT" /></a>
   <a href="https://mcpservers.org/servers/indaco/garmin-personal-mcp"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org" /></a>
   <a href="https://www.jetify.com/devbox/docs/contributor-quickstart/"><img src="https://www.jetify.com/img/devbox/shield_galaxy.svg" alt="Built with Devbox" /></a>
@@ -30,8 +30,9 @@ Claude Desktop.
 - **Official**: it uses the Garmin Connect Personal API. Garmin does not endorse this project.
 - **Read-only**: it writes nothing back to Garmin.
 - **Your key**: the server sends the API key only to the Garmin token endpoint.
-- **Tested with Claude Desktop and Claude Code.** Other MCP clients that use stdio, such as Codex,
-  can connect.
+- **Tested with Claude Desktop and Claude Code.** Other MCP clients that use stdio, such as Codex, can connect.
+- **On the web and your phone (preview)**: to use it there, run the
+  [remote server](remote/README.md) yourself. It has its own login, and there is no shared server.
 
 <p align="center">
   <img src="assets/dashboard.gif" alt="The training dashboard: the All board, load against recovery, the Run board, strength trends, the Year tab, edit mode (drag a widget to a new place, hide a widget, add widgets from the catalogue to an empty board), and the light and high-contrast themes" width="800">
@@ -280,7 +281,8 @@ coach notes.
 | Claude Desktop                                        | the page in the chat (tested)                                            |
 | Claude Code, the Codex CLI and other terminal clients | a short text reply. Run `training-dashboard` to write the page as a file |
 | Codex in the ChatGPT desktop app                      | not tested yet                                                           |
-| The ChatGPT chat, Claude on the web                   | not available: they connect only to servers on the internet              |
+| Claude on the web and the phone                       | only with the [remote server](remote/README.md) (preview)                |
+| The ChatGPT chat                                      | only with the [remote server](remote/README.md) (preview)                |
 
 The page in the chat is an MCP App. Other clients that show MCP Apps can also work, but they are not
 tested. [Show the dashboard in the chat](guide/dashboard.md#show-the-dashboard-in-the-chat) gives

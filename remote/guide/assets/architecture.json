@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Garmin remote server: how a question reaches your data",
+    "output": "architecture.html",
+    "quality_profile": "showcase",
+    "locale": "en"
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    {
+      "id": "you",
+      "type": "external",
+      "label": "You",
+      "sublabel": "Browser or phone",
+      "icon": "person",
+      "explanation": "You sign in one time in the browser with the password from setup. After that you only ask questions."
+    },
+    {
+      "id": "assistant",
+      "type": "external",
+      "label": "Claude or ChatGPT",
+      "sublabel": "Runs in the cloud",
+      "explanation": "The assistant calls the server from its own cloud, so the server needs a public address. Only the client documents of claude.ai and ChatGPT are accepted by default."
+    },
+    {
+      "id": "public",
+      "type": "cloud",
+      "label": "Public HTTPS address",
+      "sublabel": "Port 443",
+      "tag": "Funnel, Tunnel, Caddy or Traefik",
+      "explanation": "Tailscale Funnel, Caddy and Traefik end the encryption on your machine. Cloudflare Tunnel ends it at Cloudflare, which can then read the traffic."
+    },
+    {
+      "id": "login",
+      "type": "security",
+      "label": "Login",
+      "sublabel": "oidc-provider",
+      "tag": "OAuth + PKCE",
+      "explanation": "Shows the sign-in page, checks the password, and gives tokens. An access token lasts 1 hour. A refresh token works one time; a second use ends the access."
+    },
+    {
+      "id": "gate",
+      "type": "security",
+      "label": "Gate at /mcp",
+      "sublabel": "Token check on every call",
+      "explanation": "Without a valid token for this server, the answer is 401 and nothing goes further. The token is removed before the request goes on."
+    },
+    {
+      "id": "mcp",
+      "type": "backend",
+      "label": "garmin-personal-mcp",
+      "sublabel": "21 tools, 13 prompts",
+      "tag": "read-only for Garmin",
+      "explanation": "The package you already have. The companion imports one function from it. It can save one dashboard. Custom code and scheduled jobs are left out."
+    },
+    {
+      "id": "access",
+      "type": "database",
+      "label": "Login files",
+      "sublabel": "access.db, secrets.json",
+      "explanation": "access.db has the tokens only as hashes. secrets.json has the hash of the password and the signing keys."
+    },
+    {
+      "id": "key",
+      "type": "database",
+      "label": "Garmin API key",
+      "sublabel": "File on your disk",
+      "explanation": "Only garmin-personal-mcp reads it. The assistant never receives it. It is not encrypted on the disk."
+    },
+    {
+      "id": "data",
+      "type": "database",
+      "label": "Data folder",
+      "sublabel": "Caches, .FIT files",
+      "explanation": "Downloaded activities, caches and the dashboard page. Not encrypted on the disk."
+    },
+    {
+      "id": "garmin",
+      "type": "external",
+      "label": "Garmin Personal API",
+      "sublabel": "Activities, sleep, heart rate"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Your machine",
+      "wraps": ["login", "gate", "mcp", "access", "key", "data"]
+    }
+  ],
+  "connections": [
+    { "id": "ask", "from": "you", "to": "assistant", "label": "question" },
+    {
+      "id": "sign-in",
+      "from": "you",
+      "to": "public",
+      "label": "password, once",
+      "variant": "security"
+    },
+    {
+      "id": "call",
+      "from": "assistant",
+      "to": "public",
+      "label": "tool call + token",
+      "variant": "emphasis"
+    },
+    {
+      "id": "to-login",
+      "from": "public",
+      "to": "login",
+      "label": "sign-in",
+      "variant": "security"
+    },
+    { "id": "to-gate", "from": "public", "to": "gate", "label": "/mcp", "variant": "emphasis" },
+    {
+      "id": "check",
+      "from": "gate",
+      "to": "login",
+      "label": "token valid?",
+      "variant": "security"
+    },
+    { "id": "pass", "from": "gate", "to": "mcp", "label": "without token", "variant": "emphasis" },
+    { "id": "store", "from": "login", "to": "access", "label": "hashes" },
+    { "id": "read-key", "from": "key", "to": "mcp", "label": "key" },
+    { "id": "cache", "from": "mcp", "to": "data", "label": "caches" },
+    { "id": "fetch", "from": "mcp", "to": "garmin", "label": "HTTPS", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Sign-in, one time",
+      "items": [
+        "You type the password on your own server's page",
+        "The assistant gets a 1-hour token and a way to renew it",
+        "You can end the access of one app or of all"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Each question",
+      "items": [
+        "The gate checks the token first",
+        "Your server gets the data from Garmin with your key",
+        "The assistant receives the result, never the key"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Not protected",
+      "items": [
+        "Anyone who can read the disk can read the key and the health data",
+        "The assistant's company sees every answer"
+      ]
+    }
+  ]
+}

@@ -231,12 +231,13 @@ chat". The tool has two optional arguments:
 | Claude Desktop                                        | the page in the chat (tested)                                            |
 | Claude Code, the Codex CLI and other terminal clients | a short text reply. Run `training-dashboard` to write the page as a file |
 | Codex in the ChatGPT desktop app                      | not tested yet                                                           |
-| The ChatGPT chat, Claude on the web                   | not available: they connect only to servers on the internet              |
+| Claude on the web and the phone                       | only with the [remote server](../remote/README.md) (preview)             |
+| The ChatGPT chat                                      | only with the [remote server](../remote/README.md) (preview)             |
 
 The page in the chat is an MCP App. An MCP server gives this page to the client, and the client
 shows it in the chat. Other clients that show MCP Apps can also work, but they are not tested. The
 ChatGPT chat and Claude on the web show MCP Apps too, but they cannot start a server on your
-computer.
+computer. For them, run the [remote server](../remote/README.md) yourself.
 
 ## Boards and widgets
 
