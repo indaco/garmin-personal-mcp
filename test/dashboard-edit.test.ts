@@ -1840,6 +1840,11 @@ const LONG = Object.fromEntries(
     .map(([key]) => [key, "<".repeat(500)]),
 );
 
+/** How many of these languages fit in a page after an edit; the rest of the page is far smaller than one. */
+const FIT = Math.floor(
+  MAX_REMOTE_EDIT / JSON.stringify(LONG).replaceAll("<", "\\u003c").length - 0.01,
+);
+
 describe("the size limit of a page that a remote app writes", () => {
   it("refuses an edit and a write of a larger page, and changes no file", async () => {
     const big = grow(page(), MAX_REMOTE_PAGE + 100);
@@ -1862,11 +1867,10 @@ describe("the size limit of a page that a remote app writes", () => {
 
   it("leaves space for the next update: an app cannot lock the page with long texts", async () => {
     const w = remote(template);
-    let refused = "";
-    for (const code of Object.keys(codes(MAX_REMOTE_LANGUAGES))) {
-      await w.edit({ languages: { [code]: LONG } }).catch((e: Error) => (refused = e.message));
-    }
-    expect(refused).toMatch(/shorter texts/);
+    // as many languages as fit, then one more; few calls, as each one writes megabytes
+    const [extra, ...some] = Object.keys(codes(FIT + 1));
+    await w.edit({ languages: Object.fromEntries(some.map((c) => [c, LONG])) });
+    await expect(w.edit({ languages: { [extra]: LONG } })).rejects.toThrow(/shorter texts/);
     expect(page().length).toBeGreaterThan(MAX_REMOTE_EDIT / 2);
     // the rest is for the data of the updates
     expect(page().length).toBeLessThanOrEqual(MAX_REMOTE_PAGE / 2);
@@ -1875,10 +1879,10 @@ describe("the size limit of a page that a remote app writes", () => {
   });
 
   it("lets an edit make a page smaller that is above the limit of an edit", async () => {
-    const all = Object.fromEntries(Object.keys(codes(MAX_REMOTE_LANGUAGES)).map((c) => [c, LONG]));
+    const all = Object.fromEntries(Object.keys(codes(FIT + 1)).map((c) => [c, LONG]));
     await remote(template, false).edit({ languages: all });
     const before = page().length;
-    expect(before).toBeGreaterThan(MAX_REMOTE_EDIT * 1.5);
+    expect(before).toBeGreaterThan(MAX_REMOTE_EDIT);
     const short = Object.fromEntries(Object.keys(LONG).map((k) => [k, "x"]));
     await remote(template).edit({ languages: { [Object.keys(all)[0]]: short } });
     expect(page().length).toBeLessThan(before);
