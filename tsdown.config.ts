@@ -26,6 +26,16 @@ export default defineConfig([
     // everything is bundled on purpose: no hint about bundled dependencies
     deps: { alwaysBundle: [/.*/], onlyBundle: false },
   },
+  // The remote handler, for the companion project that serves it over HTTP with a login.
+  {
+    entry: ["src/remote.ts"],
+    format: ["esm"],
+    platform: "node",
+    dts: false,
+    clean: false,
+    fixedExtension: false,
+    deps: { alwaysBundle: [/.*/], onlyBundle: false },
+  },
   // The dashboard page script, with Chart.js inside: scripts/build-template.mjs puts it into dist/dashboard.html.
   {
     entry: { page: "src/page/main.ts" },

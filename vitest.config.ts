@@ -1,8 +1,10 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // a Windows runner needed more than the default 5 seconds for good tests
+    // remote/ has its own packages and its own tests
+    exclude: [...configDefaults.exclude, "remote/**", ".claude/**"],
+    // a Windows runner needed more than 5 seconds for good tests
     testTimeout: 20_000,
     coverage: {
       provider: "v8",
