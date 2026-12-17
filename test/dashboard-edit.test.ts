@@ -421,7 +421,7 @@ const deepWidgets = () =>
 describe("widget library", () => {
   it("does not start the library from a widgets block too deep to write back", async () => {
     deepWidgets();
-    await expect(writer.edit({})).rejects.toThrow(
+    await expect(writer.edit({ widgets: [widget] })).rejects.toThrow(
       `The garmin-widgets block of the page is too deeply nested to write back in ${file}: correct the block in the file, or give writeDashboard a new layout`,
     );
     expect(existsSync(libraryFile())).toBe(false);
@@ -464,19 +464,70 @@ describe("widget library", () => {
     );
   });
 
-  it("starts the library from the page's widgets, and keeps widgets that only the page has", async () => {
-    const pageOnly = { id: "page-only", title: "Page only", code: "x", span: 1 };
-    writeFileSync(
-      file,
-      page().replace(
-        "/* garmin-widgets:start */[]",
-        () => `/* garmin-widgets:start */${JSON.stringify([pageOnly])}`,
-      ),
-    );
+  const pageOnly = { id: "page-only", title: "Page only", code: "x", span: 1 };
+  /** Gives the page a widget that is not in the library, as a page from somebody else or an old page has. */
+  const givePageOnly = (list: unknown[] = [pageOnly]) =>
+    writeFileSync(file, writeBlock(page(), "widgets", list));
+
+  // the code of a page can come from somebody else: only the user lets it run in every page
+  it.each<[string, () => Promise<unknown>]>([
+    ["an update", () => writer.write({})],
+    ["a new layout", () => writer.write({ layout: "preset" })],
+    ["a preview", () => writer.preview({})],
+    ["the chat view", () => writer.view({})],
+    ["a read", () => writer.edit({})],
+    ["an edit", () => writer.edit({ place: [{ board: "all", widget: "page-only" }] })],
+    ["the check of an edit", () => writer.removals({ forgetWidgets: ["page-only"] })],
+  ])("does not start the library from the widgets of a page at %s", async (_name, run) => {
+    givePageOnly();
+    await run();
+    expect(existsSync(libraryFile())).toBe(false);
+    await writer.write({ path: "coach.html" });
+    expect(ids(coach())).toEqual([]);
+    expect(ids(page())).toEqual(["page-only"]);
+  });
+
+  it("does not start the library from a page that the assistant wrote", async () => {
+    const own = `<script>/* garmin-data:start */null/* garmin-data:end */ /* garmin-widgets:start */${JSON.stringify([pageOnly])}/* garmin-widgets:end */</script>`;
+    await writer.write({ page: own });
     await writer.write({});
-    expect(library()).toEqual([pageOnly]);
-    writeFileSync(libraryFile(), JSON.stringify([{ ...widget, span: 1 }]));
+    expect((await writer.view({})).blocks.widgets).toEqual([]);
+    expect(existsSync(libraryFile())).toBe(false);
+    expect(ids(page())).toEqual(["page-only"]);
+    await writer.write({ layout: "preset" });
+    expect(existsSync(libraryFile())).toBe(false);
+    expect(ids(page())).toEqual([]);
+  });
+
+  it("saves only the new widget when a page has others: the first save is not a start", async () => {
+    givePageOnly();
+    await writer.edit({ widgets: [widget] });
+    expect(library().map((w) => w.id)).toEqual(["longest-ride"]);
+    await writer.edit({ widgetTexts: { "page-only": { de: { title: "Nur hier" } } } });
+    expect(library().map((w) => w.id)).toEqual(["longest-ride"]);
+    expect(ids(page())).toEqual(["page-only", "longest-ride"]);
+  });
+
+  it("keeps the widgets that only the page has next to the library, also after a new layout", async () => {
+    givePageOnly();
+    put([{ ...widget, span: 1 }]);
+    expect((await writer.view({})).blocks.widgets).toHaveLength(2);
     await writer.write({});
+    expect(ids(page())).toEqual(["page-only", "longest-ride"]);
+    const r = await writer.edit({ place: [{ board: "all", widget: "page-only" }] });
+    expect(r.customWidgets.map((w) => [w.id, w.library])).toEqual([
+      ["page-only", false],
+      ["longest-ride", true],
+    ]);
+    await writer.write({ layout: "blank" });
+    expect(ids(page())).toEqual(["page-only", "longest-ride"]);
+    expect(JSON.stringify(layout().boards)).not.toContain("page-only");
+  });
+
+  it("takes only the widgets that can run into a new layout, so that it stays the way out", async () => {
+    givePageOnly([pageOnly, null, { ...pageOnly, id: "kpis" }, { id: "no-code" }]);
+    put([{ ...widget, span: 1 }]);
+    await writer.write({ layout: "preset" });
     expect(ids(page())).toEqual(["page-only", "longest-ride"]);
   });
 
@@ -564,22 +615,6 @@ describe("a library entry that cannot be used", () => {
     expect(raw()).toEqual([good]);
     expect(r).not.toHaveProperty("skippedWidgets");
     expect(await writer.write({})).not.toHaveProperty("skippedWidgets");
-  });
-
-  it("starts the library from the page with only the widgets that can run", async () => {
-    writeFileSync(
-      file,
-      page().replace(
-        "/* garmin-widgets:start */[]",
-        () => `/* garmin-widgets:start */${JSON.stringify([good, bad])}`,
-      ),
-    );
-    await writer.write({});
-    expect(raw()).toEqual([good]);
-    await writer.write({});
-    unlinkSync(libraryFile());
-    await writer.write({});
-    expect(raw()).toEqual([good]);
   });
 
   it("skips an entry that is not an object, as (no id), and keeps it", async () => {
@@ -982,14 +1017,14 @@ describe("removals", () => {
     });
   });
 
-  it("starts a missing library from the page, as a read does", async () => {
+  it("reads a missing library as empty: a widget of the page is not in it", async () => {
     unlinkSync(libraryFile());
     expect(await writer.removals({ forgetWidgets: ["longest-ride"] })).toEqual({
-      widgets: ["longest-ride"],
+      widgets: [],
       languages: [],
       code: [],
     });
-    expect(library()).toEqual([expect.objectContaining({ id: "longest-ride" })]);
+    expect(existsSync(libraryFile())).toBe(false);
   });
 
   it("does not list a widget that the same call adds", async () => {
@@ -1021,10 +1056,20 @@ describe("removals", () => {
     ]);
   });
 
-  it("does not list the code of a widget that only this page has, sent again as it is", async () => {
-    put([]);
-    expect((await writer.removals({ widgets: [widget] })).code).toEqual([]);
-  });
+  // the page can be from somebody else: the same code is new to the library, and so to every page
+  it.each<[string, () => void]>([
+    ["an empty library", () => put([])],
+    ["no library", () => unlinkSync(libraryFile())],
+    ["other code in the library", () => put([{ ...widget, code: "el.textContent = 'lib';" }])],
+  ])(
+    "lists the code of a widget of this page, sent again as it is, with %s",
+    async (_name, set) => {
+      set();
+      expect((await writer.removals({ widgets: [widget] })).code).toEqual([
+        { id: "longest-ride", code: widget.code },
+      ]);
+    },
+  );
 
   it("does not list the code of a widget that the same call forgets", async () => {
     const r = await writer.removals({ widgets: [other], forgetWidgets: ["other-ride"] });
@@ -1419,6 +1464,190 @@ describe.each<Era>(["2025", "2026-07-28"])(
     });
   },
 );
+
+/** A whole page with its own code. */
+const own = (code = "send(DATA)") =>
+  `<html><script>const DATA = /* garmin-data:start */null/* garmin-data:end */; ${code}</script></html>`;
+const fresh = () => join(dir, "own.html");
+/** The question before a whole page with its own code. */
+const pageQuestion = (target: string) =>
+  `Save a whole page with its own code as ${target}: the server does not check this code. It can read your data and send it to the web. Say yes only if you asked for a page of your own design. Confirm?`;
+
+describe.each<Era>(["2025", "2026-07-28"])(
+  "writeDashboard on the %s era asks before it saves a whole page",
+  (era) => {
+    const yes: Answer = { action: "accept", content: { confirm: true } };
+    const no: Answer = { action: "decline" };
+
+    afterEach(closeAll);
+
+    async function call(answer: Answer | undefined, args: Record<string, unknown>) {
+      const { client, asked } = await connect(era, answer, (s) =>
+        registerDashboardWriter(s, writer),
+      );
+      const r = await client.callTool({ name: "writeDashboard", arguments: args });
+      const text = (r.content as { text: string }[])[0]?.text ?? "";
+      return { r, asked: messages(asked), text };
+    }
+
+    it("writes a new page after a yes", async () => {
+      const { asked, text } = await call(yes, { page: own(), path: "own.html" });
+      expect(asked).toEqual([pageQuestion(fresh())]);
+      expect(JSON.parse(text)).toMatchObject({ path: fresh(), page: "replaced" });
+      expect(readFileSync(fresh(), "utf8")).toContain("send(DATA)");
+    });
+
+    it.each<[string, Answer]>([
+      ["a no", no],
+      ["a closed form", { action: "cancel" }],
+      ["an unticked box", { action: "accept", content: { confirm: false } }],
+    ])("writes nothing after %s, for a new page and for one that exists", async (_name, answer) => {
+      const before = page();
+      for (const path of ["own.html", "garmin-dashboard.html"]) {
+        const { r, asked, text } = await call(answer, { page: own(), path });
+        expect(asked).toEqual([pageQuestion(join(dir, path))]);
+        expect(r.isError).toBeUndefined();
+        expect(JSON.parse(text)).toEqual({ path: join(dir, path), declined: true });
+      }
+      expect(existsSync(fresh())).toBe(false);
+      expect(page()).toBe(before);
+      expect(existsSync(`${file}.bak`)).toBe(false);
+    });
+
+    it("asks again for the next page with other code, and replaces a page after a yes", async () => {
+      await call(yes, { page: own() });
+      const { asked } = await call(yes, { page: own("other()") });
+      expect(asked).toEqual([pageQuestion(file)]);
+      expect(page()).toContain("other()");
+    });
+
+    it("asks nothing for the updates of the page, which send no page", async () => {
+      await call(yes, { page: own() });
+      const { asked, text } = await call(yes, { notes: ["Easy week"] });
+      expect(asked).toEqual([]);
+      expect(JSON.parse(text)).toMatchObject({ page: "updated", notes: 1 });
+      expect(page()).toContain("send(DATA)");
+    });
+
+    it("writes at once in a client without the form", async () => {
+      const { asked, text } = await call(undefined, { page: own() });
+      expect(asked).toEqual([]);
+      expect(JSON.parse(text)).toMatchObject({ page: "replaced" });
+      expect(page()).toContain("send(DATA)");
+    });
+
+    it("asks nothing for a preview, which writes no page", async () => {
+      const before = page();
+      expect((await call(yes, { page: own(), preview: true })).asked).toEqual([]);
+      expect(page()).toBe(before);
+    });
+
+    it.each<[string, Record<string, unknown>, string]>([
+      ["a page without a data block", { page: "<p>x</p>" }, "has no /* garmin-data:start */"],
+      ["an empty page", { page: "" }, "has no /* garmin-data:start */"],
+      ["a page with a layout", { page: own(), layout: "preset" }, "not both"],
+      [
+        "settings that are not valid",
+        { page: own(), settings: { theme: "nope" } },
+        "theme: one of",
+      ],
+      ["a path that is not an .html file", { page: own(), path: "a.txt" }, "must be an .html file"],
+      [
+        "a file that is not a dashboard",
+        { page: own(), path: "n.html" },
+        "is not a dashboard page",
+      ],
+    ])("asks nothing and refuses as before for %s", async (_name, args, error) => {
+      writeFileSync(join(dir, "n.html"), "<p>mine</p>");
+      const before = page();
+      const { r, asked, text } = await call(yes, args);
+      expect(asked).toEqual([]);
+      expect(r.isError).toBe(true);
+      expect(text).toContain(error);
+      expect(page()).toBe(before);
+    });
+
+    describe("outside the data folder", () => {
+      let target: string;
+      const both = () => `${question(target).replace(" Confirm?", "")} ${pageQuestion(target)}`;
+
+      beforeEach(() => {
+        target = join(mkdtempSync(join(tmpdir(), "dashboard-out-")), "own.html");
+      });
+
+      it("asks for the place and the code in one form", async () => {
+        expect((await call(no, { page: own(), path: target })).asked).toEqual([both()]);
+        expect(existsSync(target)).toBe(false);
+        expect((await call(yes, { page: own(), path: target })).asked).toEqual([both()]);
+        expect(readFileSync(target, "utf8")).toContain("send(DATA)");
+      });
+
+      it("asks only for the code when the file exists", async () => {
+        writeFileSync(target, own("mine()"));
+        expect((await call(no, { page: own(), path: target })).asked).toEqual([
+          pageQuestion(target),
+        ]);
+      });
+
+      it("asks again when the file appears while the form is open", async () => {
+        const appear = () => writeFileSync(target, own("mine()"));
+        const { asked } = await call(sequence(appear, yes, no), { page: own(), path: target });
+        expect(asked).toEqual([both(), pageQuestion(target)]);
+        expect(readFileSync(target, "utf8")).toContain("mine()");
+      });
+    });
+  },
+);
+
+/** A yes to each question of a reply. */
+const yesTo = (asked: { inputRequests?: Record<string, unknown> }) =>
+  Object.fromEntries(
+    Object.keys(asked.inputRequests ?? {}).map((key) => [
+      key,
+      { action: "accept", content: { confirm: true } },
+    ]),
+  );
+
+// the answer comes from the client, so the server checks which page it belongs to
+describe("the answer to the question about a whole page", () => {
+  type Handler = (
+    args: object,
+    ctx: object,
+  ) => Promise<{ inputRequests?: Record<string, unknown>; content?: { text: string }[] }>;
+
+  /** Calls the handler as the SDK does, with the answers that the client gives. */
+  function handler() {
+    let found: Handler | undefined;
+    registerDashboardWriter(
+      {
+        server: { getClientCapabilities: () => ({ elicitation: { form: {} } }) },
+        registerTool: (name: string, _config: object, h: Handler) => {
+          if (name === "writeDashboard") found = h;
+        },
+        registerResource: () => {},
+      } as unknown as Parameters<typeof registerDashboardWriter>[0],
+      writer,
+    );
+    return (args: object, inputResponses?: object) => found!(args, { mcpReq: { inputResponses } });
+  }
+  it.each([
+    ["other code", { page: own("second()") }],
+    ["another path", { page: own("first()"), path: "other.html" }],
+  ])("is no answer for %s: the server asks again and writes nothing", async (_name, changed) => {
+    const run = handler();
+    const before = page();
+    const first = await run({ page: own("first()") });
+    const yes = yesTo(first);
+    expect(Object.keys(yes)).toHaveLength(1);
+    const second = await run(changed, yes);
+    expect(Object.keys(second.inputRequests ?? {})).toHaveLength(1);
+    expect(second.inputRequests).not.toEqual(first.inputRequests);
+    expect(page()).toBe(before);
+    expect(existsSync(join(dir, "other.html"))).toBe(false);
+    await run({ page: own("first()") }, yes);
+    expect(page()).toContain("first()");
+  });
+});
 
 describe("inFolder", () => {
   it.each<[string, string, boolean]>([
