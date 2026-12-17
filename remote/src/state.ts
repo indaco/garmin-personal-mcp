@@ -1,6 +1,5 @@
 import { createHash, generateKeyPairSync, randomBytes, timingSafeEqual } from "node:crypto";
 import {
-  chmodSync,
   closeSync,
   existsSync,
   mkdirSync,
@@ -23,7 +22,9 @@ export interface Secrets {
 }
 
 export const stateDir = (env: NodeJS.ProcessEnv = process.env): string =>
-  env.GARMIN_REMOTE_STATE_DIR || join(homedir(), ".config", "garmin-mcp-remote");
+  // an env file or a quoted value gives a "~" that no shell replaced
+  env.GARMIN_REMOTE_STATE_DIR?.replace(/^~(?=$|[\\/])/, homedir()) ||
+  join(homedir(), ".config", "garmin-mcp-remote");
 
 const file = (dir: string) => join(dir, "secrets.json");
 const windowFile = (dir: string) => join(dir, "sign-in-until");
@@ -35,6 +36,20 @@ export const WINDOW = 10;
 /** In place of a code after `setup`: the first sign-in that comes. */
 const FIRST = "first";
 const sha256 = (s: string) => createHash("sha256").update(s).digest();
+
+/** Writes a private file in one step: the server never reads a half of it, and a full disk keeps the old one. */
+function replaceFile(path: string, text: string): void {
+  // a name of its own: the server and a command can write at the same time
+  const next = `${path}.${randomBytes(6).toString("hex")}`;
+  try {
+    writeFileSync(next, text, { mode: 0o600, flag: "wx" });
+    // a rename also replaces a file of another user
+    renameSync(next, path);
+  } catch (e) {
+    rmSync(next, { force: true });
+    throw e;
+  }
+}
 
 /** Makes the secrets and returns the login password, which is shown this one time. */
 export function setup(dir: string, force = false): string {
@@ -52,9 +67,14 @@ export function setup(dir: string, force = false): string {
     },
   };
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writeFileSync(file(dir), JSON.stringify(secrets), { mode: 0o600 });
-  chmodSync(file(dir), 0o600);
+  // the password goes last: once it is saved, no step can fail before the owner sees it
   allowSignIn(dir, FIRST, FIRST_WINDOW);
+  try {
+    replaceFile(file(dir), JSON.stringify(secrets));
+  } catch (e) {
+    closeSignIn(dir); // the old password must not get a new sign-in
+    throw e;
+  }
   return password;
 }
 
@@ -63,11 +83,7 @@ export const signInCode = (uid: string): string => sha256(uid).toString("hex").s
 
 /** Opens the window for the sign-in with this code only, or for the first one that comes. */
 export function allowSignIn(dir: string, code: string, minutes = WINDOW): void {
-  // a name of its own: the server and a command can write at the same time
-  const next = `${windowFile(dir)}.${randomBytes(6).toString("hex")}`;
-  writeFileSync(next, `${Date.now() + minutes * MINUTE} ${code}`, { mode: 0o600, flag: "wx" });
-  // a rename also replaces a file of another user, and the server never reads a half of it
-  renameSync(next, windowFile(dir));
+  replaceFile(windowFile(dir), `${Date.now() + minutes * MINUTE} ${code}`);
 }
 
 /** Keeps the window for this sign-in only. It never opens one: a `revoke` at the same moment must win. */

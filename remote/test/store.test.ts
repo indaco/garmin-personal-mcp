@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Store } from "../src/store.ts";
 
@@ -53,6 +54,15 @@ it("forgets an item when its time ends", async () => {
   vi.advanceTimersByTime(60_000);
   expect(await tokens.find("short")).toBeUndefined();
   expect(await tokens.find("forever")).toBeDefined();
+});
+
+it("removes what has expired from the file: it must not grow for ever", async () => {
+  await signIn("old");
+  vi.advanceTimersByTime(1000_000);
+  await store.adapter("Grant").upsert("new", {}, 60);
+  const file = new DatabaseSync(join(dir, "access.db"), { readOnly: true });
+  expect(file.prepare("SELECT count(*) AS n FROM item").get()).toEqual({ n: 1 });
+  file.close();
 });
 
 it("marks an item as used one time only: of two requests with one code, one fails", async () => {

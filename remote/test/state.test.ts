@@ -1,14 +1,16 @@
 import {
   chmodSync,
+  copyFileSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   allowSignIn,
@@ -20,6 +22,8 @@ import {
   setup,
   stateDir,
 } from "../src/state.ts";
+
+vi.mock("node:fs", { spy: true });
 
 let dir = "";
 beforeEach(() => {
@@ -118,6 +122,40 @@ it.skipIf(process.platform === "win32")("replaces a file that it cannot write", 
     "sign-in-until",
     "sign-in-until.new",
   ]);
+});
+
+it.each([
+  ["~", homedir()],
+  ["~/state", join(homedir(), "state")],
+  ["/srv/~x", "/srv/~x"],
+  ["~other/state", "~other/state"],
+])("reads the state folder %s of an env file", (given, want) => {
+  expect(resolve(stateDir({ GARMIN_REMOTE_STATE_DIR: given }))).toBe(resolve(want));
+});
+
+it.each([
+  ["the permission", 0],
+  ["the password", 1],
+])("keeps the old login when %s cannot be written", (_, written) => {
+  setup(dir);
+  closeSignIn(dir);
+  const before = readFileSync(join(dir, "secrets.json"), "utf8");
+  const real = vi.mocked(renameSync).getMockImplementation();
+  let calls = 0;
+  vi.mocked(renameSync).mockImplementation((from, to) => {
+    if (calls++ === written) throw new Error("ENOSPC");
+    copyFileSync(from, to);
+    rmSync(from);
+  });
+  try {
+    expect(() => setup(dir, true)).toThrow("ENOSPC");
+  } finally {
+    if (real) vi.mocked(renameSync).mockImplementation(real);
+    else vi.mocked(renameSync).mockReset();
+  }
+  expect(readFileSync(join(dir, "secrets.json"), "utf8")).toBe(before);
+  // no half-written file stays, and the old password gets no new sign-in
+  expect(readdirSync(dir)).toEqual(["secrets.json"]);
 });
 
 it("keeps the window for one sign-in, but never opens it again after a revoke", () => {

@@ -1,12 +1,13 @@
 // Runs the commands as the owner does: setup, serve, allow, clients and revoke, with the real MCP server behind
 // the login, a fake Garmin, a real MCP client, and the sign-in page in Chromium over HTTPS.
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer as createHttp, request, type Server } from "node:http";
 import { createServer as createHttps } from "node:https";
 import { type AddressInfo, createServer as createTcp } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -42,7 +43,11 @@ const listen = async (s: Server | ReturnType<typeof createTcp>): Promise<number>
   return (s.address() as AddressInfo).port;
 };
 const cli = (...args: string[]) =>
-  spawnSync(process.execPath, [...NODE, "dist/main.js", ...args], { env, encoding: "utf8" });
+  spawnSync(process.execPath, [...NODE, "dist/main.js", ...args], {
+    env,
+    encoding: "utf8",
+    timeout: 20_000,
+  });
 
 /** An app whose owner runs `allow` with the code on the closed page. */
 const app = (client = CLAUDE) => new Assistant(port, client, (code) => cli("allow", code));
@@ -84,6 +89,7 @@ beforeAll(async () => {
     const isToken = req.url?.endsWith("/token");
     const wanted = isToken ? `ApiKey ${GARMIN_KEY}` : `Bearer ${GARMIN_TOKEN}`;
     garminCalls.push(`${req.method} ${req.url}`);
+    if (req.url?.startsWith("/never")) return;
     res.writeHead(req.headers.authorization === wanted ? 200 : 401, {
       "Content-Type": "application/json",
     });
@@ -306,6 +312,54 @@ it("keeps the access after a restart, and stops cleanly", async () => {
   expect((await mcp.listTools()).tools.length).toBeGreaterThan(0);
   await mcp.close();
 });
+
+it("stops within seconds also while Garmin does not answer", async () => {
+  const { access_token } = await app().connect(password);
+  const mcp = await connect(access_token);
+  const call = mcp.callTool({ name: "garminGet", arguments: { path: "/never" } }).catch(() => {});
+  await vi.waitFor(() => expect(garminCalls).toContain("GET /never"));
+  const start = Date.now();
+  expect(await stop()).toBe(0);
+  expect(Date.now() - start).toBeLessThan(10_000);
+  await call;
+  await mcp.close();
+  await serve();
+}, 30_000);
+
+it("says in one line that another program has the port", () => {
+  const { status, stderr } = cli("serve");
+  expect(status).toBe(1);
+  expect(stderr.trim().split("\n")).toEqual([expect.stringContaining("EADDRINUSE")]);
+});
+
+it("takes a data folder with ~, as the local server does", async () => {
+  await stop();
+  env.GARMIN_DATA_DIR = "~/my-data";
+  await serve();
+  const mcp = await connect((await app().connect(password)).access_token);
+  await mcp.callTool({ name: "writeDashboard", arguments: { layout: "preset" } });
+  await mcp.close();
+  await stop();
+  delete env.GARMIN_DATA_DIR;
+  await serve();
+  expect(readdirSync(join(home, "my-data"))).toContain("garmin-dashboard.html");
+  expect(existsSync("~")).toBe(false);
+}, 30_000);
+
+it("shows the new password also when it cannot end the old access, and says so", async () => {
+  const file = new DatabaseSync(join(state, "access.db"));
+  file.exec("BEGIN EXCLUSIVE");
+  const r = cli("setup", "--force");
+  file.exec("ROLLBACK");
+  file.close();
+  expect([r.status, r.stderr]).toEqual([
+    1,
+    'The apps still have access. Run "revoke --all". (database is locked)\n',
+  ]);
+  password = /^ {2}(\S{32})$/m.exec(r.stdout)?.[1] ?? "";
+  expect(cli("revoke", "--all").status).toBe(0);
+  expect((await app().connect(password)).status).toBe(200);
+}, 30_000);
 
 it("a new password ends every access, and replaces the old one without a restart", async () => {
   const old = password;

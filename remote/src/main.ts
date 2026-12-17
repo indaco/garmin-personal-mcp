@@ -50,7 +50,7 @@ function serve(): void {
   secrets(); // stops here when there is no login yet
   const store = new Store(dir);
   // a folder of its own: the remote server must not touch the data of the local server
-  const garmin = createRemoteHandler({ dataDir: env.GARMIN_DATA_DIR || join(dir, "data") });
+  const garmin = createRemoteHandler(env.GARMIN_DATA_DIR ? {} : { dataDir: join(dir, "data") });
   const server = createApp({
     publicUrl: env.GARMIN_REMOTE_URL,
     secrets,
@@ -66,6 +66,10 @@ function serve(): void {
   });
   const port = Number(env.GARMIN_REMOTE_PORT || 8788);
   const listen = env.GARMIN_REMOTE_LISTEN || "127.0.0.1";
+  server.once("error", (e) => {
+    log(e.message); // such as a port that another program uses
+    process.exit(1);
+  });
   server.listen(port, listen, () =>
     log(`listening on ${listen}:${port}. Add ${env.GARMIN_REMOTE_URL}/mcp to your assistant`),
   );
@@ -73,6 +77,8 @@ function serve(): void {
     void garmin.close();
     server.close(() => store.close());
     server.closeAllConnections();
+    // a sync with Garmin can go on for minutes: a new start must not share the folder with it
+    setTimeout(() => process.exit(), 5000).unref();
   };
   process.once("SIGINT", stop).once("SIGTERM", stop);
 }
@@ -81,12 +87,17 @@ const [command, arg] = process.argv.slice(2);
 try {
   if (command === "setup") {
     const password = setup(dir, arg === "--force");
-    // a new password ends every access that the old one gave
-    if (existsSync(join(dir, "access.db"))) withStore((s) => s.revoke("--all"));
+    // first the password: the old one is gone, also when the next step fails
     console.log(
       `Login password, shown only now. Save it in your password manager:\n\n  ${password}\n\n` +
         "Connect your first app in the next hour. For each app after it, the sign-in page shows a command to run.",
     );
+    // a new password ends every access that the old one gave
+    try {
+      if (existsSync(join(dir, "access.db"))) withStore((s) => s.revoke("--all"));
+    } catch (e) {
+      throw new Error('The apps still have access. Run "revoke --all".', { cause: e });
+    }
   } else if (command === "serve") serve();
   else if (command === "allow") {
     readSecrets(dir); // a clear message before "setup"
@@ -110,6 +121,7 @@ try {
     process.exitCode = command === undefined || command === "--help" ? 0 : 2;
   }
 } catch (e) {
-  console.error(e instanceof Error ? e.message : String(e));
+  const { message, cause } = e as Error;
+  console.error(cause instanceof Error ? `${message} (${cause.message})` : message);
   process.exitCode = 1;
 }

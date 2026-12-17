@@ -95,6 +95,35 @@ it.each([CLAUDE, CHATGPT])("signs in, calls and renews as %s", async (id) => {
   expect((await call(second.access_token)).status).toBe(200);
 });
 
+it("keeps an app that is used each month signed in for 180 days, and no longer", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  let { refresh_token } = await claude.connect(password);
+  for (let day = 29; day < 180; day += 29) {
+    vi.advanceTimersByTime(29 * 24 * 3600_000);
+    const next = await claude.refresh(refresh_token);
+    expect(next.status, `day ${day}`).toBe(200);
+    refresh_token = next.refresh_token;
+  }
+  vi.advanceTimersByTime(7 * 24 * 3600_000);
+  expect((await claude.refresh(refresh_token)).error).toBe("invalid_grant");
+});
+
+it("ends the access of an app that nobody used for 30 days", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { refresh_token } = await claude.connect(password);
+  vi.advanceTimersByTime(30 * 24 * 3600_000 + 1000);
+  expect((await claude.refresh(refresh_token)).error).toBe("invalid_grant");
+});
+
+it("writes at most 60 lines a minute about strangers, so that they cannot fill the disk", async () => {
+  for (let i = 0; i < 80; i++) await send(port, "GET", "/auth?client_id=x");
+  expect(log.mock.calls.length).toBe(60);
+});
+
+it("does not wait long for a slow stranger", () => {
+  expect([server.headersTimeout, server.requestTimeout]).toEqual([10_000, 30_000]);
+});
+
 it("gets the client documents with the fetch of Node.js when no other is given", async () => {
   await stop();
   vi.stubGlobal("fetch", web);

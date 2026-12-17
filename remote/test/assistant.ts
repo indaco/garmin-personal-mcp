@@ -85,6 +85,7 @@ export function send(
       },
       (res) => {
         let text = "";
+        res.on("error", fail); // the server ended before the end of its answer
         res.setEncoding("utf8").on("data", (d: string) => (text += d));
         res.on("end", () =>
           done({ status: res.statusCode ?? 0, headers: res.headers, body: text }),
