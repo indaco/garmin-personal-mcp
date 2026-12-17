@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
   unlinkSync,
@@ -15,8 +16,15 @@ import {
   DashboardWriter,
   inFolder,
   localTarget,
+  MAX_REMOTE_LANGUAGES,
+  MAX_REMOTE_PAGE,
+  MAX_REMOTE_PLACED,
+  MAX_REMOTE_TILES,
   readBlock,
   registerDashboardWriter,
+  REMOTE_COPIES,
+  REMOTE_COPY_DAYS,
+  styled,
   writeBlock,
 } from "../src/dashboard-page";
 import { en } from "../src/page/i18n/en";
@@ -1810,4 +1818,194 @@ describe("inFolder", () => {
     expect(inFolder(dir, join(dir, "a.html"))).toBe(true);
     expect(inFolder(dir, join(tmpdir(), "a.html"))).toBe(false);
   });
+});
+
+const remote = (text: string, insideOnly = true) =>
+  new DashboardWriter(
+    async () => JSON.stringify(data),
+    dir,
+    async () => text,
+    undefined,
+    undefined,
+    insideOnly,
+  );
+const copies = () => readdirSync(dir).filter((f) => f.endsWith(".bak"));
+const grow = (text: string, size: number) => `${text}<!--${"x".repeat(size - text.length)}-->`;
+
+describe("the size limit of a page that a remote app writes", () => {
+  it("refuses an edit and a write of a larger page, and changes no file", async () => {
+    const big = grow(page(), MAX_REMOTE_PAGE + 100);
+    writeFileSync(file, big);
+    await expect(remote(template).edit({ languages: { de: { title: "T" } } })).rejects.toThrow(
+      /too large/,
+    );
+    const bigTemplate = grow(template, MAX_REMOTE_PAGE + 100);
+    await expect(remote(bigTemplate).write({ layout: "preset" })).rejects.toThrow(/too large/);
+    expect(page()).toBe(big);
+    // no copy of the page for a write that did not happen
+    expect(copies()).toEqual([]);
+  });
+
+  it("lets a new layout replace a page that is too large", async () => {
+    writeFileSync(file, grow(page(), MAX_REMOTE_PAGE + 100));
+    await remote(template).write({ layout: "preset" });
+    expect(page().length).toBeLessThan(MAX_REMOTE_PAGE);
+  });
+
+  it("still reads a page that is too large, and has no limit on this computer", async () => {
+    writeFileSync(file, grow(page(), MAX_REMOTE_PAGE + 100));
+    expect((await remote(template).edit({})).changed).toBe(false);
+    const local = remote(template, false);
+    expect((await local.edit({ languages: { de: { title: "T" } } })).changed).toBe(true);
+  });
+});
+
+const codes = (n: number, first = "a") =>
+  Object.fromEntries(
+    Array.from({ length: n }, (_, i) => [
+      `${first}${String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26))}`,
+      { title: "T" },
+    ]),
+  );
+const tiles = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: `t${i}`, widget: "kpis", span: 1 }));
+const place = (n: number) => Array.from({ length: n }, () => ({ board: "all", widget: "kpis" }));
+const board = (n: number) => ({ base: "blank", boards: { all: tiles(n) } });
+const copyAt = (time: string) =>
+  `garmin-dashboard.html.${new Date(time).toISOString().replaceAll(":", "-")}.bak`;
+
+describe("the limits of an edit by a remote app", () => {
+  it("adds no more languages than the limit, over more calls too, and can still change them", async () => {
+    const w = remote(template);
+    await w.edit({ languages: codes(MAX_REMOTE_LANGUAGES - 1) });
+    await w.edit({ languages: codes(1, "b") });
+    const before = page();
+    await expect(w.edit({ languages: codes(1, "c") })).rejects.toThrow(/at most 20 added lang/);
+    expect(page()).toBe(before);
+    await w.edit({ languages: { baa: { title: "New" } } });
+    expect(readBlock(page(), "i18n")).toMatchObject({ baa: { title: "New" } });
+  });
+
+  it("places no more widgets in one call than the limit", async () => {
+    const w = remote(template);
+    const before = page();
+    await expect(w.edit({ place: place(MAX_REMOTE_PLACED + 1) })).rejects.toThrow(/at most 50/);
+    expect(page()).toBe(before);
+    expect((await w.edit({ place: place(MAX_REMOTE_PLACED) })).changed).toBe(true);
+  });
+
+  it("gives a board no more widgets than the limit, with a layout or one by one", async () => {
+    const w = remote(template);
+    await expect(w.edit({ layout: board(MAX_REMOTE_TILES + 1) })).rejects.toThrow(/at most 200/);
+    await w.edit({ layout: board(MAX_REMOTE_TILES) });
+    const before = page();
+    await expect(w.edit({ place: place(1) })).rejects.toThrow(/at most 200/);
+    expect(page()).toBe(before);
+    // the way out of a full board
+    expect((await w.edit({ layout: board(1) })).changed).toBe(true);
+  });
+
+  it("has none of these limits on this computer", async () => {
+    const local = remote(template, false);
+    await local.edit({ languages: codes(MAX_REMOTE_LANGUAGES + 1) });
+    const r = await local.edit({ place: place(MAX_REMOTE_TILES + 1) });
+    expect(r.layout.boards.all.length).toBeGreaterThan(MAX_REMOTE_TILES);
+  });
+
+  it("saves no widget text when the page is too large", async () => {
+    const mine = { id: "mine", title: "Mine", code: "return null" };
+    await remote(template, false).edit({ widgets: [mine] });
+    const before = readFileSync(join(dir, "widgets.json"), "utf8");
+    writeFileSync(file, grow(page(), MAX_REMOTE_PAGE + 100));
+    const widgetTexts = { mine: { de: { hello: "Hallo" } } };
+    await expect(remote(template).edit({ widgetTexts })).rejects.toThrow(/too large/);
+    expect(readFileSync(join(dir, "widgets.json"), "utf8")).toBe(before);
+  });
+});
+
+const at = (day: number, minute: number) =>
+  new Date(Date.UTC(2026, 11, day, 10, minute)).toISOString();
+
+describe("the copies of a page that a remote app changes", () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T10:00Z") }));
+  afterEach(() => void vi.useRealTimers());
+
+  it.each<[string, (w: DashboardWriter) => Promise<{ backup?: string }>]>([
+    ["a layout", (w) => w.edit({ layout: { base: "blank", boards: {} } })],
+    ["a placed widget", (w) => w.edit({ place: [{ board: "all", widget: "kpis" }] })],
+    ["a language", (w) => w.edit({ languages: { de: { title: "T" } } })],
+    ["a new layout", (w) => w.write({ layout: "blank" })],
+    ["an update, which drops the notes", (w) => w.write({})],
+  ])("keeps the page before %s", async (_, change) => {
+    const owner = page();
+    const { backup = "" } = await change(remote(template));
+    expect(backup).toBe(join(dir, copyAt("2026-12-01T10:00Z")));
+    expect(readFileSync(backup, "utf8")).toBe(owner);
+  });
+
+  it("keeps the work of the owner when an app then writes two times", async () => {
+    const w = remote(template);
+    await w.edit({ layout: board(3) });
+    const owner = page();
+    for (const second of [1, 2]) {
+      vi.setSystemTime(new Date(`2026-12-01T10:00:0${second}Z`));
+      await w.edit({ layout: board(0) });
+    }
+    expect(readFileSync(join(dir, copyAt("2026-12-01T10:00:01Z")), "utf8")).toBe(owner);
+  });
+
+  it("keeps the last copies and the first one of a day, however many changes follow", async () => {
+    const owner = page();
+    const times = Array.from({ length: REMOTE_COPIES + 5 }, (_, i) =>
+      new Date(Date.UTC(2026, 11, 1, 10, i)).toISOString(),
+    );
+    for (const [i, time] of times.entries()) {
+      vi.setSystemTime(new Date(time));
+      // a new writer each time: a restart of the server changes nothing
+      await remote(template).edit({ languages: { de: { title: `T${i}` } } });
+    }
+    const kept = [times[0] ?? "", ...times.slice(-REMOTE_COPIES)];
+    expect(copies().toSorted()).toEqual(kept.map(copyAt));
+    expect(readFileSync(join(dir, kept.map(copyAt)[0] ?? ""), "utf8")).toBe(owner);
+  });
+
+  it("makes no copy for an edit that only reads", async () => {
+    await remote(template).edit({});
+    expect(copies()).toEqual([]);
+  });
+
+  it("keeps the first copy of each of the last days, and no other file goes", async () => {
+    const others = [
+      `${basename(file)}.bak`,
+      `${basename(file)}.2020-01-01.bak`,
+      "other.html.2020-01-01T00-00-00.000Z.bak",
+    ];
+    for (const f of others) writeFileSync(join(dir, f), "x");
+    const w = remote(template);
+    const days = Array.from({ length: REMOTE_COPY_DAYS + 2 }, (_, i) => i + 1);
+    for (const day of days) {
+      for (let minute = 0; minute < REMOTE_COPIES; minute++) {
+        vi.setSystemTime(new Date(at(day, minute)));
+        await w.edit({ languages: { de: { title: "T" } } });
+      }
+    }
+    const last = days.at(-1) ?? 0;
+    const firsts = days.slice(-REMOTE_COPY_DAYS, -1).map((d) => at(d, 0));
+    const recent = Array.from({ length: REMOTE_COPIES }, (_, i) => at(last, i));
+    const kept = [...firsts, ...recent].map(copyAt);
+    expect(copies().toSorted()).toEqual([...others, ...kept].toSorted());
+  });
+});
+
+it("a title or a note holds no marker of a block", async () => {
+  const evil = "/*garmin-settings:start*/null/*garmin-settings:end*/";
+  const html = template
+    .replace("<script>", "<title>Garmin</title>\n<script>")
+    .replace("};", "  settings: /* garmin-settings:start */null/* garmin-settings:end */,\n};");
+  const s = { title: evil, exclude: ["recovery" as const] };
+  const next = styled(html, s);
+  expect(readBlock(next, "settings")).toEqual(s);
+  expect(next).toContain("<title>/&#42;garmin-settings:start&#42;/null");
+  await remote(template).write({ notes: ["a * b"] });
+  expect(readBlock(page(), "data")).toMatchObject({ notes: ["a &#42; b"] });
 });
