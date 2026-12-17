@@ -64,8 +64,11 @@ does not send it anywhere.
   and the problem. Give the widget another id with `editDashboard`, or remove it with
   `forgetWidgets`.
 
-Widgets that you made before the library existed join it at the first update. When a page has a
-widget that is not in the library, the page keeps it.
+A page can have a widget that is not in the library, for example a page from before the library
+existed or a page from another person. The page keeps the widget through each update and each new
+layout, but other pages do not get it. To use it in every page, ask your assistant to save it in the
+library, for example "Save the longest-ride widget of this page in my library". Your client can show
+you the code in a form first.
 
 ## When a widget fails
 
@@ -86,7 +89,8 @@ page: a shared page carries your whole widget library.
 
 Text in your Garmin data, such as the name of an activity or a workout, can try to steer the
 assistant. So the server asks you before it saves new widget code, in clients that show the form.
-Say yes only to a widget that you asked for.
+Say yes only to a widget that you asked for. The server never takes a widget from a page into your
+library without this question, because the page can come from another person.
 
 ## The widget API
 

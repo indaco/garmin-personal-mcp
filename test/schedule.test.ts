@@ -37,6 +37,7 @@ import {
   refreshPages,
   registerSchedule,
   run,
+  systemCommand,
   type Run,
   scriptOwner,
   type Status,
@@ -2246,6 +2247,30 @@ describe("run", () => {
   it("rejects a command that does not exist", async () => {
     await expect(run("garmin-no-such-command", [])).rejects.toThrow(/ENOENT/);
   });
+});
+
+// Windows can look for a bare name in the current folder first: another program could take its place
+describe("systemCommand", () => {
+  it("gives the full path of a Windows command", () => {
+    expect(systemCommand("schtasks", "win32", "D:\\Win")).toBe("D:\\Win\\System32\\schtasks.exe");
+    for (const root of [undefined, ""]) {
+      expect(systemCommand("icacls", "win32", root)).toBe("C:\\Windows\\System32\\icacls.exe");
+    }
+  });
+
+  it("keeps a full path, and a command of macOS or Linux", () => {
+    const node = "C:\\Program Files\\nodejs\\node.exe";
+    expect(systemCommand(node, "win32", "C:\\Windows")).toBe(node);
+    expect(systemCommand("crontab", "linux", undefined)).toBe("crontab");
+    expect(systemCommand("launchctl", "darwin", undefined)).toBe("launchctl");
+  });
+
+  it.runIf(process.platform === "win32")(
+    "starts the two commands that the server uses",
+    async () => {
+      for (const cmd of ["icacls", "schtasks"]) expect((await run(cmd, ["/?"])).code).toBe(0);
+    },
+  );
 });
 
 it("realEntry gives the real path of the script, or nothing", () => {
