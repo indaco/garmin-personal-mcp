@@ -359,7 +359,7 @@ describe("guide", () => {
       "sessions, km, hours, load }], biggestMonth { month, km, hours, load }, biggestWeek { monday, km, " +
       "hours, load }, bestBlock { from, to, value, sessions }, mostConsistentMonth { month, activeDays, " +
       "days (that the cache holds), sharePct }, streaks { days, weeks } (each { from, to, length }), " +
-      "longest { date, id, name, sport, hours, km }, biggest { date, id, name, sport, load, estimate }, " +
+      "longest { date, id, name, sport, hours, seconds, km }, biggest { date, id, name, sport, load, estimate }, " +
       'records (by distance, such as "5k": [{ date, id, name, time, previous }], oldest first), rhythm ' +
       "{ weekdays (7 counts, Monday first), topWeekday (0 is Monday), timeOfDay { night, morning, " +
       "afternoon, evening }, topTimeOfDay }, hrv: [{ month, mean, nights }], rhr: [{ month, mean, days " +
