@@ -42,7 +42,7 @@
 
 ## The remote server (preview)
 
-`@indaco/garmin-personal-mcp-remote` makes the server available on the internet, for one owner. It is a preview: AI agents have reviewed its security, but no person has. The points above apply to it too, with these differences:
+`@indaco/garmin-personal-mcp-remote` makes the server available on the internet, for one owner. It is a preview: its security was reviewed, but it has had no independent audit. The points above apply to it too, with these differences:
 
 - **You host it**: the project runs no shared server and does not get your data. The person who controls the machine can read your key and your health data. The server does not encrypt them on the disk.
 - **Sign-in**: an app gets access only after you type the password on the sign-in page. `setup` makes a random password, shows it one time and keeps only its hash. `setup --force` makes a new password and ends the access of all apps.

@@ -34,8 +34,8 @@ web and in the mobile app. You run it on your own computer, a home server or a V
 - **Your key stays on your server**: the assistant never gets your Garmin API key.
 
 > [!WARNING]
-> This is a preview, and there is no release yet. AI agents have reviewed its security, but no person
-> has. Keep the public address open only while you test.
+> This is a preview, and there is no release yet. Its security was reviewed, but it has had no
+> independent audit. Keep the public address open only while you test.
 
 ## What you can ask
 
