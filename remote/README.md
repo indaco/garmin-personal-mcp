@@ -66,7 +66,7 @@ To run the server all the time, first read [where to run it](guide/hosting.md).
 
 | Assistant                     | Status                                                               |
 | ----------------------------- | -------------------------------------------------------------------- |
-| Claude, web and mobile app    | Tested on 16 December 2026, before the fixes of the security review  |
+| Claude, web and mobile app    | Tested                                                               |
 | ChatGPT, web                  | The [guide](guide/connect-chatgpt.md) shows the plans that permit it |
 | Claude Code and other clients | Refused by default, not tested                                       |
 

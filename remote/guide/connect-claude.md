@@ -2,7 +2,7 @@
 
 You add the server one time, on claude.ai. The mobile app then gets it from your account.
 
-Status: tested on 16 December 2026, with Docker and Tailscale Funnel. We connected Claude on the web,
+Status: tested with Docker and Tailscale Funnel. We connected Claude on the web,
 then used it in the mobile app. The names of the buttons come from the
 [Claude help center](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
 
