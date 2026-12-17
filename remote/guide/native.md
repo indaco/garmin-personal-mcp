@@ -63,6 +63,7 @@ The server now reads the key of your local server, `~/.config/garmin-mcp/api-key
 
 | Task                              | Command                              |
 | --------------------------------- | ------------------------------------ |
+| Test the setup                    | `node dist/main.js doctor`           |
 | Allow one sign-in                 | `node dist/main.js allow <code>`     |
 | List the apps that have access    | `node dist/main.js clients`          |
 | End the access of one app         | `node dist/main.js revoke <id>`      |
@@ -76,7 +77,7 @@ New sign-ins are closed by default. An app that has access continues to operate.
 
 ## Settings
 
-Set these environment variables before you start the server. For the commands, set only `GARMIN_REMOTE_STATE_DIR`.
+Set these environment variables before you start the server. `doctor` and `restore` need the same variables as the server. The other commands need only `GARMIN_REMOTE_STATE_DIR`.
 
 | Variable                  | Value                                                                               |
 | ------------------------- | ----------------------------------------------------------------------------------- |

@@ -2,6 +2,8 @@
 export interface RemoteHandler {
   fetch(request: Request): Promise<Response>;
   close(): Promise<void>;
+  /** Asks Garmin for a token with the key. It throws the reason, without the key, on a failure. */
+  testKey(): Promise<void>;
 }
 
 export interface RemoteOptions {

@@ -5,6 +5,7 @@ import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
 import { createApp } from "./app.ts";
 import { clock } from "./clock.ts";
 import { copies, restore } from "./copies.ts";
+import { doctor } from "./doctor.ts";
 import {
   allowFirst,
   allowSignIn,
@@ -25,6 +26,7 @@ const HELP = `Usage: node dist/main.js <command>
   allow <code>          allow one sign-in for 10 minutes; its page shows the code
   clients               list the apps that have access
   revoke <id>|--all     end the access of one app or of all
+  doctor                test the login, the address, the key and the folders
   restore [<time>]      list the copies of the dashboard, or put one back
 
 Environment:
@@ -129,6 +131,23 @@ try {
       return before + s.revoke(arg ?? ""); // a sign-in that ended between the two
     });
     console.log(`Ended the access of ${ended} app(s).`);
+  } else if (command === "doctor") {
+    // it also runs before "setup" and while the server runs, and it changes nothing
+    const garmin = createRemoteHandler({ dataDir });
+    try {
+      const { lines, code } = await doctor({
+        dir,
+        dataDir,
+        url: env.GARMIN_REMOTE_URL,
+        testKey: garmin.testKey,
+        fetch,
+        tz: env.TZ,
+      });
+      console.log(lines.join("\n"));
+      process.exitCode = code;
+    } finally {
+      await garmin.close();
+    }
   } else if (command === "restore") {
     const times = copies(dataDir);
     if (arg === undefined) {

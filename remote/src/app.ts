@@ -83,6 +83,15 @@ function sparing(get: typeof fetch): typeof fetch {
 const page = (c: Context<Env>, status: 200 | 400 | 401 | 403 | 429, body: unknown) =>
   c.html(signInPage(body, c.get("secureHeadersNonce")), status);
 
+/** The origin of the public address, or an error that says what is wrong with it. */
+export function publicOrigin(publicUrl: string): string {
+  const base = URL.parse(publicUrl); // null when it is not a URL
+  if (base?.protocol !== "https:" || base.pathname !== "/" || base.search || base.hash) {
+    throw new Error("GARMIN_REMOTE_URL must be https://<host>, without a path");
+  }
+  return base.origin;
+}
+
 /** The login server and the gate in front of the MCP server. */
 export function createApp(options: Options): Server {
   const { store, mcp } = options;
@@ -92,11 +101,8 @@ export function createApp(options: Options): Server {
   const noiseAllowed = limiter(60);
   /** For the lines that a stranger can cause: they must not fill the disk. */
   const logNoise = (line: string) => void noiseAllowed().then((ok) => ok && log(line));
-  const base = URL.parse(options.publicUrl); // null when it is not a URL
-  if (base?.protocol !== "https:" || base.pathname !== "/" || base.search || base.hash) {
-    throw new Error("GARMIN_REMOTE_URL must be https://<host>, without a path");
-  }
-  const issuer = base.origin;
+  const issuer = publicOrigin(options.publicUrl);
+  const host = new URL(issuer).host;
   const resource = `${issuer}/mcp`;
   const metadataPath = "/.well-known/oauth-protected-resource/mcp";
   const clients = new Set([...KNOWN_CLIENTS, ...(options.clients ?? [])]);
@@ -199,7 +205,7 @@ export function createApp(options: Options): Server {
   });
   app.get("/health", (c) => c.text("ok"));
   app.use(async (c, next) => {
-    if (c.req.header("host")?.toLowerCase() !== base.host) return c.body(null, 421);
+    if (c.req.header("host")?.toLowerCase() !== host) return c.body(null, 421);
     // a request line can name another host, and the login library takes its own address from there
     if (!String(c.env.incoming.url).startsWith("/")) return c.body(null, 421);
     return next();

@@ -221,6 +221,8 @@ export interface RemoteHandler {
   /** Answers one MCP request over streamable HTTP. */
   fetch(request: Request): Promise<Response>;
   close(): Promise<void>;
+  /** Asks Garmin for a token with the key. It throws the reason, without the key, on a failure. */
+  testKey(): Promise<void>;
 }
 
 /**
@@ -254,5 +256,6 @@ export function createRemoteHandler(options: Partial<Config> = {}): RemoteHandle
       return handler.fetch(request);
     },
     close: () => handler.close(),
+    testKey: () => parts.api.testKey(),
   };
 }

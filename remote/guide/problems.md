@@ -1,6 +1,11 @@
 # Problems and solutions
 
-First, look at the log of the server. It tells why a sign-in failed. It contains no password and no token.
+First, run `doctor`. It tests the login, the public address, the answer at that address, the Garmin key and the folders, shows the day of the server, and says how to correct each failure. It prints no password and no key, and changes nothing.
+
+- With Docker: `docker compose exec garmin node dist/main.js doctor`, or `docker compose run --rm garmin doctor` when the server does not run
+- Without Docker: `node dist/main.js doctor`
+
+Then look at the log of the server. It tells why a sign-in failed. It contains no password and no token.
 
 - With Docker: `docker compose logs --tail 20`
 - Without Docker: look at the terminal of the server.

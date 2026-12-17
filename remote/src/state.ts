@@ -106,9 +106,48 @@ export function isSignInOpen(dir: string, code: string): boolean {
   return left > 0 && left <= FIRST_WINDOW * MINUTE && (allowed === FIRST || allowed === code);
 }
 
+const isText = (v: unknown): v is string => typeof v === "string" && v !== "";
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Whether `v` has the three fields that `setup` makes: a file without them gives the login library its development keys. */
+function isSecrets(v: unknown): v is Secrets {
+  if (!isObject(v) || !isText(v.passwordHash)) return false;
+  const { cookieKeys, jwks } = v;
+  return (
+    Array.isArray(cookieKeys) &&
+    cookieKeys.length > 0 &&
+    cookieKeys.every(isText) &&
+    isObject(jwks) &&
+    Array.isArray(jwks.keys) &&
+    jwks.keys.length > 0
+  );
+}
+
 export function readSecrets(dir: string): Secrets {
-  if (!existsSync(file(dir))) throw new Error('No login yet: run "setup" first.');
-  return JSON.parse(readFileSync(file(dir), "utf8")) as Secrets;
+  let text = "";
+  let code: string | undefined;
+  try {
+    text = readFileSync(file(dir), "utf8");
+  } catch (e) {
+    code = String((e as NodeJS.ErrnoException).code);
+  }
+  // "no file" and "no right" differ: "setup --force" must not replace a login that is only not readable
+  if (code === "ENOENT") throw new Error('No login yet: run "setup" first.');
+  if (code)
+    throw new Error(`${file(dir)} cannot be read (${code}): run this as the user of the server`);
+  let secrets: unknown;
+  try {
+    secrets = JSON.parse(text);
+  } catch {
+    secrets = undefined; // the parse error quotes the file: it is not shown
+  }
+  if (!isSecrets(secrets)) {
+    throw new Error(
+      `${file(dir)} is damaged: "setup --force" makes a new password and ends the access of all apps.`,
+    );
+  }
+  return secrets;
 }
 
 export const isPassword = (given: string, secrets: Secrets): boolean =>

@@ -3,7 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GarminDashboard } from "../src/dashboard";
 import { DashboardWriter } from "../src/dashboard-page";
 import { log } from "../src/log";
@@ -441,4 +441,54 @@ it("keeps no stream open, which a revoke could not end", async () => {
   );
   // an open stream would never end here
   expect(await r.text()).toContain("Subscription limit reached");
+});
+
+const fake = (answer: (init: RequestInit) => Response) =>
+  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => answer(init));
+/** The error text of testKey, or undefined when it passes. */
+const failure = async () =>
+  handler.testKey().then(
+    () => undefined,
+    (e: Error) => e.message,
+  );
+
+describe("testKey, which `doctor` of the remote package prints", () => {
+  const KEY = "k3y-secret-0123456789";
+  const TOKEN = "t0ken-secret-9876543210";
+  beforeEach(() => vi.stubEnv("GARMIN_PERSONAL_API_KEY", KEY));
+
+  it("passes when Garmin gives a token", async () => {
+    const calls: string[] = [];
+    fake((init) => {
+      calls.push(String((init.headers as Record<string, string>).Authorization));
+      return Response.json({ access_token: TOKEN, expires_in: 3600 });
+    });
+    expect(await failure()).toBeUndefined();
+    expect(calls).toEqual([`ApiKey ${KEY}`]);
+  });
+
+  it.each([401, 500])(
+    "has no key and no header in the text when Garmin answers %i and repeats the request",
+    async (status) => {
+      fake((init) => new Response(JSON.stringify({ echo: init.headers }), { status }));
+      const text = await failure();
+      expect(text).toContain(`HTTP ${status}`);
+      expect(text).not.toContain(KEY);
+      expect(text).not.toContain(`ApiKey ${KEY}`);
+    },
+  );
+
+  it("has no secret value of an answer that is no token", async () => {
+    fake(() => Response.json({ other: TOKEN, note: "x" }));
+    const text = await failure();
+    expect(text).toContain("no access token");
+    expect(text).not.toContain(TOKEN);
+    expect(text).not.toContain(KEY);
+  });
+
+  it("has no part of an invalid JSON answer", async () => {
+    fake(() => new Response(`{"access_token": "${TOKEN}" oops`));
+    const text = await failure();
+    expect(text).not.toContain(TOKEN);
+  });
 });

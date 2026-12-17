@@ -74,6 +74,55 @@ it("says what to do before the first setup", () => {
   expect(() => readSecrets(dir)).toThrow('run "setup" first');
 });
 
+it("tells a file that is not there from one that this user cannot read", () => {
+  setup(dir);
+  for (const code of ["EACCES", "EPERM"]) {
+    vi.mocked(readFileSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error("denied"), { code });
+    });
+    // setup --force would replace a good login and end every access: it is not advised
+    expect(() => readSecrets(dir)).toThrow(
+      `${join(dir, "secrets.json")} cannot be read (${code}): run this as the user of the server`,
+    );
+  }
+  expect(() => readSecrets(dir)).not.toThrow();
+});
+
+const FINE = () => JSON.parse(readFileSync(join(dir, "secrets.json"), "utf8"));
+it.each([
+  ["not JSON", () => '{"passwordHash": "QUOTED-PART" oops'],
+  ["null", () => "null"],
+  ["an empty object", () => "{}"],
+  ["a list", () => "[]"],
+  ["no passwordHash", () => ({ ...FINE(), passwordHash: undefined })],
+  ["a passwordHash that is not a text", () => ({ ...FINE(), passwordHash: 5 })],
+  ["an empty passwordHash", () => ({ ...FINE(), passwordHash: "" })],
+  ["no cookieKeys", () => ({ ...FINE(), cookieKeys: undefined })],
+  ["cookieKeys that are not a list", () => ({ ...FINE(), cookieKeys: "QUOTED-PART" })],
+  ["an empty list of cookieKeys", () => ({ ...FINE(), cookieKeys: [] })],
+  ["a cookie key that is not a text", () => ({ ...FINE(), cookieKeys: [5] })],
+  ["no jwks", () => ({ ...FINE(), jwks: undefined })],
+  ["a jwks that is not an object", () => ({ ...FINE(), jwks: "QUOTED-PART" })],
+  ["a jwks that is null", () => ({ ...FINE(), jwks: null })],
+  ["a jwks with no keys", () => ({ ...FINE(), jwks: {} })],
+  ["a jwks with an empty list of keys", () => ({ ...FINE(), jwks: { keys: [] } })],
+  ["a jwks with keys that are not a list", () => ({ ...FINE(), jwks: { keys: {} } })],
+])("refuses a file with %s, and does not quote it", (_, make) => {
+  setup(dir);
+  const made = make();
+  writeFileSync(join(dir, "secrets.json"), typeof made === "string" ? made : JSON.stringify(made));
+  expect(() => readSecrets(dir)).toThrow(
+    `${join(dir, "secrets.json")} is damaged: "setup --force" makes a new password and ends the access of all apps.`,
+  );
+  try {
+    readSecrets(dir);
+  } catch (e) {
+    expect(String((e as Error).message) + String((e as Error).cause ?? "")).not.toContain(
+      "QUOTED-PART",
+    );
+  }
+});
+
 it("lets the first sign-in in for an hour after setup, and one sign-in for 10 minutes after allow", () => {
   vi.useFakeTimers();
   setup(dir);
