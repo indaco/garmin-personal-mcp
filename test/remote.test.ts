@@ -24,6 +24,17 @@ const dataDir = mkdtempSync(join(tmpdir(), "remote-"));
 let handler: RemoteHandler;
 let client: Client;
 
+/** A client of a server with other settings. */
+async function clientOf(other: RemoteHandler): Promise<Client> {
+  const c = new Client({ name: "t", version: "1" });
+  await c.connect(
+    new StreamableHTTPClientTransport(new URL("http://remote.test/mcp"), {
+      fetch: (url, init) => other.fetch(new Request(url, init)),
+    }),
+  );
+  return c;
+}
+
 beforeEach(async () => {
   handler = createRemoteHandler({ baseUrl: "https://api.test", apiKeyFile: "/none", dataDir });
   client = new Client({ name: "t", version: "1" });
@@ -209,12 +220,7 @@ it.each([
 ])("%s shows no folder of the server in an error", async (name, args) => {
   const file = join(homedir(), "some", "api-key");
   const other = createRemoteHandler({ baseUrl: "https://api.test", apiKeyFile: file, dataDir });
-  const c = new Client({ name: "t", version: "1" });
-  await c.connect(
-    new StreamableHTTPClientTransport(new URL("http://remote.test/mcp"), {
-      fetch: (url, init) => other.fetch(new Request(url, init)),
-    }),
-  );
+  const c = await clientOf(other);
   const r = await c.callTool({ name, arguments: args });
   expect(r.isError).toBe(true);
   expect(JSON.stringify(r.content)).not.toContain(dataDir);
@@ -319,6 +325,32 @@ it("writes and edits the one dashboard, and gives no folder of the server", asyn
   for (const r of [a, b]) {
     expect(r.content).toEqual([{ type: "text", text: '{"path":"garmin-dashboard.html"}' }]);
   }
+});
+
+it.each<[string, string, string?]>([
+  ["a backslash in it, as each folder on Windows", join(dataDir, "C:\\Users\\me")],
+  ["the home folder /, as in a container", dataDir, "/"],
+])("gives no folder of a server with %s", async (_, folder, home) => {
+  if (home) {
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+  }
+  const other = createRemoteHandler({ apiKeyFile: "/none", dataDir: folder });
+  const c = await clientOf(other);
+  const edit = vi.spyOn(DashboardWriter.prototype, "edit");
+  edit.mockResolvedValueOnce({
+    path: join(folder, "a.html"),
+    backup: join(folder, "a/b"),
+  } as never);
+  const sub = JSON.stringify(join("a", "b"));
+  const r = await c.callTool({ name: "editDashboard", arguments: {} });
+  expect(r.content).toEqual([{ type: "text", text: `{"path":"a.html","backup":${sub}}` }]);
+  // a value that is no Error also goes through the same check
+  edit.mockRejectedValueOnce(`no access to ${folder}`);
+  const failed = await c.callTool({ name: "editDashboard", arguments: {} });
+  expect(failed.content).toEqual([{ type: "text", text: "no access to the data folder" }]);
+  await c.close();
+  await other.close();
 });
 
 const promptText = async (name: string, args: Record<string, string> = {}) =>

@@ -1108,7 +1108,7 @@ export class DashboardWriter {
       .filter((f) => f.startsWith(start) && COPY_TIME.test(f.slice(start.length)))
       .toSorted();
     const day = (f: string) => f.slice(start.length, start.length + 10);
-    const firsts = copies.filter((f, i) => i === 0 || day(f) !== day(copies[i - 1] ?? ""));
+    const firsts = copies.filter((f, i) => copies.findIndex((c) => day(c) === day(f)) === i);
     const keep = new Set([...copies.slice(-REMOTE_COPIES), ...firsts.slice(-REMOTE_COPY_DAYS)]);
     for (const f of copies) {
       if (!keep.has(f)) await rm(join(dirname(target), f), { force: true });

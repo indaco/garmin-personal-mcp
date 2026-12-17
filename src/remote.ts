@@ -113,7 +113,9 @@ function withoutFolders(config: Config): Clean {
     // in a container the home folder can be "/"
     ...(homedir().length > 1 ? [[homedir(), "~"] as [string, string]] : []),
   ];
-  return (text) => names.reduce((t, [from, to]) => t.replaceAll(from, to), text);
+  // an answer is JSON in a text: there, each backslash of a Windows folder is double
+  const inJson = names.map(([from, to]) => [JSON.stringify(from).slice(1, -1), to] as const);
+  return (text) => [...inJson, ...names].reduce((t, [from, to]) => t.replaceAll(from, to), text);
 }
 
 /** `run`, but its answer and its error do not show the folders of the server. */
@@ -181,7 +183,7 @@ type ToolAbout = { inputSchema: z.ZodObject };
 const noFreeform =
   (run: Run): Run =>
   (...args) => {
-    if (/"\s*freeform\s*"/i.test(JSON.stringify(args[0] ?? {}))) {
+    if (/"\s*freeform\s*"/i.test(JSON.stringify(args[0]))) {
       throw new Error("A freeform dashboard is only in the local server: use preset or blank");
     }
     return run(...args);

@@ -84,6 +84,18 @@ it.each([CLAUDE, CHATGPT])("signs in, calls and renews as %s", async (id) => {
   expect((await call(second.access_token)).status).toBe(200);
 });
 
+it("gets the client documents with the fetch of Node.js when no other is given", async () => {
+  await stop();
+  vi.stubGlobal("fetch", web);
+  try {
+    await start({ fetch: undefined });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect((await claude.signIn(password)).searchParams.get("code")).toBeTruthy();
+  expect(web).toHaveBeenCalled();
+});
+
 it("knows the apps that the test client acts as", () => {
   expect(KNOWN_CLIENTS).toEqual([CLAUDE, CHATGPT]);
 });
