@@ -123,6 +123,18 @@ it("shares one Garmin token between requests", async () => {
   expect(fetch.mock.calls.filter(([url]) => url.endsWith("/token"))).toHaveLength(1);
 });
 
+it("leaves the personal details of a profile out of the answer to a remote app", async () => {
+  vi.stubEnv("GARMIN_PERSONAL_API_KEY", "k");
+  const profile = { id: 11, userName: "ann", emailAddress: "ann@example.com", location: "Town" };
+  vi.stubGlobal("fetch", async (url: string) =>
+    Response.json(
+      url.endsWith("/token") ? { access_token: "t", expires_in: 3600 } : { profile, steps: 5 },
+    ),
+  );
+  const r = await client.callTool({ name: "garminGet", arguments: { path: "/a" } });
+  expect(r.content).toEqual([{ type: "text", text: '{"steps":5}' }]);
+});
+
 it("logs a server that cannot start, and gives the client no detail", async () => {
   vi.spyOn(McpServer.prototype, "connect").mockRejectedValue(new Error("inner detail"));
   const r = await handler.fetch(
