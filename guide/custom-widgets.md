@@ -49,9 +49,11 @@ does not send it anywhere.
 - Each page gets every widget of the library: a new page, a page that you make again from the
   template, and each update. A widget that is not on a board is in **Add widget**.
 - When you change a widget, each page gets the new version at its next update.
-- A widget removed from one page (`removeWidgets`) stays in the library. A forgotten widget
-  (`forgetWidgets`) leaves the library and this page; other pages keep their copy until you remove
-  it there.
+- A widget of the library removed from one page (`removeWidgets`) stays in the library. A forgotten
+  widget (`forgetWidgets`) leaves the library and this page; other pages keep their copy until you
+  remove it there.
+- A widget that only the page has (not in the library) loses its code when you remove it from the
+  page or change its code, and your client can ask you first.
 - Before new or changed widget code goes into the library, your client can ask you to confirm in a
   form. The form shows the code. When you decline, the server saves nothing. The same clients show
   this form, and a client without the form saves the code at once.

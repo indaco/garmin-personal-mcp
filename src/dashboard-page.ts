@@ -171,6 +171,8 @@ export interface EditOptions {
  */
 export interface Removals {
   widgets: string[];
+  /** custom widgets that are not in the widget library, and whose code the edit deletes or changes */
+  pageWidgets: string[];
   languages: string[];
   code: { id: string; code: string }[];
 }
@@ -1142,6 +1144,8 @@ export class DashboardWriter {
     library = await this.#library();
     // the entries of the file before this call, also those that cannot run
     const saved = new Set([...library, ...this.#skipped].map((w) => w.id));
+    // not in the library: no file has the code of these but this page
+    const pageOnly = widgets.filter((w) => !library.some((l) => l.id === w.id));
     widgets = merged(widgets, library);
     // only the library: the user approved no code of the page, which can come from somebody else
     const codeBefore = new Map(library.map((w) => [w.id, w.code]));
@@ -1233,8 +1237,15 @@ export class DashboardWriter {
         page = writeBlock(page, "i18n", texts);
       }
     }
+    const listed = [...forget].filter((id) => saved.has(id));
     const removals: Removals = {
-      widgets: [...forget].filter((id) => saved.has(id)),
+      widgets: listed,
+      pageWidgets: pageOnly
+        .filter((w) => !listed.includes(w.id))
+        .filter((w) => !widgets.some((x) => x.id === w.id && x.code === w.code))
+        // the same call saves this code in the library
+        .filter((w) => !library.some((x) => x.id === w.id && x.code === w.code))
+        .map((w) => w.id),
       languages: o.removeLanguages ?? [],
       // the code as saved: a widget forgotten in the same call is not saved
       code: library
@@ -1866,13 +1877,19 @@ export function registerDashboardWriter(server: McpServer, writer: DashboardWrit
     async (a, ctx) => {
       if (
         a.forgetWidgets !== undefined ||
+        a.removeWidgets !== undefined ||
         a.removeLanguages !== undefined ||
         a.widgets !== undefined
       ) {
         // checked before the question: the SDK calls this handler again with the answer
-        const { widgets, languages, code } = await writer.removals(a);
+        const { widgets, pageWidgets, languages, code } = await writer.removals(a);
         const parts = [
           ...(widgets.length > 0 ? [`Delete from the widget library: ${widgets.join(", ")}.`] : []),
+          ...(pageWidgets.length > 0
+            ? [
+                `Delete the code of these custom widgets, which are not in the widget library: ${pageWidgets.join(", ")}.`,
+              ]
+            : []),
           ...(languages.length > 0 ? [`Delete the added texts of: ${languages.join(", ")}.`] : []),
         ];
         if (parts.length > 0) parts.push("No backup.");
