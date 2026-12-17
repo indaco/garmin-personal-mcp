@@ -25,10 +25,13 @@ describe("clock in a process with a fixed TZ", () => {
     ["Pacific/Kiritimati", "2026-07-01T12:00:00Z", "the day is 2026-07-02 (GMT+14:00)"],
     ["America/Los_Angeles", "2026-07-01T03:00:00Z", "the day is 2026-06-30 (GMT-07:00)"],
     ["Europe/Rome", "2026-07-01T12:00:00Z", "the day is 2026-07-01 (GMT+02:00)"],
-    ["UTC", "2026-07-01T12:00:00Z", "the day is 2026-07-01 (GMT)"],
     ["Etc/GMT-2", "2026-07-01T12:00:00Z", "the day is 2026-07-01 (GMT+02:00)"],
   ])("%s at %s: no warning", (tz, time, line) => {
     expect(run(tz, time)).toBe(line);
+  });
+
+  it("UTC: the offset is GMT or GMT+00:00, by the version of Node, and there is no warning", () => {
+    expect(run("UTC", "2026-07-01T12:00:00Z")).toMatch(/^the day is 2026-07-01 \(GMT(\+00:00)?\)$/);
   });
 
   it.each(["JST", "+09:00", "UTC+2", "Europe/Rom", '"Europe/Rome"'])(
