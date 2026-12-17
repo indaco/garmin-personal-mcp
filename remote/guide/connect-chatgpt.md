@@ -33,4 +33,4 @@ If the page shows **New sign-ins are closed**, run the command of the page on yo
 
 1. Start a new chat.
 2. Type `@`, and select `Garmin remote`.
-3. Send the messages of the table in [Connect Claude](claude.md#3-do-a-test-on-the-web).
+3. Send the messages of the table in [Connect Claude](connect-claude.md#3-do-a-test-on-the-web).

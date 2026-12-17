@@ -15,7 +15,7 @@ topic. For a first test, do the pages of [First test](#first-test) in their orde
 1. [Tailscale Funnel](tailscale-funnel.md): open a public address, without a domain.
 2. [Docker](docker.md) or [without Docker](native.md): build the server, make the password, and start
    the server.
-3. [Claude](claude.md): connect Claude, and do a test on the web and on a phone.
+3. [Claude](connect-claude.md): connect Claude, and do a test on the web and on a phone.
 
 ## Other public addresses and locations
 
@@ -25,7 +25,7 @@ topic. For a first test, do the pages of [First test](#first-test) in their orde
 
 ## Other assistants
 
-- [ChatGPT](chatgpt.md): connect ChatGPT on the web, and the plans that permit it.
+- [ChatGPT](connect-chatgpt.md): connect ChatGPT on the web, and the plans that permit it.
 
 ## Help
 

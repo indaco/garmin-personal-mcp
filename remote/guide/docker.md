@@ -50,7 +50,7 @@ The answer must be `ok`. If it is not, refer to [Problems and solutions](problem
 
 ## 4. Connect an assistant
 
-Connect [Claude](claude.md) or [ChatGPT](chatgpt.md). Do the sign-in test. Then go to step 5.
+Connect [Claude](connect-claude.md) or [ChatGPT](connect-chatgpt.md). Do the sign-in test. Then go to step 5.
 
 ## 5. Use your Garmin key
 

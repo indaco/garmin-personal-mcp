@@ -74,7 +74,7 @@ docker compose logs caddy
 
 ## 5. Connect an assistant
 
-Connect [Claude](claude.md) or [ChatGPT](chatgpt.md) with the address
+Connect [Claude](connect-claude.md) or [ChatGPT](connect-chatgpt.md) with the address
 `https://garmin.example.com/mcp`. Do the sign-in test. Then go to step 6.
 
 ## 6. Use your Garmin key

@@ -58,17 +58,17 @@ You need Node.js 24 or later, pnpm, Docker, and a
 
 1. [Open a public address](guide/tailscale-funnel.md) with Tailscale Funnel. You do not need a domain.
 2. [Start the server](guide/docker.md) with Docker, or [without Docker](guide/native.md).
-3. [Connect Claude](guide/claude.md) in the next hour, and type the password that the server gave you.
+3. [Connect Claude](guide/connect-claude.md) in the next hour, and type the password that the server gave you.
 
 To run the server all the time, first read [where to run it](guide/hosting.md).
 
 ## Status
 
-| Assistant                     | Status                                                              |
-| ----------------------------- | ------------------------------------------------------------------- |
-| Claude, web and mobile app    | Tested on 16 December 2026, before the fixes of the security review |
-| ChatGPT, web                  | The [guide](guide/chatgpt.md) shows the plans that permit it        |
-| Claude Code and other clients | Refused by default, not tested                                      |
+| Assistant                     | Status                                                               |
+| ----------------------------- | -------------------------------------------------------------------- |
+| Claude, web and mobile app    | Tested on 16 December 2026, before the fixes of the security review  |
+| ChatGPT, web                  | The [guide](guide/connect-chatgpt.md) shows the plans that permit it |
+| Claude Code and other clients | Refused by default, not tested                                       |
 
 ## Good to know
 
