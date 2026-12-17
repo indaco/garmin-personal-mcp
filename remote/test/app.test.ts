@@ -1,0 +1,497 @@
+// The login and the gate on a local port, with the real login library. Nothing leaves the machine.
+import { mkdtempSync } from "node:fs";
+import type { Server } from "node:http";
+import { type AddressInfo, connect as connectTcp } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createApp, KNOWN_CLIENTS, type Options } from "../src/app.ts";
+import { readSecrets, setup } from "../src/state.ts";
+import { Store } from "../src/store.ts";
+import {
+  Assistant,
+  authorizePath,
+  Browser,
+  CALLBACK,
+  CHATGPT,
+  CLAUDE,
+  documentAt,
+  ISSUER,
+  RESOURCE,
+  send,
+} from "./assistant.ts";
+
+let dir = "";
+let password = "";
+let port = 0;
+let store: Store;
+let server: Server;
+let claude: Assistant;
+let chatgpt: Assistant;
+const log = vi.fn();
+const mcp = vi.fn(async (r: Request) => Response.json({ url: r.url, got: await r.text() }));
+const web = vi.fn(async (url: string | URL | Request) => documentAt(String(url)));
+
+async function start(extra: Partial<Options> = {}): Promise<void> {
+  store = new Store(dir);
+  const secrets = () => readSecrets(dir);
+  server = createApp({ publicUrl: ISSUER, secrets, store, log, mcp, fetch: web, ...extra });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  port = (server.address() as AddressInfo).port;
+  claude = new Assistant(port, CLAUDE);
+  chatgpt = new Assistant(port, CHATGPT);
+}
+async function stop(): Promise<void> {
+  server.closeAllConnections();
+  await new Promise((done) => server.close(done));
+  store.close();
+}
+beforeEach(async () => {
+  vi.clearAllMocks();
+  dir = mkdtempSync(join(tmpdir(), "app-"));
+  password = setup(dir);
+  await start();
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await stop();
+});
+
+const call = (token?: string, headers: Record<string, string> = {}) =>
+  send(port, "POST", "/mcp", "{}", {
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+    ...headers,
+  });
+
+it.each([CLAUDE, CHATGPT])("signs in, calls and renews as %s", async (id) => {
+  const app = new Assistant(port, id);
+  const back = await app.signIn(password);
+  expect(back.origin + back.pathname).toBe(CALLBACK[id]);
+  expect(back.searchParams.get("state")).toBe("st");
+  expect(back.searchParams.get("iss")).toBe(ISSUER);
+  const first = await app.exchange(back.searchParams.get("code") ?? "");
+  expect(first).toMatchObject({ status: 200, expires_in: 3600 });
+  expect(await call(first.access_token)).toMatchObject({
+    status: 200,
+    body: JSON.stringify({ url: RESOURCE, got: "{}" }),
+  });
+  // the MCP server must not see the token
+  expect(mcp.mock.calls[0][0].headers.get("authorization")).toBeNull();
+  const second = await app.refresh(first.refresh_token);
+  expect(second.status).toBe(200);
+  expect(second.refresh_token).not.toBe(first.refresh_token);
+  expect((await call(second.access_token)).status).toBe(200);
+});
+
+it("knows the apps that the test client acts as", () => {
+  expect(KNOWN_CLIENTS).toEqual([CLAUDE, CHATGPT]);
+});
+
+it("leads an app from the first 401 to the login, at the address of the owner only", async () => {
+  const r = await call();
+  expect(r.status).toBe(401);
+  const at = /resource_metadata="([^"]+)"/.exec(String(r.headers["www-authenticate"]))?.[1];
+  const resource = JSON.parse((await send(port, "GET", new URL(at ?? "").pathname)).body);
+  expect(resource).toMatchObject({ resource: RESOURCE, authorization_servers: [ISSUER] });
+  // a forged forwarded host must not get into the addresses
+  const meta = await send(port, "GET", "/.well-known/oauth-authorization-server", undefined, {
+    "x-forwarded-host": "evil.example",
+    forwarded: "host=evil.example",
+  });
+  expect(meta.body).not.toContain("evil.example");
+  const login = JSON.parse(meta.body);
+  expect(login).toMatchObject({
+    issuer: ISSUER,
+    token_endpoint: `${ISSUER}/token`,
+    code_challenge_methods_supported: ["S256"],
+    client_id_metadata_document_supported: true,
+    authorization_response_iss_parameter_supported: true,
+  });
+  // nobody can register an app
+  expect(login).not.toHaveProperty("registration_endpoint");
+});
+
+it("takes a code one time; its second use ends the access that it gave", async () => {
+  const code = await claude.code(password);
+  const good = await claude.exchange(code);
+  expect((await claude.exchange(code)).error).toBe("invalid_grant");
+  expect((await call(good.access_token)).status).toBe(401);
+  expect((await claude.refresh(good.refresh_token)).error).toBe("invalid_grant");
+});
+
+it("ends the access when a refresh token comes twice: one of its two holders is a thief", async () => {
+  const first = await claude.connect(password);
+  const second = await claude.refresh(first.refresh_token);
+  expect((await claude.refresh(first.refresh_token)).error).toBe("invalid_grant");
+  expect((await claude.refresh(second.refresh_token)).error).toBe("invalid_grant");
+  expect((await call(second.access_token)).status).toBe(401);
+});
+
+it("gives nothing for a stolen code, without the verifier or from another app", async () => {
+  const wrong = { code_verifier: "x".repeat(43) };
+  const code = await claude.code(password);
+  expect((await claude.exchange(code, wrong)).error).toBe("invalid_grant");
+  const other = await claude.code(password);
+  const asChatgpt = await chatgpt.exchange(other, { redirect_uri: CALLBACK[CLAUDE] });
+  expect(asChatgpt.error).toBe("invalid_grant");
+});
+
+it("asks ChatGPT for its signature: its id alone gets nothing", async () => {
+  const code = await chatgpt.code(password);
+  const r = await send(port, "POST", "/token", {
+    grant_type: "authorization_code",
+    client_id: CHATGPT,
+    code,
+    redirect_uri: CALLBACK[CHATGPT],
+  });
+  expect(JSON.parse(r.body).error).toBe("invalid_client");
+});
+
+it("refuses an unknown app without a look at its document, unless the owner adds it", async () => {
+  const id = "https://evil.example/client.json";
+  const refused = await new Assistant(port, id).openPage();
+  expect(refused).toMatchObject({ at: "", answer: { status: 400 } });
+  expect(web).not.toHaveBeenCalled();
+  expect(log).toHaveBeenCalledWith(expect.stringContaining(id));
+  await stop();
+  await start({ clients: [id] });
+  await new Assistant(port, id).openPage();
+  expect(web).toHaveBeenCalledWith(id, expect.anything());
+});
+
+it.each(["https://evil.example/cb", `${CALLBACK[CLAUDE]}/x`])(
+  "sends the browser nowhere for the return address %s",
+  async (redirect_uri) => {
+    const { at, answer } = await claude.openPage({ redirect_uri });
+    expect(at).toBe("");
+    expect(answer.status).toBe(400);
+  },
+);
+
+it.each([
+  ["no PKCE", { code_challenge: "", code_challenge_method: "" }, "invalid_request"],
+  ["plain PKCE", { code_challenge_method: "plain" }, "invalid_request"],
+  ["a token for another server", { resource: "https://other.example/mcp" }, "invalid_target"],
+])("refuses %s", async (_, extra, error) => {
+  const { at } = await claude.openPage(extra as Record<string, string>);
+  expect(new URL(at).searchParams.get("error")).toBe(error);
+});
+
+it("gives a token for this server when the app names none", async () => {
+  const { browser, path } = await claude.openPage({ resource: "" });
+  const { at } = await browser.follow(await browser.go("POST", path, { password }));
+  const code = new URL(at).searchParams.get("code") ?? "";
+  const { access_token } = await claude.exchange(code);
+  expect((await call(access_token)).status).toBe(200);
+});
+
+it("gives nothing for a wrong password; the right one then works", async () => {
+  const { browser, path } = await claude.openPage();
+  for (const form of [{ password: "guess" }, {}] as Record<string, string>[]) {
+    const r = await browser.go("POST", path, form);
+    expect(r.status).toBe(401);
+    expect(r.body).toContain("not correct");
+    expect(r.headers.location).toBeUndefined();
+  }
+  expect(store.access()).toEqual([]);
+  const { at } = await browser.follow(await browser.go("POST", path, { password }));
+  expect(new URL(at).searchParams.get("code")).toBeTruthy();
+});
+
+it("lets the owner in while a stranger tries passwords", async () => {
+  const stranger = await claude.openPage();
+  const seen: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    const r = await stranger.browser.go("POST", stranger.path, { password: "guess" });
+    seen.push(r.status);
+  }
+  expect(seen).toEqual([...Array(10).fill(401), ...Array(10).fill(429)]);
+  expect((await claude.connect(password)).status).toBe(200);
+});
+
+it("uses a new password at once, and the old one gives nothing", async () => {
+  const old = password;
+  password = setup(dir, true);
+  const { browser, path } = await claude.openPage();
+  expect((await browser.go("POST", path, { password: old })).status).toBe(401);
+  expect((await claude.connect(password)).status).toBe(200);
+});
+
+it("shows the page only to the browser that started the sign-in", async () => {
+  const one = await claude.openPage();
+  const stranger = new Browser(port);
+  expect((await stranger.go("GET", one.path)).status).toBe(400);
+  expect((await stranger.go("POST", one.path, { password })).status).toBe(400);
+  expect((await one.browser.go("GET", "/sign-in/another")).status).toBe(400);
+  expect(store.access()).toEqual([]);
+});
+
+it("refuses the form from another site, also with the cookies and the password", async () => {
+  const { browser, path } = await claude.openPage();
+  for (const origin of ["https://evil.example", "null"]) {
+    expect((await browser.go("POST", path, { password }, { origin })).status).toBe(403);
+  }
+  expect(store.access()).toEqual([]);
+});
+
+it("asks for the password again in a browser that signed in before", async () => {
+  const { browser, path } = await claude.openPage();
+  await browser.follow(await browser.go("POST", path, { password }));
+  const { at, answer } = await browser.follow(await browser.go("GET", authorizePath()));
+  expect(new URL(at).pathname).toMatch(/^\/sign-in\//);
+  expect(answer.body).toContain('type="password"');
+});
+
+it("names the app and the return address on a page that no site can frame or cache", async () => {
+  const { answer } = await chatgpt.openPage();
+  expect(answer.body.match(/<dd>\s*chatgpt\.com\s*<\/dd>/g)).toHaveLength(2);
+  expect(answer.headers["content-security-policy"]).toMatch(/default-src 'none'.*frame-ancestors/);
+  expect(answer.headers["x-frame-options"]).toBe("DENY");
+  expect(answer.headers["cache-control"]).toBe("no-store");
+});
+
+it("gives the MCP server no request without a valid token", async () => {
+  const { access_token, refresh_token } = await claude.connect(password);
+  for (const bad of [undefined, "guess", refresh_token, password]) {
+    expect((await call(bad)).status).toBe(401);
+  }
+  // a token in an address ends up in logs
+  const inUrl = await send(port, "POST", `/mcp?access_token=${access_token}`, "{}");
+  expect(inUrl.status).toBe(401);
+  expect((await call(access_token, { origin: "https://evil.example" })).status).toBe(403);
+  expect((await call(access_token, { host: "evil.example" })).status).toBe(421);
+  expect(mcp).not.toHaveBeenCalled();
+});
+
+it("ends an access token after an hour", async () => {
+  const { access_token } = await claude.connect(password);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 3601_000 });
+  expect((await call(access_token)).status).toBe(401);
+});
+
+it("ends one app at once with a revoke, and leaves the other", async () => {
+  const one = await claude.connect(password);
+  const two = await chatgpt.connect(password);
+  store.revoke(store.access().find((a) => a.client === CLAUDE)?.id ?? "");
+  expect((await call(one.access_token)).status).toBe(401);
+  expect((await claude.refresh(one.refresh_token)).error).toBe("invalid_grant");
+  expect((await call(two.access_token)).status).toBe(200);
+});
+
+it("keeps the access after a restart", async () => {
+  const { access_token, refresh_token } = await claude.connect(password);
+  await stop();
+  await start();
+  expect((await call(access_token)).status).toBe(200);
+  expect((await claude.refresh(refresh_token)).status).toBe(200);
+});
+
+it("never logs a password or a token", async () => {
+  const { browser, path } = await claude.openPage();
+  await browser.go("POST", path, { password: "my other password" });
+  const t = await claude.connect(password);
+  await claude.refresh(t.refresh_token);
+  await claude.refresh(t.refresh_token);
+  const text = JSON.stringify(log.mock.calls);
+  expect(text).toContain("wrong password");
+  expect(text).toContain("token refused");
+  for (const secret of [password, "my other password", t.access_token, t.refresh_token]) {
+    expect(text).not.toContain(secret);
+  }
+});
+
+it("limits the public pages, but not an app that has access", async () => {
+  const { access_token, refresh_token } = await claude.connect(password);
+  let last = 0;
+  for (let i = 0; i < 301; i++) last = (await send(port, "GET", "/jwks")).status;
+  expect(last).toBe(429);
+  expect((await call(access_token)).status).toBe(200);
+  // an access token lasts an hour: without the refresh, the flood would stop the app then
+  expect((await claude.refresh(refresh_token)).status).toBe(200);
+  expect((await send(port, "GET", "/health")).body).toBe("ok");
+});
+
+it("refuses a large form", async () => {
+  const { browser, path } = await claude.openPage();
+  const r = await browser.go("POST", path, { password: "x".repeat(20_000) });
+  expect(r.status).toBe(413);
+});
+
+it("shows no detail of an inner error, and logs it", async () => {
+  const { access_token } = await claude.connect(password);
+  mcp.mockRejectedValueOnce(new Error("inner detail"));
+  const r = await call(access_token);
+  expect(r.status).toBe(400);
+  expect(r.body).not.toContain("inner detail");
+  expect(log).toHaveBeenCalledWith("request failed: inner detail");
+});
+
+it.each(["http://garmin.example", "https://garmin.example/x", "https://garmin.example/?a=1"])(
+  "does not start with the address %s",
+  (publicUrl) => {
+    const secrets = readSecrets(dir);
+    expect(() => createApp({ publicUrl, secrets: () => secrets, store, mcp })).toThrow(
+      /must be https/,
+    );
+  },
+);
+
+it("names only one owner to an app that asks who signed in", async () => {
+  const { browser, path } = await claude.openPage({ scope: "openid garmin:read offline_access" });
+  const { at } = await browser.follow(await browser.go("POST", path, { password }));
+  const tokens = await claude.exchange(new URL(at).searchParams.get("code") ?? "");
+  const { id_token } = tokens as unknown as { id_token: string };
+  const claims = JSON.parse(Buffer.from(id_token.split(".")[1], "base64url").toString());
+  expect(claims.sub).toBe("owner");
+  expect((await call(tokens.access_token)).status).toBe(200);
+});
+
+it("shows no detail when the storage of the login fails, and logs it", async () => {
+  const { browser, path } = await claude.openPage();
+  const { at } = await browser.follow(await browser.go("POST", path, { password }));
+  const code = new URL(at).searchParams.get("code") ?? "";
+  vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(() => {
+    throw new Error("disk detail");
+  });
+  const r = await claude.exchange(code);
+  vi.restoreAllMocks();
+  expect(r).toMatchObject({ status: 500, error: "server_error" });
+  expect(JSON.stringify(r)).not.toContain("disk detail");
+  expect(log).toHaveBeenCalledWith("login error: disk detail");
+});
+
+it("works without a log", async () => {
+  await stop();
+  await start({ log: undefined });
+  const { browser, path } = await claude.openPage();
+  expect((await browser.go("POST", path, { password: "guess" })).status).toBe(401);
+});
+
+it("keeps no large request of a stranger in the memory", async () => {
+  const form = { client_id: CLAUDE, state: "x".repeat(50_000) };
+  expect((await send(port, "POST", "/request", form)).status).toBe(404);
+  const r = await send(port, "GET", authorizePath(CLAUDE, { state: "x".repeat(5000) }));
+  expect(r.status).toBe(414);
+});
+
+it("offers no token binding that the gate does not check", async () => {
+  const meta = await send(port, "GET", "/.well-known/oauth-authorization-server");
+  expect(meta.body).not.toMatch(/dpop|pushed_authorization/);
+});
+
+it("refuses a token whose access was revoked while it was made", async () => {
+  const { access_token } = await claude.connect(password);
+  const tokens = store.adapter("AccessToken");
+  const saved = await tokens.find(access_token);
+  store.revoke("--all");
+  await tokens.upsert(access_token, saved ?? {}, 3600);
+  expect((await call(access_token)).status).toBe(401);
+});
+
+it.each([
+  ["fails", () => Promise.reject(new Error("down"))],
+  ["has an error", async () => new Response("x", { status: 500 })],
+])("asks for a client document one time when the other site %s", async (_, answer) => {
+  web.mockImplementation(answer);
+  for (let i = 0; i < 10; i++) await send(port, "GET", authorizePath());
+  expect(web).toHaveBeenCalledTimes(1);
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31_000 });
+  web.mockImplementation(async (url) => documentAt(String(url)));
+  expect((await send(port, "GET", authorizePath())).status).toBe(303);
+});
+
+it("logs the text of a stranger short, and without control characters", async () => {
+  const id = `https://evil.example/\u009b31m\u202e${"a".repeat(900)}`;
+  await send(port, "GET", `/auth?${new URLSearchParams({ client_id: id, response_type: "code" })}`);
+  expect(log).toHaveBeenCalledWith(expect.stringContaining("evil.example"));
+  for (const [line] of log.mock.calls) {
+    expect(line).toMatch(/^[\x20-\x7e]{1,300}$/);
+  }
+});
+
+it("warns before the password field about a link from somebody else", async () => {
+  const { answer } = await claude.openPage();
+  const warning = answer.body.indexOf("pressed Connect");
+  expect(warning).toBeGreaterThan(0);
+  expect(warning).toBeLessThan(answer.body.indexOf('type="password"'));
+});
+
+it("limits the calls of an app, and the size of one", async () => {
+  const { access_token } = await claude.connect(password);
+  const headers = { authorization: `Bearer ${access_token}` };
+  expect((await send(port, "POST", "/mcp", "x".repeat(200_000), headers)).status).toBe(413);
+  let last = 0;
+  for (let i = 0; i < 241; i++) last = (await call(access_token)).status;
+  expect(last).toBe(429);
+});
+
+it.each([
+  ["another server", { aud: "https://other.example/mcp" }],
+  ["no server", { aud: undefined }],
+  ["another scope", { scope: "openid" }],
+  ["no scope", { scope: undefined }],
+  ["an app that is not on the list", { clientId: "https://evil.example/client.json" }],
+  ["no app", { clientId: undefined }],
+  ["a grant that does not exist", { grantId: "x" }],
+  ["no grant", { grantId: undefined }],
+])("the gate refuses a saved token for %s", async (_, change) => {
+  const { access_token } = await claude.connect(password);
+  const tokens = store.adapter("AccessToken");
+  const saved = await tokens.find(access_token);
+  // the same token, saved again without a change, operates: so the change is what the gate refuses
+  await tokens.upsert(access_token, { ...saved }, 3600);
+  expect((await call(access_token)).status).toBe(200);
+  await tokens.upsert(access_token, { ...saved, ...change }, 3600);
+  expect((await call(access_token)).status).toBe(401);
+  expect(mcp).toHaveBeenCalledTimes(1);
+});
+
+it("operates without a log", async () => {
+  await stop();
+  await start({ log: undefined });
+  expect((await claude.connect(password)).status).toBe(200);
+  const { browser, path } = await claude.openPage();
+  expect((await browser.go("POST", path, { password: "guess" })).status).toBe(401);
+});
+
+it("tells what the app can change before the password", async () => {
+  const text = (await claude.openPage()).answer.body.replace(/\s+/g, " ");
+  expect(text).toContain("change the dashboard that this server keeps");
+  expect(text).toContain("It cannot change anything in Garmin.");
+});
+
+it.each(["request", "request_uri"])("refuses a sign-in with `%s`, and logs why", async (name) => {
+  const r = await send(port, "GET", authorizePath(CLAUDE, { [name]: "urn:x" }));
+  expect(String(r.headers.location)).toContain(`error=${name}_not_supported`);
+  // this error of the login library has no description
+  expect(log).toHaveBeenCalledWith(
+    expect.stringMatching(`^sign-in refused: ${name}_not_supported *$`),
+  );
+});
+
+/** The raw answer to a GET with `path` in the request line as it is: an HTTP client would correct it. */
+const line = (path: string) =>
+  new Promise<string>((done, fail) => {
+    let text = "";
+    const socket = connectTcp(port, "127.0.0.1", () =>
+      socket.write(`GET ${path} HTTP/1.1\r\nHost: garmin.example\r\nConnection: close\r\n\r\n`),
+    );
+    socket
+      .on("data", (d) => (text += d))
+      .on("end", () => done(text))
+      .on("error", fail);
+  });
+
+it.each(["http", "https"])(
+  "refuses an address with %s and another host in the request line",
+  async (scheme) => {
+    // the login library takes its own address from that line: it would accept the signature that ChatGPT
+    // made for the server of an attacker
+    const metadata = "/.well-known/openid-configuration";
+    const refused = await line(`${scheme}://evil.example${metadata}`);
+    expect(refused).toMatch(/^HTTP\/1\.1 421 /);
+    expect(refused).not.toContain("evil.example");
+    expect(await line(metadata)).toContain(`"token_endpoint":"${ISSUER}/token"`);
+  },
+);

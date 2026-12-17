@@ -1,0 +1,132 @@
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Store } from "../src/store.ts";
+
+const CLIENT = "https://claude.ai/oauth/mcp-oauth-client-metadata";
+let dir = "";
+let store: Store;
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-16T12:00:00Z") });
+  dir = mkdtempSync(join(tmpdir(), "store-"));
+  store = new Store(dir);
+});
+afterEach(() => {
+  store.close();
+  vi.useRealTimers();
+});
+const iat = () => Math.floor(Date.now() / 1000);
+
+/** A sign-in with its two tokens, as the login library stores them. */
+async function signIn(name: string) {
+  const token = { grantId: name, clientId: CLIENT, iat: iat() };
+  await store.adapter("Grant").upsert(name, { jti: name, clientId: CLIENT, iat: iat() }, 1000);
+  await store.adapter("AccessToken").upsert(`${name}-access`, { ...token, jti: "x" }, 100);
+  await store.adapter("RefreshToken").upsert(`${name}-refresh`, { ...token, jti: "x" }, 1000);
+}
+
+it("finds a token by its value, and the file has only the hash", async () => {
+  await store.adapter("AccessToken").upsert("t0ken", { jti: "t0ken", scope: "s" }, 60);
+  expect(await store.adapter("AccessToken").find("t0ken")).toEqual({ jti: "t0ken", scope: "s" });
+  expect(await store.adapter("AccessToken").find("other")).toBeUndefined();
+  // another kind of token with the same value is another token
+  expect(await store.adapter("RefreshToken").find("t0ken")).toBeUndefined();
+  expect(readFileSync(join(dir, "access.db"), "latin1")).not.toContain("t0ken");
+});
+
+it.skipIf(process.platform === "win32")("lets only the owner read the file", () => {
+  expect(statSync(join(dir, "access.db")).mode & 0o777).toBe(0o600);
+});
+
+it("updates an item in place", async () => {
+  const grants = store.adapter("Grant");
+  await grants.upsert("g", { accountId: "a" }, 60);
+  await grants.upsert("g", { accountId: "b" }, 60);
+  expect(await grants.find("g")).toMatchObject({ accountId: "b" });
+});
+
+it("forgets an item when its time ends", async () => {
+  const tokens = store.adapter("AccessToken");
+  await tokens.upsert("short", {}, 60);
+  await tokens.upsert("forever", {}, undefined as never);
+  vi.advanceTimersByTime(60_000);
+  expect(await tokens.find("short")).toBeUndefined();
+  expect(await tokens.find("forever")).toBeDefined();
+});
+
+it("marks an item as used one time only: of two requests with one code, one fails", async () => {
+  const codes = store.adapter("AuthorizationCode");
+  await codes.upsert("code", {}, 60);
+  await codes.consume("code");
+  await expect(codes.consume("code")).rejects.toThrow("already used");
+  await expect(codes.consume("no such code")).rejects.toThrow("already used");
+  expect(await codes.find("code")).toMatchObject({ consumed: iat() });
+});
+
+it("keeps access through a restart, but no half-done sign-in", async () => {
+  await store.adapter("RefreshToken").upsert("r", {}, 60);
+  await store.adapter("Session").upsert("s", { uid: "u" }, 60);
+  expect(await store.adapter("Session").findByUid("u")).toMatchObject({ uid: "u" });
+  store.close();
+  store = new Store(dir);
+  expect(await store.adapter("RefreshToken").find("r")).toBeDefined();
+  expect(await store.adapter("Session").find("s")).toBeUndefined();
+});
+
+it("keeps the id of a session that it finds by uid: the library needs it to end the session", async () => {
+  await store.adapter("Session").upsert("s", { uid: "u", jti: "s" }, 60);
+  expect(await store.adapter("Session").findByUid("u")).toMatchObject({ jti: "s" });
+});
+
+it("has no device codes", async () => {
+  expect(await store.adapter("DeviceCode").findByUserCode("x")).toBeUndefined();
+});
+
+it("removes one item, or the tokens of one sign-in", async () => {
+  await signIn("one");
+  await signIn("two");
+  await store.adapter("AccessToken").destroy("two-access");
+  expect(await store.adapter("AccessToken").find("two-access")).toBeUndefined();
+  await store.adapter("RefreshToken").revokeByGrantId("one");
+  expect(await store.adapter("RefreshToken").find("one-refresh")).toBeUndefined();
+  expect(await store.adapter("RefreshToken").find("two-refresh")).toBeDefined();
+});
+
+it("lists who has access, when it began and when it was last renewed", async () => {
+  await signIn("one");
+  vi.advanceTimersByTime(90_000);
+  const renewed = { grantId: "one", iat: iat() };
+  await store.adapter("AccessToken").upsert("new", renewed, 100);
+  expect(store.access()).toEqual([
+    {
+      id: expect.stringMatching(/^[0-9a-f]{8}$/),
+      client: CLIENT,
+      since: "2026-12-16T12:00:00.000Z",
+      lastUsed: "2026-12-16T12:01:30.000Z",
+    },
+  ]);
+  vi.advanceTimersByTime(1000_000);
+  expect(store.access()).toEqual([]);
+});
+
+it("shows n/a for what a sign-in does not say", async () => {
+  await store.adapter("Grant").upsert("g", {}, 60);
+  expect(store.access()[0]).toMatchObject({ client: "n/a", since: "n/a", lastUsed: "n/a" });
+});
+
+it("revokes one sign-in with its tokens, or all", async () => {
+  await signIn("one");
+  const [{ id }] = store.access();
+  await signIn("two");
+  expect(store.revoke(id)).toBe(1);
+  expect(await store.adapter("AccessToken").find("one-access")).toBeUndefined();
+  expect(await store.adapter("AccessToken").find("two-access")).toBeDefined();
+  expect(store.revoke(id)).toBe(0);
+  expect(store.revoke("--all")).toBe(1);
+  expect(store.access()).toEqual([]);
+  // "%" would match every sign-in
+  for (const wrong of ["", "%", "________"]) {
+    expect(() => store.revoke(wrong)).toThrow("Give an id");
+  }
+});

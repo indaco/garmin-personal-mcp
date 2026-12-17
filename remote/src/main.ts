@@ -1,0 +1,91 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
+import { createApp } from "./app.ts";
+import { readSecrets, setup, stateDir } from "./state.ts";
+import { Store } from "./store.ts";
+
+const HELP = `Usage: node dist/main.js <command>
+
+  setup [--force]       make the login password (shown one time)
+  serve                 start the server
+  clients               list the apps that have access
+  revoke <id>|--all     end the access of one app or of all
+
+Environment:
+  GARMIN_REMOTE_URL         the public address, https://<host> (required by serve)
+  GARMIN_REMOTE_PORT        the local port, default 8788
+  GARMIN_REMOTE_LISTEN      the local address, default 127.0.0.1 (0.0.0.0 only in a container)
+  GARMIN_REMOTE_STATE_DIR   passwords and access, default ~/.config/garmin-mcp-remote
+  GARMIN_REMOTE_CLIENTS     more client documents to accept, separated by commas
+  GARMIN_PERSONAL_API_KEY, GARMIN_API_KEY_FILE, GARMIN_DATA_DIR   as for garmin-personal-mcp`;
+
+const env = process.env;
+const dir = stateDir(env);
+const log = (line: string) => console.error(`${new Date().toISOString()} ${line}`);
+
+function withStore<T>(use: (store: Store) => T): T {
+  readSecrets(dir); // a clear message before "setup"
+  const store = new Store(dir);
+  try {
+    return use(store);
+  } finally {
+    store.close();
+  }
+}
+
+function serve(): void {
+  if (!env.GARMIN_REMOTE_URL) throw new Error("Set GARMIN_REMOTE_URL to https://<host>");
+  const secrets = () => readSecrets(dir);
+  secrets(); // stops here when there is no login yet
+  const store = new Store(dir);
+  // a folder of its own: the remote server must not touch the data of the local server
+  const garmin = createRemoteHandler({ dataDir: env.GARMIN_DATA_DIR || join(dir, "data") });
+  const server = createApp({
+    publicUrl: env.GARMIN_REMOTE_URL,
+    secrets,
+    store,
+    mcp: garmin.fetch,
+    clients: (env.GARMIN_REMOTE_CLIENTS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    log,
+  });
+  const port = Number(env.GARMIN_REMOTE_PORT || 8788);
+  const listen = env.GARMIN_REMOTE_LISTEN || "127.0.0.1";
+  server.listen(port, listen, () =>
+    log(`listening on ${listen}:${port}. Add ${env.GARMIN_REMOTE_URL}/mcp to your assistant`),
+  );
+  const stop = () => {
+    void garmin.close();
+    server.close(() => store.close());
+    server.closeAllConnections();
+  };
+  process.once("SIGINT", stop).once("SIGTERM", stop);
+}
+
+const [command, arg] = process.argv.slice(2);
+try {
+  if (command === "setup") {
+    const password = setup(dir, arg === "--force");
+    // a new password ends every access that the old one gave
+    if (existsSync(join(dir, "access.db"))) withStore((s) => s.revoke("--all"));
+    console.log(
+      `Login password, shown only now. Save it in your password manager:\n\n  ${password}\n`,
+    );
+  } else if (command === "serve") serve();
+  else if (command === "clients") {
+    const list = withStore((s) => s.access());
+    if (list.length === 0) console.log("No app has access.");
+    else console.table(list);
+  } else if (command === "revoke") {
+    console.log(`Ended the access of ${withStore((s) => s.revoke(arg ?? ""))} app(s).`);
+  } else {
+    console.log(HELP);
+    process.exitCode = command === undefined || command === "--help" ? 0 : 2;
+  }
+} catch (e) {
+  console.error(e instanceof Error ? e.message : String(e));
+  process.exitCode = 1;
+}
