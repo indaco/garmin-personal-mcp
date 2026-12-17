@@ -71,6 +71,18 @@ A new password operates immediately, and ends the access of all apps.
 
 New sign-ins are closed by default. An app that has access continues to operate. When you connect an app, its sign-in page shows the `allow` command with a code. Run it only if you started the connection yourself. It lets in only that sign-in. A sign-in ends 10 minutes after you start the connection.
 
+## Settings
+
+Set these environment variables before you start the server. For the commands, set only `GARMIN_REMOTE_STATE_DIR`.
+
+| Variable                  | Value                                                                               |
+| ------------------------- | ----------------------------------------------------------------------------------- |
+| `GARMIN_REMOTE_URL`       | The public address, `https://<host>`. It is necessary.                              |
+| `GARMIN_REMOTE_PORT`      | The local port. The default is 8788. Use the same port for the tunnel.              |
+| `GARMIN_REMOTE_LISTEN`    | The local address. The default is `127.0.0.1`. Use `0.0.0.0` only in a container.   |
+| `GARMIN_REMOTE_STATE_DIR` | The folder of the login and the data. The default is `~/.config/garmin-mcp-remote`. |
+| `GARMIN_REMOTE_CLIENTS`   | The client documents of more apps, with a comma between them.                       |
+
 ## Stop the server
 
 1. [Close the funnel](tailscale-funnel.md#close-the-funnel).

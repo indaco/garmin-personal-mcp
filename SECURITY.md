@@ -8,7 +8,7 @@
 - **Access token**: the server keeps the token in memory only. It never writes the key or the
   token to the log, and no tool returns them.
 - **Ids and personal details**: tool results leave out your Garmin user id, name, user name, email
-  address, birth date and profile image, and the ids of your devices and daily records. They leave
+  address, phone number, birth date and profile image, and the ids of your devices and daily records. They leave
   out the location of a profile too, but not the place of an activity. This applies also to `raw`
   answers and to `garminGet`.
 - **Read-only**: the server sends only GET requests to the Personal API. It sends one POST request to get the token.
@@ -42,7 +42,7 @@
 
 ## The remote server (preview)
 
-`@indaco/garmin-personal-mcp-remote` makes the server available on the internet, for one owner. It is a preview: its security was reviewed, but it has had no independent audit. The points above apply to it too, with these differences:
+`@indaco/garmin-personal-mcp-remote` makes the server available on the internet, for one owner. It is a preview: AI agents reviewed its security under the maintainer's direction, but it has had no independent audit. The points above apply to it too, with these differences:
 
 - **You host it**: the project runs no shared server and does not get your data. The person who controls the machine can read your key and your health data. The server does not encrypt them on the disk.
 - **Sign-in**: an app gets access only after you type the password on the sign-in page. `setup` makes a random password, shows it one time and keeps only its hash. `setup --force` makes a new password and ends the access of all apps.
@@ -50,7 +50,7 @@
 - **Apps**: only the apps of claude.ai and ChatGPT can ask for access. You can add others with
   `GARMIN_REMOTE_CLIENTS`.
 - **Access of an app**: an access token is for this server only and is valid for one hour. A refresh token works one time, and a second use ends the access. The access ends after 180 days, or after 30 days without use. `clients` lists the apps, and `revoke` ends their access at once: the server refuses the next request, and it keeps no stream open. The server keeps only hashes of the tokens.
-- **What an app can do**: it can read your Garmin data and change the one dashboard that the server keeps. It cannot write code for that page, set a schedule, or read a file outside the data folder. It does not get your Garmin key, your Garmin token or the password.
+- **What an app can do**: it can read your Garmin data and change the one dashboard that the server keeps. The server refuses code for that page, and does not ask a question about it. The app cannot set a schedule, or read a file outside the data folder. It does not get your Garmin key, your Garmin token or the password.
 - **Copies of the dashboard**: before each change, the server copies the page to
   `garmin-dashboard.html.<time>.bak` in the data folder. The copies of the last 10 changes stay, and the first copy of each of the last 7 days with a change. An app that makes more than 10 changes on one day can thus remove the work of that day, but not the page from before it. Changes on 7 different days can remove all the copies from before them. An app cannot read, restore or delete the copies directly: to go back, [copy the file yourself](remote/guide/problems.md#get-an-older-dashboard-back).
 - **Limits**: the server limits the size of the dashboard, its languages and its widgets, and the size of an answer from Garmin. It also limits the calls to Garmin, the calls of the apps, the wrong passwords and the requests to the public pages. Many requests from strangers can stop new sign-ins while they last.

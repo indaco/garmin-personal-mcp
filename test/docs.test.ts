@@ -602,6 +602,11 @@ const servers = (file: string) =>
 describe("setup steps", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 
+  it("leaves the handler of the remote server out of npm: it checks no login", () => {
+    expect(pkg.files).toContain("!dist/remote.js");
+    expect(pkg.files).not.toContain("types");
+  });
+
   it("names the package of package.json in the setup docs", () => {
     // release notes may name a pinned version, so only the docs that a reader follows
     const files = execFileSync("git", ["ls-files", "README.md", "CONTRIBUTING.md", "guide/*.md"], {
@@ -716,7 +721,7 @@ describe("SECURITY.md", () => {
   it("says which personal details the tools leave out, and which code the server asks about", () => {
     const security = flat("SECURITY.md");
     for (const sentence of [
-      "tool results leave out your Garmin user id, name, user name, email address, birth date and profile image, and the ids of your devices and daily records.",
+      "tool results leave out your Garmin user id, name, user name, email address, phone number, birth date and profile image, and the ids of your devices and daily records.",
       "It never takes the widgets of a page into the library by itself, because the page can come from another person.",
       "The server asks you before it saves such a page, also in place of a page that exists. A yes is for that exact code only.",
       "A client that cannot show a form gets no question, and the server then saves the widget or the page at once.",

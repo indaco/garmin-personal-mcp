@@ -14,8 +14,8 @@
   },
   "files": [
     "dist",
+    "!dist/remote.js",
     "prompts",
-    "types",
     "THIRD-PARTY-NOTICES.md"
   ],
   "type": "module",

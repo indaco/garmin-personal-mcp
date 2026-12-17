@@ -112,8 +112,9 @@ jobs:
           npm pack --dry-run --json | node -e '
             const files = JSON.parse(require("fs").readFileSync(0, "utf8"))[0].files.map((f) => f.path);
             const allowed = ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "package.json"];
-            const extra = files.filter((p) => !/^(dist|prompts|types)\//.test(p) && !allowed.includes(p));
+            const extra = files.filter((p) => !/^(dist|prompts)\//.test(p) && !allowed.includes(p));
             if (extra.length) { console.error("unexpected files in the package:", extra); process.exit(1); }
+            if (files.includes("dist/remote.js")) { console.error("the remote handler checks no login: it is not for npm"); process.exit(1); }
             if (!files.includes("dist/dashboard.html")) { console.error("the dashboard template is missing"); process.exit(1); }
             console.log(`${files.length} files in the package`);
           '
@@ -351,9 +352,9 @@ jobs:
           [ "$(docker image inspect -f '{{.Architecture}}' garmin-personal-mcp-remote)" = arm64 ]
           remote/test/image.sh
 
-  # The remote server has no npm package: this image is its release. It goes before npm: when the registry
-  # gives an error, nothing is published. As the publish job, it runs no third-party action and no repo
-  # script; skopeo is on the runner.
+  # The remote server has no npm package: this image is its release. npm does not wait for it: a
+  # problem of the preview must not stop the main package. As the publish job, it runs no third-party
+  # action and no repo script; skopeo is on the runner.
   publish-image:
     name: Publish the Docker image
     needs: [build, check, os, image, image-arm64]
@@ -411,10 +412,10 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.push.outputs.digest }}
 
-  # After every job of ci.yml passes and the image is published. It can publish, so it runs no third-party action, no dependency install and no repo script.
+  # After every job of ci.yml for the main package passes. It can publish, so it runs no third-party action, no dependency install and no repo script.
   publish:
     name: Publish to npm
-    needs: [build, publish-image]
+    needs: [build, check, os]
     runs-on: ubuntu-24.04
     environment:
       name: Release

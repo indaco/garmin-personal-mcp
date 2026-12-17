@@ -18,7 +18,7 @@ First, look at the log of the server. It tells why a sign-in failed. It contains
 | "This did not work"                                  | The sign-in is older than 10 minutes, or it started in a different browser. Start again from the assistant.                                                                   |
 | The log shows "refused an unknown client"            | The server accepts only Claude and ChatGPT. To accept a different app, add the address of its client document to `GARMIN_REMOTE_CLIENTS`.                                     |
 | "API key file is empty"                              | The server uses the empty key file. Do step 5 of the [Docker](docker.md) or [native](native.md) page.                                                                         |
-| The port 8788 is in use                              | Do not run the Docker server and the native server at the same time.                                                                                                          |
+| The port 8788 is in use                              | Do not run the Docker server and the native server at the same time. To use a different port, refer to [Settings](native.md#settings).                                        |
 | The assistant does not find a prompt or a tool       | The server does not have the prompts `dashboard-setup` and `dashboard-widget`, custom widgets, the automatic update and `downloadActivityFit`. Use the local server for them. |
 
 ## Get an older dashboard back

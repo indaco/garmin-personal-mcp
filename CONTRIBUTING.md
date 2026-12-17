@@ -289,27 +289,36 @@ Release from an up-to-date `main` with a clean tree.
 6. After the Release run is green, deploy the website. No workflow does this, and the What's new
    page shows only the releases of the last deploy.
 
-After the first release with a Docker image, open the settings of the package on GitHub and make it
-public: GitHub makes a new image private.
+After the first release with a Docker image:
+
+1. Open the settings of the package on GitHub and make it public. GitHub makes a new image private.
+2. Correct the texts that say that there is no release: the warning in `remote/README.md`, step 1 of
+   `remote/guide/vps.md` and `remote/guide/docker.md`, and the version field in
+   `.github/ISSUE_TEMPLATE/bug_report.yml`.
 
 The first version, 0.1.0, was published by hand. Its notes in `.changes/v0.1.0.md` are written by
 hand, because `sley bump` writes the notes file and 0.1.0 needs no bump.
 
-The Release workflow checks the tag and runs the checks on Linux, macOS and Windows. It first publishes
-the Docker image of the remote server, `ghcr.io/indaco/garmin-personal-mcp-remote`, with the version and
-as `latest`. The remote server has no npm package. Then it publishes the main package to npm with trusted
-publishing. It skips a version that is already there. It creates the GitHub Release from
-`.changes/<TAG>.md`. As a last check, it installs the published version with `npx`.
+The Release workflow checks the tag and runs the checks on Linux, macOS and Windows. Then it publishes
+two things that do not wait for each other:
 
-If a job before `publish-image` fails (`tag-validate`, `build`, `check`, `os`, `image` or
-`image-arm64`), nothing was published. Delete the tag (`git push --delete origin <TAG>`,
-`git tag -d <TAG>`), fix the problem and tag again. If the cause is not in the code, for example a
-network error, re-run the failed jobs instead.
+- the main package, to npm with trusted publishing. It skips a version that is already there. It creates
+  the GitHub Release from `.changes/<TAG>.md`. As a last check, it installs the published version with
+  `npx`.
+- the Docker image of the remote server, `ghcr.io/indaco/garmin-personal-mcp-remote`, with the version
+  and as `latest`. The remote server has no npm package.
 
-If `publish-image` fails with "cannot tell if ... is published", nothing was published. The job accepts
-only a clear answer that the version is not there. The answer of ghcr.io for a package that does not
-exist yet is not tested: look at it at the first release. If a job after `publish-image` fails, re-run
-it. After a publish, a version cannot be replaced. Fix forward with a new patch version, and use
+If `tag-validate`, `build`, `check` or `os` fails, nothing was published. Delete the tag
+(`git push --delete origin <TAG>`, `git tag -d <TAG>`), fix the problem and tag again. If the cause is not
+in the code, for example a network error, re-run the failed jobs instead.
+
+If only a job of the image fails (`image`, `image-arm64` or `publish-image`), the npm package is
+published without the image. Re-run the failed jobs, or fix the problem in the next patch version. The
+error "cannot tell if ... is published" comes from `publish-image`: it accepts only a clear answer that
+the version is not there. The answer of ghcr.io for a package that does not exist yet is not tested: look
+at it at the first release.
+
+After a publish, a version cannot be replaced. Fix forward with a new patch version, and use
 `npm deprecate` for a bad one.
 
 ### Highlights

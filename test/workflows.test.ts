@@ -33,11 +33,10 @@ const releaseOs = job(release, "os");
 const ciOs = job(ci, "os");
 
 describe("release workflow", () => {
-  it("publishes only after every check, also those of the remote server", () => {
+  it("publishes only after every check, and npm does not wait for the image of the preview", () => {
     const checks = "    needs: [build, check, os, image, image-arm64]";
     expect(job(release, "publish-image")).toContain(checks);
-    // npm last: an error of the image registry stops the release before anything is published
-    expect(job(release, "publish")).toContain("    needs: [build, publish-image]");
+    expect(job(release, "publish")).toContain("    needs: [build, check, os]");
     expect(job(release, "release-notes")).toContain("    needs: publish");
   });
 
