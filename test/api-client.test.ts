@@ -962,3 +962,123 @@ describe("base URL", () => {
     expect(e).not.toContain(KEY);
   });
 });
+
+it.each([
+  "/a/%2e%2e/b",
+  "/a/.\t./b",
+  "/a\\..\\b",
+  "/a\\b",
+  "/a/%zz",
+  "/a/%252e%252e/b",
+  "/%2570ersonalapitoken-service/x",
+])("refuses the path %j, which a URL reads in another way", async (path) => {
+  mockFetch();
+  await expect(client().getJson(path)).rejects.toThrow(/^path /);
+  expect(calls).toEqual([]);
+});
+
+it.each([
+  "/personalapitoken-service/personal-api/personal-api-key/token",
+  "//PersonalApiToken-service/x",
+  "/%70ersonalapitoken-service/x?a=1",
+])("does not call the token service for a tool: %s", async (path) => {
+  mockFetch();
+  await expect(client().getJson(path)).rejects.toThrow("the token service is not available");
+  expect(calls).toEqual([]);
+});
+
+it("accepts a % code in a query", async () => {
+  vi.stubEnv("GARMIN_PERSONAL_API_KEY", KEY);
+  mockFetch(tokenJson({ access_token: "t" }), ok({ a: 1 }));
+  expect(await client().getJson("/x?d=1%2e%2e5")).toEqual({ a: 1 });
+});
+
+it.each([
+  ["https://other.test/x", true],
+  [`${BASE}/moved`, false],
+])("a redirect to %s: refused is %s", async (to, refused) => {
+  vi.stubEnv("GARMIN_PERSONAL_API_KEY", KEY);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      url === TOKEN_URL
+        ? Response.json({ access_token: "t" })
+        : Object.defineProperties(Response.json({ inner: "data" }), {
+            redirected: { value: true },
+            url: { value: to },
+          }),
+    ),
+  );
+  const answer = client().getJson("/x");
+  if (refused) await expect(answer).rejects.toThrow("redirected to another server");
+  else expect(await answer).toEqual({ inner: "data" });
+});
+
+describe("the size of an answer", () => {
+  const MB = 1_000_000;
+  /** An answer of `size` bytes in pieces of 1 MB, and how many of them were read. */
+  function answerOf(size: number) {
+    const read = { pieces: 0, cancelled: false };
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          const left = size - read.pieces * MB;
+          if (left <= 0) return c.close();
+          read.pieces++;
+          c.enqueue(new Uint8Array(Math.min(MB, left)).fill(0x31));
+        },
+        cancel() {
+          read.cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    vi.stubEnv("GARMIN_PERSONAL_API_KEY", KEY);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === TOKEN_URL ? Response.json({ access_token: "t" }) : new Response(body),
+      ),
+    );
+    return read;
+  }
+  const config = { baseUrl: BASE, apiKeyFile: "/nonexistent/api-key", dataDir: "/nonexistent" };
+  const remote = () => new GarminApiClient(config, undefined, 100);
+
+  it("stops a too large one for a remote caller, before it fills the memory", async () => {
+    const read = answerOf(500 * MB);
+    const error = await remote()
+      .getJson("/x")
+      .catch((e: unknown) => e);
+    // the status says that Garmin answered: without one, an update stops as for a network error
+    expect(error).toMatchObject({
+      name: "GarminApiError",
+      message: "GET /x -> the answer is larger than 20 MB",
+      status: 200,
+    });
+    expect(read).toEqual({ pieces: 21, cancelled: true });
+  });
+
+  it("gives a remote caller each byte of one at the limit", async () => {
+    answerOf(20 * MB);
+    const bytes = await remote().getBytes("/x");
+    expect(bytes).toHaveLength(20 * MB);
+    expect(bytes.at(-1)).toBe(0x31);
+  });
+
+  it("has no limit on the user's computer", async () => {
+    answerOf(21 * MB);
+    expect(await client().getBytes("/x")).toHaveLength(21 * MB);
+  });
+
+  it("gives a remote caller an empty one", async () => {
+    vi.stubEnv("GARMIN_PERSONAL_API_KEY", KEY);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === TOKEN_URL ? Response.json({ access_token: "t" }) : new Response(null),
+      ),
+    );
+    expect(await remote().getBytes("/x")).toHaveLength(0);
+  });
+});

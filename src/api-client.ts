@@ -12,6 +12,8 @@ const EXERCISE_CATALOGUE_URL = "https://connect.garmin.com/web-data/exercises/Ex
 const DEFAULT_TOKEN_TTL_MS = 23 * 3600_000;
 /** A longer token lifetime is not real; above it, the default applies. */
 const MAX_TOKEN_TTL_S = 30 * 24 * 3600;
+/** The largest answer for a caller that is not on this computer: many at once must not fill the memory. */
+const MAX_REMOTE_ANSWER = 20_000_000;
 
 /** The text of a fetch error and its cause: undici gives the reason (ENOTFOUND, a TLS error) only in the cause. */
 function failure(e: unknown): string {
@@ -61,11 +63,17 @@ export class GarminApiClient {
   #token: string | undefined;
   #expiresAt = 0;
   #pending: Promise<string> | undefined;
+  /** When the requests of the last minute went out. */
+  #sent: number[] = [];
 
-  /** `givenKey` is a key to use before it is saved; without it, the environment or the key file. */
+  /**
+   * `givenKey` is a key to use before it is saved; without it, the environment or the key file.
+   * `perMinute` is the most calls to Garmin in a minute, for a caller that is not on this computer.
+   */
   constructor(
     private readonly config: Config,
     private readonly givenKey?: string,
+    private readonly perMinute = Infinity,
   ) {}
 
   /** Asks Garmin for a token with the key. It throws the reason, without the key, on a failure. */
@@ -120,6 +128,7 @@ export class GarminApiClient {
     if (!path.startsWith("/") || path.includes("://") || path.includes("..")) {
       throw new Error("path must be a relative API path starting with '/'");
     }
+    checkPath(path);
     const url = this.config.baseUrl + path + toQueryString(query);
     let resp = await this.#send(url, path, accept);
     if (resp.status === 401) {
@@ -131,10 +140,15 @@ export class GarminApiClient {
       log("INFO", `406 from ${path} with Accept ${accept}, retrying with */*`);
       resp = await this.#send(url, path, "*/*");
     }
+    // a redirect must not make this server read another one, such as a service of its own network
+    if (accept !== "*/*" && resp.redirected && new URL(resp.url).origin !== new URL(url).origin) {
+      throw new GarminApiError(`GET ${path} -> redirected to another server`);
+    }
     let body: Uint8Array;
     try {
-      body = new Uint8Array(await resp.arrayBuffer());
+      body = await this.#body(resp, path);
     } catch (e) {
+      if (e instanceof GarminApiError) throw e;
       throw new GarminApiError(`Network error reading ${path}: ${failure(e)}`);
     }
     if (!resp.ok) {
@@ -146,7 +160,36 @@ export class GarminApiClient {
     return body;
   }
 
+  async #body(resp: Response, path: string): Promise<Uint8Array> {
+    if (this.perMinute === Infinity || !resp.body) return new Uint8Array(await resp.arrayBuffer());
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for await (const part of resp.body) {
+      size += part.length;
+      if (size > MAX_REMOTE_ANSWER) {
+        throw new GarminApiError(
+          `GET ${path} -> the answer is larger than ${MAX_REMOTE_ANSWER / 1_000_000} MB`,
+          200,
+        );
+      }
+      parts.push(part);
+    }
+    return Buffer.concat(parts);
+  }
+
+  /** Counts a call to Garmin, and stops before Garmin does: its limit can be for the key, so for all servers. */
+  #count(): void {
+    if (this.perMinute === Infinity) return;
+    const now = Date.now();
+    this.#sent = this.#sent.filter((at) => now - at < 60_000);
+    if (this.#sent.length >= this.perMinute) {
+      throw new GarminApiError("Too many calls to Garmin. Wait a minute and try again.", 429);
+    }
+    this.#sent.push(now);
+  }
+
   async #send(url: string, path: string, accept: string): Promise<Response> {
+    this.#count();
     const token = await this.#accessToken();
     try {
       return await fetch(url, {
@@ -174,6 +217,7 @@ export class GarminApiClient {
     checkBaseUrl(this.config.baseUrl);
     const source = await this.#apiKey();
     const apiKey = source.key;
+    this.#count();
     let resp: Response;
     let text: string;
     try {
@@ -352,6 +396,26 @@ function checkBaseUrl(base: string): void {
   throw new GarminApiError(
     `GARMIN_BASE_URL must start with https://, or the key and the token would travel unencrypted: ${base}`,
   );
+}
+
+/** Refuses a hidden ".." and the token service, whose answer is the token. */
+function checkPath(path: string): void {
+  const [name = ""] = path.split(/[?#]/);
+  let plain: string;
+  try {
+    plain = decodeURIComponent(name);
+  } catch {
+    throw new Error("path has an incorrect % code");
+  }
+  // a second decoding could show another path than the one checked here
+  if (/%25/.test(name)) throw new Error("path must not have an encoded % sign");
+  // a URL drops tabs and line breaks, and reads a backslash as a slash
+  if (/[\p{Cc}\\]|\.\./u.test(plain)) {
+    throw new Error("path must be a relative API path starting with '/'");
+  }
+  if (/personalapitoken-service/i.test(plain)) {
+    throw new Error("the token service is not available");
+  }
 }
 
 /** A key or token is printable ASCII without spaces; anything else would break the header and show in fetch's error. */
