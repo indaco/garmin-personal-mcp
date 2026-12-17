@@ -1367,6 +1367,25 @@ describe("overview widgets", () => {
     });
   });
 
+  it.each([
+    // the reader's saved language counts only when the page offers it
+    ["de", "it"],
+    ["en", "en"],
+    ["auto", "en"],
+    ["constructor", "it"],
+  ])(
+    "opens a page of English and Italian with the saved language %s in %s",
+    async (saved, lang) => {
+      const file = pageFile({ settings: { languages: ["en", "it"], language: "it" } });
+      const { page, errors } = await open(browser, file, {
+        locale: "en-US",
+        init: `localStorage.setItem("garmin-lang", ${JSON.stringify(saved)})`,
+      });
+      expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
+      expect(errors).toEqual([]);
+    },
+  );
+
   it("shows the widgets in Italian", async () => {
     const { page, errors } = await open(
       browser,

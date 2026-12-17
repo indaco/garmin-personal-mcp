@@ -113,6 +113,26 @@ async function pick(page: Page | Frame, button: string, entry: string): Promise<
 }
 
 describe("the card page", () => {
+  it.each([
+    // the reader's saved language counts only when the card offers it
+    ["de", "it"],
+    ["en", "en"],
+    ["auto", "en"],
+    ["constructor", "it"],
+  ])(
+    "opens a card of English and Italian with the saved language %s in %s",
+    async (saved, lang) => {
+      const file = cardFile(full, { languages: ["en", "it"], language: "it" });
+      const { page, errors } = await openCard(file, {
+        reducedMotion: "reduce",
+        locale: "en-US",
+        init: `localStorage.setItem("garmin-lang", ${JSON.stringify(saved)})`,
+      });
+      expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
+      expect(errors).toEqual([]);
+    },
+  );
+
   it("shows every slide that has data, in order, with the first one shown", async () => {
     const { page, errors } = await openCard(cardFile());
     expect(await slides(page)).toEqual(ALL_SLIDES);
