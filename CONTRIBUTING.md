@@ -168,8 +168,9 @@ site test and `pnpm build:site` fail until you record the images again. `pnpm bu
 them only when the inputs changed. Recording needs the build and ImageMagick. Commit the images and
 the hash file. The demo data ends on a fixed date, `DEMO_END` in `scripts/demo-dashboard.mjs`.
 
-After a dependency change, commit the new `THIRD-PARTY-NOTICES.md` that the build writes. CI fails when the
-file does not match the bundle.
+The notices have no versions: `THIRD-PARTY-NOTICES.md` changes only when a bundled package is new or gone, or
+its license text or a copyright line changed, for example a new year. Then commit the file that the build writes. CI fails when the file does not match
+the bundle.
 
 ## Rules for each change
 
