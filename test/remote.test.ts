@@ -331,10 +331,9 @@ it.each<[string, string, string?]>([
   ["a backslash in it, as each folder on Windows", join(dataDir, "C:\\Users\\me")],
   ["the home folder /, as in a container", dataDir, "/"],
 ])("gives no folder of a server with %s", async (_, folder, home) => {
-  if (home) {
-    vi.stubEnv("HOME", home);
-    vi.stubEnv("USERPROFILE", home);
-  }
+  // Windows has no such home folder
+  if (home && process.platform === "win32") return;
+  if (home) vi.stubEnv("HOME", home);
   const other = createRemoteHandler({ apiKeyFile: "/none", dataDir: folder });
   const c = await clientOf(other);
   const edit = vi.spyOn(DashboardWriter.prototype, "edit");
