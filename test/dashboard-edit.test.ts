@@ -1879,13 +1879,14 @@ describe("the size limit of a page that a remote app writes", () => {
   });
 
   it("lets an edit make a page smaller that is above the limit of an edit", async () => {
-    const all = Object.fromEntries(Object.keys(codes(FIT + 1)).map((c) => [c, LONG]));
+    // two too many: the page is still above the limit after the edit
+    const all = Object.fromEntries(Object.keys(codes(FIT + 2)).map((c) => [c, LONG]));
     await remote(template, false).edit({ languages: all });
     const before = page().length;
-    expect(before).toBeGreaterThan(MAX_REMOTE_EDIT);
     const short = Object.fromEntries(Object.keys(LONG).map((k) => [k, "x"]));
     await remote(template).edit({ languages: { [Object.keys(all)[0]]: short } });
     expect(page().length).toBeLessThan(before);
+    expect(page().length).toBeGreaterThan(MAX_REMOTE_EDIT);
   });
 
   it("still reads a page that is too large, and has no limit on this computer", async () => {
