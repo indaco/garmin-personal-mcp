@@ -1,4 +1,4 @@
-# GARMIN_REMOTE_URL=https://<host> docker compose up
+# Put GARMIN_REMOTE_URL=https://<host> in a .env file next to this file: each docker compose command reads it
 services:
   garmin:
     image: garmin-personal-mcp-remote

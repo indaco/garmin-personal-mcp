@@ -84,6 +84,7 @@ Set these environment variables before you start the server. For the commands, s
 | `GARMIN_REMOTE_LISTEN`    | The local address. The default is `127.0.0.1`. Use `0.0.0.0` only in a container.   |
 | `GARMIN_REMOTE_STATE_DIR` | The folder of the login and the data. The default is `~/.config/garmin-mcp-remote`. |
 | `GARMIN_REMOTE_CLIENTS`   | The client documents of more apps, with a comma between them.                       |
+| `TZ`                      | The time zone of the days, such as `Europe/Rome`. The default is the system zone.   |
 
 ## Stop the server
 

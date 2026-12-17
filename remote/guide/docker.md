@@ -31,12 +31,12 @@ For the first test, use an empty key file. Then the server cannot get data from 
 ```bash
 touch /tmp/empty-key
 export GARMIN_API_KEY_FILE=/tmp/empty-key
-export GARMIN_REMOTE_URL=https://<machine>.<tailnet>.ts.net
-export TZ=Europe/Rome
+echo 'GARMIN_REMOTE_URL=https://<machine>.<tailnet>.ts.net' > .env
+echo 'TZ=Europe/Rome' >> .env
 docker compose run --rm garmin setup
 ```
 
-Use your own time zone in place of `Europe/Rome`, because the server counts the days in it. Without `TZ`, the server uses UTC, and "today" can be the wrong day.
+Use your own time zone in place of `Europe/Rome`, because the server counts the days in it. The file `.env` keeps the address and the time zone for each later `docker compose` command, also in a new terminal. The empty key is only for this terminal. Without `TZ`, the server uses UTC, and "today" can be the wrong day. The log shows the day that the server has when it starts.
 
 The command shows the password one time only. Save it in your password manager.
 
@@ -57,22 +57,30 @@ Connect [Claude](connect-claude.md) or [ChatGPT](connect-chatgpt.md). Do the sig
 
 ## 5. Use your Garmin key
 
-Use the terminal of step 2, because it has the values of `GARMIN_REMOTE_URL` and `TZ`.
+In the terminal of step 2, remove the empty key first: a value in the terminal wins over `.env`. In a new terminal, skip `unset`.
 
 ```bash
 unset GARMIN_API_KEY_FILE
 docker compose up -d --force-recreate
 ```
 
-The server now reads the key of your local server, `~/.config/garmin-mcp/api-key`. If your key is in a
-different file, set `GARMIN_API_KEY_FILE` to its path.
+The server now reads the key of your local server, `~/.config/garmin-mcp/api-key`.
+
+If your key is in a different file, write its path to `.env`, then run the second command again:
+
+```bash
+echo "GARMIN_API_KEY_FILE=$HOME/path/to/api-key" >> .env
+docker compose up -d --force-recreate
+```
 
 On Linux, the user with the id 1000 must be able to read this file. If `id -u` shows a different
-number, do not give all users access to your key. Make a copy for the container, before you start it:
+number, do not give all users access to your key. Make a copy for the container, write its path to
+`.env`, and then run the command again:
 
 ```bash
 sudo install -m 600 -o 1000 ~/.config/garmin-mcp/api-key ~/.config/garmin-mcp/api-key-docker
-export GARMIN_API_KEY_FILE=~/.config/garmin-mcp/api-key-docker
+echo "GARMIN_API_KEY_FILE=$HOME/.config/garmin-mcp/api-key-docker" >> .env
+docker compose up -d --force-recreate
 ```
 
 Delete this copy when you do not use the server any more.

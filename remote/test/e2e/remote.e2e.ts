@@ -401,6 +401,25 @@ it("needs the code of one sign-in", () => {
   }
 });
 
+it("logs the day that it has, and warns about a TZ that is not a name", async () => {
+  await stop();
+  const logged = async (tz: string) => {
+    env.TZ = tz;
+    const from = output.length;
+    await serve();
+    const text = output.slice(from);
+    await stop();
+    return text;
+  };
+  const good = await logged("Pacific/Kiritimati");
+  expect(good).toContain("GMT+14:00");
+  expect(good).not.toContain("is not a name");
+  // it starts and answers /health (in `serve`) with a value that Intl does not know
+  expect(await logged("Europe/Rom")).toContain('TZ="Europe/Rom" is not a name such as Europe/Rome');
+  delete env.TZ;
+  await serve();
+}, 30_000);
+
 it("listens on this machine only", () => {
   expect(output).toContain(`listening on 127.0.0.1:${port}`);
 });

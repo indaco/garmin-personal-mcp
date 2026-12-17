@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
 import { createApp } from "./app.ts";
+import { clock } from "./clock.ts";
 import {
   allowFirst,
   allowSignIn,
@@ -29,6 +30,7 @@ Environment:
   GARMIN_REMOTE_LISTEN      the local address, default 127.0.0.1 (0.0.0.0 only in a container)
   GARMIN_REMOTE_STATE_DIR   passwords and access, default ~/.config/garmin-mcp-remote
   GARMIN_REMOTE_CLIENTS     more client documents to accept, separated by commas
+  TZ                        the time zone of the days, such as Europe/Rome
   GARMIN_PERSONAL_API_KEY, GARMIN_API_KEY_FILE, GARMIN_DATA_DIR   as for garmin-personal-mcp`;
 
 const env = process.env;
@@ -71,9 +73,10 @@ function serve(): void {
     log(e.message); // such as a port that another program uses
     process.exit(1);
   });
-  server.listen(port, listen, () =>
-    log(`listening on ${listen}:${port}. Add ${env.GARMIN_REMOTE_URL}/mcp to your assistant`),
-  );
+  server.listen(port, listen, () => {
+    log(`listening on ${listen}:${port}. Add ${env.GARMIN_REMOTE_URL}/mcp to your assistant`);
+    log(clock(env.TZ));
+  });
   const stop = () => {
     void garmin.close();
     server.close(() => store.close());

@@ -127,6 +127,11 @@ If you think that a person got your key, make a new key on the Garmin site.
 
 1. Install Tailscale on the VPS, and [open a funnel](tailscale-funnel.md) there.
 2. Do steps 1 and 2 of this page, but copy `remote/compose.yaml` in place of the file for Caddy or Traefik.
-3. On the VPS, do the [Docker page](docker.md) from step 2, in the `garmin-remote` folder. In place of its step 5, do step 6 of this page, but first run `export GARMIN_API_KEY_FILE=./api-key`.
+3. On the VPS, do the [Docker page](docker.md) from step 2, in the `garmin-remote` folder. In place of its step 5, do step 6 of this page, but first write the path of the key to `.env` and remove the empty key of the Docker page from the terminal:
+
+   ```bash
+   echo 'GARMIN_API_KEY_FILE=./api-key' >> .env
+   unset GARMIN_API_KEY_FILE
+   ```
 
 The firewall then opens only your SSH port.

@@ -24,7 +24,13 @@ your health data. With Tailscale Funnel, only your machine can read them.
 ## Start the server
 
 Start the server [with Docker](docker.md) or [without Docker](native.md). Set `GARMIN_REMOTE_URL` to
-your hostname:
+your hostname. With Docker, write it to `.env` in the `remote` folder, as in step 2 of the Docker page:
+
+```bash
+echo 'GARMIN_REMOTE_URL=https://garmin.example.com' > .env
+```
+
+Without Docker, set it in the terminal of the server:
 
 ```bash
 export GARMIN_REMOTE_URL=https://garmin.example.com
