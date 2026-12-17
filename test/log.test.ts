@@ -44,6 +44,12 @@ describe("log", () => {
     expect(lines[1]).toMatch(/ WARN second$/);
   });
 
+  it("keeps a message with line breaks on one line: a caller must not write a false line", () => {
+    log("INFO", "401 from /x\r\n2026-01-01T00:00:00.000Z INFO false\u001b[31m");
+    const text = readFileSync(logFile(), "utf8");
+    expect(text.trimEnd()).not.toMatch(/\p{Cc}/u);
+  });
+
   it("moves a log over 1 MB to .1 and starts a new one", () => {
     log("INFO", "start");
     writeFileSync(logFile(), "x".repeat(1_000_001));
