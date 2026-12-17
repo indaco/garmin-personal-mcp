@@ -1,0 +1,60 @@
+# For a server with a public address and a domain: guide/vps.md. Traefik gets the HTTPS certificate.
+# compose.caddy.yaml does the same with Caddy.
+services:
+  garmin:
+    image: garmin-personal-mcp-remote
+    environment:
+      GARMIN_REMOTE_URL: https://${GARMIN_REMOTE_HOST:?Set GARMIN_REMOTE_HOST in .env}
+      GARMIN_REMOTE_CLIENTS: ${GARMIN_REMOTE_CLIENTS:-}
+      GARMIN_API_KEY_FILE: /run/secrets/garmin_api_key
+    secrets: [garmin_api_key]
+    volumes: [state:/state]
+    # no port: only Traefik can reach it
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # the log and the memory have a limit: a flood of requests must not fill the machine
+    logging: { driver: local }
+    mem_limit: 1g
+    restart: unless-stopped
+  traefik:
+    image: traefik:v3
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
+      - --certificatesresolvers.letsencrypt.acme.storage=/data/acme.json
+      # a file, not the Docker socket: access to the socket is access to the whole machine
+      - --providers.file.filename=/tmp/routes.yaml
+    # Compose cannot put an inline config in a read-only container, so the start command writes the file
+    entrypoint: [sh, -c, 'echo "$$ROUTES" > /tmp/routes.yaml && exec traefik "$$@"', sh]
+    environment:
+      ROUTES: |
+        http:
+          routers:
+            garmin:
+              rule: Host(`${GARMIN_REMOTE_HOST}`)
+              entryPoints: [websecure]
+              service: garmin
+              tls: { certResolver: letsencrypt }
+          services:
+            garmin:
+              loadBalancer:
+                servers: [{ url: "http://garmin:8788" }]
+    ports: ["80:80", "443:443"]
+    volumes: [traefik:/data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: local }
+    restart: unless-stopped
+secrets:
+  garmin_api_key:
+    file: ./api-key
+volumes:
+  state:
+  traefik:

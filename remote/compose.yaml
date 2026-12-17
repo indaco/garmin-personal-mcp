@@ -1,0 +1,28 @@
+# GARMIN_REMOTE_URL=https://<host> docker compose up
+services:
+  garmin:
+    image: garmin-personal-mcp-remote
+    build:
+      context: ..
+      dockerfile: remote/Dockerfile
+    environment:
+      GARMIN_REMOTE_URL: ${GARMIN_REMOTE_URL:-}
+      GARMIN_REMOTE_CLIENTS: ${GARMIN_REMOTE_CLIENTS:-}
+      GARMIN_API_KEY_FILE: /run/secrets/garmin_api_key
+    secrets: [garmin_api_key]
+    volumes: [state:/state]
+    # this machine only: the proxy or tunnel is the way in
+    ports: ["127.0.0.1:8788:8788"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # the log and the memory have a limit: a flood of requests must not fill the machine
+    logging: { driver: local }
+    mem_limit: 1g
+    restart: unless-stopped
+secrets:
+  garmin_api_key:
+    file: ${GARMIN_API_KEY_FILE:-~/.config/garmin-mcp/api-key}
+volumes:
+  state:
