@@ -61,13 +61,14 @@ The server now reads the key of your local server, `~/.config/garmin-mcp/api-key
 
 ## Commands
 
-| Task                           | Command                           |
-| ------------------------------ | --------------------------------- |
-| Allow one sign-in              | `node dist/main.js allow <code>`  |
-| List the apps that have access | `node dist/main.js clients`       |
-| End the access of one app      | `node dist/main.js revoke <id>`   |
-| End the access of all apps     | `node dist/main.js revoke --all`  |
-| Make a new password            | `node dist/main.js setup --force` |
+| Task                              | Command                              |
+| --------------------------------- | ------------------------------------ |
+| Allow one sign-in                 | `node dist/main.js allow <code>`     |
+| List the apps that have access    | `node dist/main.js clients`          |
+| End the access of one app         | `node dist/main.js revoke <id>`      |
+| End the access of all apps        | `node dist/main.js revoke --all`     |
+| List or put back a dashboard copy | `node dist/main.js restore [<time>]` |
+| Make a new password               | `node dist/main.js setup --force`    |
 
 A new password operates immediately, and ends the access of all apps.
 

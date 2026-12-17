@@ -312,6 +312,44 @@ it("makes a dashboard, changes it, and shows it in the chat after a restart", as
   await mcp.close();
 });
 
+it("puts an older dashboard back with a command, while the server runs", async () => {
+  const data = join(state, "data");
+  const page = () => readFileSync(join(data, "garmin-dashboard.html"), "utf8");
+  const times = cli("restore").stdout.trim().split("\n");
+  expect(times.length).toBeGreaterThan(0);
+  expect(times).toEqual(times.toSorted().toReversed());
+  const [newest] = times;
+  const old = readFileSync(join(data, `garmin-dashboard.html.${newest}.bak`), "utf8");
+  const current = page();
+  expect(old).not.toBe(current);
+
+  expect(cli("restore", "../x")).toMatchObject({
+    status: 1,
+    stderr: 'No copy has this time: run "restore" for the list.\n',
+  });
+  expect(page()).toBe(current);
+
+  const done = cli("restore", newest);
+  expect(done.status, done.stderr).toBe(0);
+  expect(done.stdout).toContain(`The dashboard is the copy of ${newest}.`);
+  expect(page()).toBe(old);
+  // the page from before is a new copy, so that the command can be undone
+  const kept = cli("restore").stdout.trim().split("\n")[0];
+  expect(kept).not.toBe(newest);
+  expect(readFileSync(join(data, `garmin-dashboard.html.${kept}.bak`), "utf8")).toBe(current);
+
+  // the server reads the page again: an app sees the old layout
+  const mcp = await connect((await app().connect(password)).access_token);
+  const shown = await mcp.callTool({ name: "showDashboard", arguments: {} });
+  expect(shown.isError, JSON.stringify(shown.content)).toBeFalsy();
+  const { boards } = (shown.structuredContent as { layout: { boards: { all?: unknown[] } } })
+    .layout;
+  expect(boards.all ?? []).toEqual([]);
+  await mcp.close();
+  expect(cli("restore", kept).status).toBe(0);
+  expect(page()).toBe(current);
+});
+
 it("reads no file outside the data folder", async () => {
   const { access_token } = await app().connect(password);
   const mcp = await connect(access_token);

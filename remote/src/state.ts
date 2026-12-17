@@ -60,7 +60,7 @@ export function setup(dir: string, force = false): string {
 }
 
 /** Writes a private file in one step: the server never reads a half of it, and a full disk keeps the old one. */
-function replaceFile(path: string, text: string): void {
+export function replaceFile(path: string, text: string): void {
   // a name of its own: the server and a command can write at the same time
   const next = `${path}.${randomBytes(6).toString("hex")}`;
   try {

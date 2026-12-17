@@ -26,17 +26,13 @@ First, look at the log of the server. It tells why a sign-in failed. It contains
 
 Before each change, the server copies the dashboard to `garmin-dashboard.html.<time>.bak`. The time is in UTC. The copies of the last 10 changes stay, and the first copy of each of the last 7 days with a change. The assistant cannot restore a copy: do it on the machine of the server.
 
-With Docker, list the copies, then put one back. Use its name in place of `<time>`:
+With Docker, list the copies, then put one back. Use a time from the list in place of `<time>`:
 
 ```bash
-docker compose exec garmin node -p 'fs.readdirSync("/state/data").join("\n")'
-docker compose exec garmin node -e 'fs.copyFileSync("/state/data/garmin-dashboard.html.<time>.bak", "/state/data/garmin-dashboard.html")'
+docker compose exec garmin node dist/main.js restore
+docker compose exec garmin node dist/main.js restore <time>
 ```
 
-Without Docker, the files are in `~/.config/garmin-mcp-remote/data`:
+Without Docker, run the same commands as `node dist/main.js restore` and `node dist/main.js restore <time>`.
 
-```bash
-cd ~/.config/garmin-mcp-remote/data
-ls
-cp garmin-dashboard.html.<time>.bak garmin-dashboard.html
-```
+The page from before stays as a new copy, so you can undo the command: run `restore` again and use the time of that copy. A new copy counts in the limit above, so the next change by the assistant can delete the oldest one.

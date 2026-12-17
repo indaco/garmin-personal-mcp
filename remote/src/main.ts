@@ -1,8 +1,10 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
 import { createApp } from "./app.ts";
 import { clock } from "./clock.ts";
+import { copies, restore } from "./copies.ts";
 import {
   allowFirst,
   allowSignIn,
@@ -23,6 +25,7 @@ const HELP = `Usage: node dist/main.js <command>
   allow <code>          allow one sign-in for 10 minutes; its page shows the code
   clients               list the apps that have access
   revoke <id>|--all     end the access of one app or of all
+  restore [<time>]      list the copies of the dashboard, or put one back
 
 Environment:
   GARMIN_REMOTE_URL         the public address, https://<host> (required by serve)
@@ -35,6 +38,10 @@ Environment:
 
 const env = process.env;
 const dir = stateDir(env);
+// the data folder of `serve`, and of `restore`; a folder of its own: the remote server must not touch the data of the local server
+const dataDir = env.GARMIN_DATA_DIR
+  ? resolve(env.GARMIN_DATA_DIR.replace(/^~(?=$|[\\/])/, homedir()))
+  : join(dir, "data");
 const log = (line: string) => console.error(`${new Date().toISOString()} ${line}`);
 
 function withStore<T>(use: (store: Store) => T): T {
@@ -52,8 +59,7 @@ function serve(): void {
   const secrets = () => readSecrets(dir);
   secrets(); // stops here when there is no login yet
   const store = new Store(dir);
-  // a folder of its own: the remote server must not touch the data of the local server
-  const garmin = createRemoteHandler(env.GARMIN_DATA_DIR ? {} : { dataDir: join(dir, "data") });
+  const garmin = createRemoteHandler({ dataDir });
   const server = createApp({
     publicUrl: env.GARMIN_REMOTE_URL,
     secrets,
@@ -123,6 +129,20 @@ try {
       return before + s.revoke(arg ?? ""); // a sign-in that ended between the two
     });
     console.log(`Ended the access of ${ended} app(s).`);
+  } else if (command === "restore") {
+    const times = copies(dataDir);
+    if (arg === undefined) {
+      console.log(times.length === 0 ? "No copy of the dashboard." : times.join("\n"));
+    } else {
+      if (!times.includes(arg)) {
+        throw new Error('No copy has this time: run "restore" for the list.');
+      }
+      const kept = restore(dataDir, arg);
+      console.log(
+        `The dashboard is the copy of ${arg}.` +
+          (kept ? ` The page from before is the copy of ${kept}: restore it to undo this.` : ""),
+      );
+    }
   } else {
     console.log(HELP);
     process.exitCode = command === undefined || command === "--help" ? 0 : 2;
