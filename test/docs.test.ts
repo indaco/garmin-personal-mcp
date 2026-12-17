@@ -763,6 +763,16 @@ describe("SECURITY.md", () => {
     ])
       expect(security).toContain(sentence);
   });
+
+  it("says which files an app of the remote server can change", () => {
+    const security = flat("SECURITY.md");
+    for (const sentence of [
+      "it can read your Garmin data and change the one dashboard that the server keeps.",
+      "It can also write the year card of a year. This replaces the file `garmin-year-<year>.html` in the data folder, without a copy.",
+      "The server refuses code for the dashboard, and does not ask a question about it.",
+    ])
+      expect(security).toContain(sentence);
+  });
 });
 
 describe("CONTRIBUTING.md", () => {
