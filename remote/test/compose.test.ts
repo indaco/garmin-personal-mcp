@@ -18,6 +18,14 @@ describe("the compose files with a proxy", () => {
     expect(service(read("traefik"), "garmin")).toBe(service(read("caddy"), "garmin"));
   });
 
+  it.each(["yaml", "caddy.yaml", "traefik.yaml"])(
+    "compose.%s takes the time zone of the owner: the day of the dashboard depends on it",
+    (name) => {
+      const file = readFileSync(new URL(`../compose.${name}`, import.meta.url), "utf8");
+      expect(service(file, "garmin")).toContain("TZ: ${TZ:-UTC}");
+    },
+  );
+
   it.each(["caddy", "traefik"])("let only %s reach the server from the internet", (proxy) => {
     const file = read(proxy);
     expect(service(file, "garmin")).not.toContain("ports:");

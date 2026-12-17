@@ -32,6 +32,7 @@ Use these settings:
 | Health check              | `/health`                                            |
 | `GARMIN_REMOTE_URL`       | The public address, without a path                   |
 | `GARMIN_PERSONAL_API_KEY` | Your Garmin key, as a secret, after the sign-in test |
+| `TZ`                      | Your time zone, for example `Europe/Rome`            |
 
 The commands in the container are `node dist/main.js setup` and `node dist/main.js allow <code>`.
 

@@ -32,8 +32,11 @@ For the first test, use an empty key file. Then the server cannot get data from 
 touch /tmp/empty-key
 export GARMIN_API_KEY_FILE=/tmp/empty-key
 export GARMIN_REMOTE_URL=https://<machine>.<tailnet>.ts.net
+export TZ=Europe/Rome
 docker compose run --rm garmin setup
 ```
+
+Use your own time zone in place of `Europe/Rome`, because the server counts the days in it. Without `TZ`, the server uses UTC, and "today" can be the wrong day.
 
 The command shows the password one time only. Save it in your password manager.
 
@@ -54,7 +57,7 @@ Connect [Claude](connect-claude.md) or [ChatGPT](connect-chatgpt.md). Do the sig
 
 ## 5. Use your Garmin key
 
-Use the terminal of step 2, because it has the value of `GARMIN_REMOTE_URL`.
+Use the terminal of step 2, because it has the values of `GARMIN_REMOTE_URL` and `TZ`.
 
 ```bash
 unset GARMIN_API_KEY_FILE

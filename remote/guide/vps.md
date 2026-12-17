@@ -54,8 +54,11 @@ Connect to the VPS. Use your domain name in the second line. The empty `api-key`
 ```bash
 cd garmin-remote
 echo 'GARMIN_REMOTE_HOST=garmin.example.com' > .env
+echo 'TZ=Europe/Rome' >> .env
 touch api-key
 ```
+
+Use your own time zone in place of `Europe/Rome`, because the server counts the days in it. Without `TZ`, the server uses UTC, and "today" can be the wrong day.
 
 ## 4. Start the server
 

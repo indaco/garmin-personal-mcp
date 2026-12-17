@@ -6,6 +6,8 @@ services:
     environment:
       GARMIN_REMOTE_URL: https://${GARMIN_REMOTE_HOST:?Set GARMIN_REMOTE_HOST in .env}
       GARMIN_REMOTE_CLIENTS: ${GARMIN_REMOTE_CLIENTS:-}
+      # the server counts the days in this zone, for example Europe/Rome
+      TZ: ${TZ:-UTC}
       GARMIN_API_KEY_FILE: /run/secrets/garmin_api_key
     secrets: [garmin_api_key]
     volumes: [state:/state]
