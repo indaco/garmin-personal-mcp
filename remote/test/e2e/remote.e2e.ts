@@ -136,12 +136,14 @@ beforeAll(async () => {
     GARMIN_PERSONAL_API_KEY: GARMIN_KEY,
   };
   const before = cli("serve");
-  expect([before.status, before.stderr]).toEqual([1, 'No login yet: run "setup" first.\n']);
-  expect(cli("allow")).toMatchObject({ status: 1, stderr: 'No login yet: run "setup" first.\n' });
+  // the folder is in the text: without the setting, a command looks in a different one
+  const none = `No login in ${state}: run "setup" first, or set GARMIN_REMOTE_STATE_DIR to the folder of your login.`;
+  expect([before.status, before.stderr]).toEqual([1, `${none}\n`]);
+  expect(cli("allow")).toMatchObject({ status: 1, stderr: `${none}\n` });
   // doctor works before setup, and says what to do
   const unready = await cliAsync("doctor");
   expect(unready.status).toBe(1);
-  expect(unready.stdout).toContain('failed  login: No login yet: run "setup" first.');
+  expect(unready.stdout).toContain(`failed  login: ${none}`);
   expect(unready.stdout).toContain("ok      garmin key: Garmin accepts it");
   const made = cli("setup");
   expect(made.stdout).toContain("in the next hour");
@@ -445,9 +447,23 @@ it("lists the access and ends it from another terminal, while the server runs", 
   const { access_token, refresh_token } = await chatgpt.connect(password);
   const list = cli("clients").stdout;
   expect(list).toContain(CHATGPT);
+  const own = /'([0-9a-f]{8})'/.exec(list.split("\n").find((l) => l.includes(CLAUDE)) ?? "")?.[1];
+  expect(cli("revoke", String(own))).toMatchObject({
+    status: 0,
+    stdout: "Ended the access of 1 app(s).\n",
+  });
   expect(cli("revoke", "nonsense")).toMatchObject({ status: 1 });
+  expect(cli("revoke", "00000000")).toMatchObject({
+    status: 1,
+    stdout: "",
+    stderr: 'No app has this id: run "clients" for the list.\n',
+  });
   expect(cli("revoke", "--all").stdout).toMatch(/Ended the access of \d+ app/);
   expect(cli("clients").stdout).toBe("No app has access.\n");
+  expect(cli("revoke", "--all")).toMatchObject({
+    status: 0,
+    stdout: "Ended the access of 0 app(s).\n",
+  });
   const activity = cli("activity").stdout;
   expect(activity).toContain("access given");
   expect(activity).toContain("access ended by the owner");
@@ -533,6 +549,27 @@ it("shows the new password also when it cannot end the old access, and says so",
   password = /^ {2}(\S{32})$/m.exec(r.stdout)?.[1] ?? "";
   expect(cli("revoke", "--all").status).toBe(0);
   expect((await app().openPage()).answer.status).toBe(403);
+  expect((await app().connect(password)).status).toBe(200);
+}, 30_000);
+
+it("says how to go on with a damaged access.db, and a new password makes it work again", async () => {
+  const { access_token } = await app().connect(password);
+  writeFileSync(join(state, "access.db"), "text".repeat(5000));
+  const damaged =
+    `${join(state, "access.db")} is damaged: put a copy of the state folder back, or run "setup --force", ` +
+    "which makes a new password and ends the access of all apps.\n";
+  for (const args of [["clients"], ["activity"], ["revoke", "--all"], ["serve"]]) {
+    expect(cli(...args)).toMatchObject({ status: 1, stdout: "", stderr: damaged });
+  }
+  const r = cli("setup", "--force");
+  expect([r.status, r.stderr]).toEqual([0, ""]);
+  password = /^ {2}(\S{32})$/m.exec(r.stdout)?.[1] ?? "";
+  // the server that still runs must not give the old access
+  const headers = { authorization: `Bearer ${access_token}` };
+  expect((await send(port, "POST", "/mcp", "{}", headers)).status).not.toBe(200);
+  await stop();
+  await serve();
+  expect((await send(port, "POST", "/mcp", "{}", headers)).status).toBe(401);
   expect((await app().connect(password)).status).toBe(200);
 }, 30_000);
 

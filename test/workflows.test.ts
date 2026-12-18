@@ -101,17 +101,24 @@ describe("release workflow", () => {
     );
   });
 
-  // the real script of the step, with stand-ins for the registry and the checksum
+  // the real script of the step, with stand-ins for the registry, GitHub and the checksum
+  const both = ["latest", "1.2.3"];
+  const older = "v1.2.3\nv1.2.10\nv1.2.2";
   it.skipIf(process.platform === "win32").each([
-    ["is there", "", 0, false],
-    ["is not there", "reading manifest 1.2.3: manifest unknown", 0, true],
-    ["has no package yet", "name unknown: repository name not known", 0, true],
-    ["is unknown: no network", "dial tcp: connection refused", 1, false],
-    ["is unknown: an error of the registry", "received status 503 Service Unavailable", 1, false],
-    ["is unknown: no access", "denied: permission_denied", 1, false],
+    ["is there", "", "v1.2.2", 0, []],
+    ["is not there", "reading manifest 1.2.3: manifest unknown", "v1.2.2", 0, both],
+    ["has no package yet", "name unknown: repository name not known", "v1.2.2", 0, both],
+    ["is unknown: no network", "dial tcp: connection refused", "v1.2.2", 1, []],
+    ["is unknown: an error of the registry", "status 503 Service Unavailable", "v1.2.2", 1, []],
+    ["is unknown: no access", "denied: permission_denied", "v1.2.2", 1, []],
+    // a late re-run of an old tag
+    ["is older than the last release", "manifest unknown", "v1.2.10", 0, ["1.2.3"]],
+    ["is older, and its late release is the newest", "manifest unknown", older, 0, ["1.2.3"]],
+    ["has its release already", "manifest unknown", "v1.2.3", 0, both],
+    ["cannot be compared: no answer from GitHub", "manifest unknown", "", 1, []],
   ])(
-    "pushes an image only when the version %s",
-    (_, error, exit, pushes) => {
+    "pushes the right tags when the version %s",
+    (_, error, last, exit, pushes) => {
       const lines = job(release, "publish-image");
       const from = lines.indexOf("          set -euo pipefail");
       const end = lines.findIndex((l, i) => i > from && /^ {6}- /.test(l));
@@ -120,6 +127,7 @@ describe("release workflow", () => {
       const bin = (name: string, text: string) =>
         writeFileSync(join(dir, name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
       bin("sha256sum", 'cat >/dev/null; echo "abc  -"');
+      bin("gh", '[ "$2" = list ] && [ -n "$LAST" ] && echo "$LAST"');
       bin(
         "skopeo",
         `echo "$*" >> "${dir}/calls"
@@ -133,6 +141,8 @@ exit 0`,
         env: {
           PATH: `${dir}:${process.env.PATH}`,
           ERROR: error,
+          LAST: last,
+          GITHUB_REPOSITORY: "o/r",
           IMAGE: "registry.test/x",
           TAG_NAME: "v1.2.3",
           SHA256: "abc",
@@ -143,7 +153,7 @@ exit 0`,
       });
       expect(r.status, r.stdout + r.stderr).toBe(exit);
       const copied = readFileSync(join(dir, "calls"), "utf8").match(/^copy .*$/gm) ?? [];
-      expect(copied.map((c) => c.split(":").at(-1))).toEqual(pushes ? ["latest", "1.2.3"] : []);
+      expect(copied.map((c) => c.split(":").at(-1))).toEqual(pushes);
       // a real shell: slow on a busy computer
     },
     30_000,

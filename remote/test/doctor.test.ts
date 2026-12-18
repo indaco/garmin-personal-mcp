@@ -41,7 +41,8 @@ const run = async (more: Partial<DoctorInput> = {}) => doctor(input(more));
 const testKey = async () => {
   throw new Error("Token request failed: HTTP 401 - the key is incorrect");
 };
-const line = (lines: string[], name: string) => lines.find((l) => l.includes(`${name}:`)) ?? "";
+const line = (lines: string[], name: string) =>
+  lines.find((l) => l.slice(8).startsWith(`${name}:`)) ?? "";
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "doctor-"));
@@ -153,7 +154,6 @@ describe("the access of the apps", () => {
   });
 
   it.each([
-    ["is damaged", (file: string) => writeFileSync(file, BODY_SECRET.repeat(100))],
     ["is a folder", (file: string) => mkdirSync(file)],
     ["has no table", (file: string) => writeFileSync(file, "")],
   ])("fails with a fixed text when the file %s", async (_, damage) => {
@@ -166,6 +166,15 @@ describe("the access of the apps", () => {
   });
 });
 
+it("says how to go on without a copy when access.db is damaged", async () => {
+  writeFileSync(join(dir, "access.db"), BODY_SECRET.repeat(100));
+  const { lines, code } = await run();
+  expect(line(lines, "access")).toBe(
+    'failed  access: access.db is damaged: put a copy of the state folder back, or run "setup --force"',
+  );
+  expect(code).toBe(1);
+});
+
 it("shows the time zone, and a TZ that is not a name, and never fails on it", async () => {
   const { lines, code } = await run({ tz: "Europe/Rom" });
   expect(line(lines, "time zone")).toContain("is not a name such as Europe/Rome");
@@ -173,8 +182,11 @@ it("shows the time zone, and a TZ that is not a name, and never fails on it", as
 });
 
 it("tells to run setup before it, and goes on with the other checks", async () => {
-  const { lines, code } = await run({ dir: join(root, "none") });
-  expect(line(lines, "login")).toBe('failed  login: No login yet: run "setup" first.');
+  const none = join(root, "none");
+  const { lines, code } = await run({ dir: none });
+  expect(line(lines, "login")).toBe(
+    `failed  login: No login in ${none}: run "setup" first, or set GARMIN_REMOTE_STATE_DIR to the folder of your login.`,
+  );
   expect(line(lines, "garmin key")).toContain("ok ");
   expect(code).toBe(1);
   expect(lines.at(-1)).toBe("1 check failed.");

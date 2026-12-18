@@ -19,7 +19,7 @@ import {
   stateDir,
   WINDOW,
 } from "./state.ts";
-import { Store } from "./store.ts";
+import { emptyAccess, isDamaged, Store } from "./store.ts";
 
 const HELP = `Usage: node dist/main.js <command>
        remote <command>           in the Docker container
@@ -61,6 +61,16 @@ function withStore<T>(use: (store: Store) => T): T {
     return use(store);
   } finally {
     store.close();
+  }
+}
+
+function endAll(): void {
+  if (!existsSync(join(dir, "access.db"))) return;
+  try {
+    withStore((s) => s.revoke("--all"));
+  } catch (e) {
+    if (!isDamaged(e)) throw e;
+    emptyAccess(dir);
   }
 }
 
@@ -120,7 +130,7 @@ try {
     );
     // a new password ends every access that the old one gave
     try {
-      if (existsSync(join(dir, "access.db"))) withStore((s) => s.revoke("--all"));
+      endAll();
       allowFirst(dir);
     } catch (e) {
       const message =
@@ -150,6 +160,9 @@ try {
       closeSignIn(dir); // the password that gave this access must not give it again
       return before + s.revoke(arg ?? ""); // a sign-in that ended between the two
     });
+    if (ended === 0 && arg !== "--all") {
+      throw new Error('No app has this id: run "clients" for the list.');
+    }
     console.log(`Ended the access of ${ended} app(s).`);
   } else if (command === "doctor") {
     // it also runs before "setup" and while the server runs, and it changes nothing
@@ -192,7 +205,11 @@ try {
     process.exitCode = ["help", undefined].includes(command) ? 0 : 2;
   }
 } catch (e) {
-  const { message, cause } = e as Error;
+  const { cause } = e as Error;
+  const message = isDamaged(e)
+    ? `${join(dir, "access.db")} is damaged: put a copy of the state folder back, or run "setup --force", ` +
+      "which makes a new password and ends the access of all apps."
+    : (e as Error).message;
   console.error(cause instanceof Error ? `${message} (${cause.message})` : message);
   process.exitCode = 1;
 }

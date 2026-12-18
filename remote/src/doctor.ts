@@ -5,7 +5,7 @@ import { publicOrigin } from "./app.ts";
 import { readAtMost } from "./body.ts";
 import { clock } from "./clock.ts";
 import { readSecrets } from "./state.ts";
-import { readAccess } from "./store.ts";
+import { isDamaged, readAccess } from "./store.ts";
 
 export interface DoctorInput {
   /** The folder of the login and the access. */
@@ -154,9 +154,10 @@ function access(dir: string): Check {
         return `${client} ends on ${date}: after that, connect it again`;
       });
     return { ok: true, name, text: `${count} access`, notice: soon.map((s) => `; ${s}`).join("") };
-  } catch {
-    const text =
-      "access.db cannot be read: correct its rights, or put a copy of the state folder back";
+  } catch (e) {
+    const text = isDamaged(e)
+      ? 'access.db is damaged: put a copy of the state folder back, or run "setup --force"'
+      : "access.db cannot be read: correct its rights, or put a copy of the state folder back";
     return { ok: false, name, text };
   }
 }

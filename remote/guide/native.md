@@ -133,7 +133,7 @@ The command puts the new copy in the place of the old one only if it is complete
 To put the copy back, stop the server. The first command keeps the current folder under a different name:
 
 ```bash
-mv ~/.config/garmin-mcp-remote ~/.config/garmin-mcp-remote-old
+mv ~/.config/garmin-mcp-remote ~/.config/garmin-mcp-remote-old-$(date +%Y%m%d-%H%M%S) &&
 tar -xzf ~/garmin-remote-backup.tar.gz -C ~/.config
 ```
 
