@@ -155,8 +155,10 @@ export const signInPage = (body: unknown, nonce: string | undefined) =>
             letter-spacing: -0.03em;
             text-wrap: balance;
           }
-          .keep {
-            white-space: nowrap;
+          .who {
+            color: var(--ink);
+            font-size: 20px;
+            overflow-wrap: anywhere;
           }
           dl {
             border-top: 2px solid var(--ink);
@@ -253,11 +255,19 @@ export const signInPage = (body: unknown, nonce: string | undefined) =>
             text-decoration: none;
           }
           h2 {
-            margin: 16px 0 8px;
-            font-size: 17px;
+            margin: 32px 0 8px;
+            font-size: 20px;
+            line-height: 1.3;
+          }
+          h2:first-child {
+            margin-top: 0;
+          }
+          h2 ~ p {
+            margin-top: 12px;
           }
           .command {
             display: block;
+            margin-top: 8px;
             padding: 14px 18px;
             background: var(--field-ink);
             color: var(--code-fg);

@@ -201,15 +201,20 @@ async function noSideScroll(page: Page): Promise<void> {
 
 /** Does what a closed sign-in page says: the command, then the link. */
 async function runCommandOf(page: Page): Promise<void> {
-  await expect.poll(() => page.locator("h1").textContent()).toBe("New sign-ins are closed");
+  await expect.poll(() => page.locator("h1").textContent()).toBe("Allow this sign-in");
   expect(await page.getByLabel("Password").count()).toBe(0);
   await noSideScroll(page);
-  const command = (await page.locator("code").last().textContent()) ?? "";
+  // one click selects the whole command: the page has no script for a copy button
+  await page.locator("code").last().click();
+  const command = String(await page.evaluate("getSelection().toString()"));
   const [node, file, ...args] = command.split(" ");
   expect([node, file, args[0]]).toEqual(["node", "dist/main.js", "allow"]);
   // the server runs, and does not start again
-  expect(cli(...args)).toMatchObject({ status: 0, stdout: expect.stringContaining("10 minutes") });
-  await page.getByRole("link", { name: "load this page again" }).click();
+  expect(cli(...args)).toMatchObject({
+    status: 0,
+    stdout: expect.stringContaining("10 minutes. Go back to its page"),
+  });
+  await page.getByRole("link", { name: "I ran the command" }).click();
   await expect.poll(() => page.getByLabel("Password").count()).toBe(1);
 }
 
@@ -227,6 +232,12 @@ it("shows its pages in the dark theme, on a small phone, and with a very long na
   await page
     .locator("main")
     .evaluate((main) => (main.innerHTML = `<dl><dt>App</dt><dd>${"a".repeat(250)}</dd></dl>`));
+  await noSideScroll(page);
+  await page
+    .locator("main")
+    .evaluate(
+      (main) => (main.innerHTML = `<p class="who"><strong>${"a".repeat(250)}</strong></p>`),
+    );
   await noSideScroll(page);
   await context.close();
 });

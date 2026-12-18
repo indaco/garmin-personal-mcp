@@ -307,8 +307,20 @@ it("gives nothing while new sign-ins are closed, also for the right password", a
   const { browser, path, answer } = await claude.openPage();
   expect(answer.status).toBe(403);
   expect(answer.headers["cache-control"]).toBe("no-store");
-  // a link from a stranger must not lead the owner to run the command
-  expect(answer.body.indexOf("Did you press Connect")).toBeLessThan(answer.body.indexOf(" allow "));
+  const text = answer.body.replace(/\s+/g, " ");
+  // the app, then the warning, then the steps: a link from a stranger must not lead to the command
+  const parts = [
+    "<h1>Allow this sign-in</h1>",
+    "<strong>claude.ai</strong> asks for access to your Garmin data.",
+    "Did you start this connection yourself, a moment ago?",
+    "1. Run this command on the machine of your server",
+    " allow ",
+    "2. Continue within 10 minutes",
+    "I ran the command</a>",
+    "The next page asks for your password.",
+  ].map((part) => text.indexOf(part));
+  expect(parts).not.toContain(-1);
+  expect(parts).toEqual(parts.toSorted((a, b) => a - b));
   expect(answer.body).not.toContain("<form");
   const id = codeOn(answer.body);
   const commands = [...answer.body.matchAll(/<code class="command">(.*?)<\/code>/g)];
@@ -317,8 +329,8 @@ it("gives nothing while new sign-ins are closed, also for the right password", a
     `node dist/main.js allow ${id}`,
   ]);
   // the owner of a second app must not think that something is broken
-  expect(answer.body.replace(/\s+/g, " ")).toContain(
-    "Only the first app can connect without a command, in the hour after <code>setup</code>.",
+  expect(text).toContain(
+    "Only the first app, in the hour after <code>setup</code>, connects without this step.",
   );
   const right = await browser.go("POST", path, { password });
   const wrong = await browser.go("POST", path, { password: "wrong" });
@@ -340,6 +352,9 @@ it("lets in only the sign-in that the owner allowed, not a thief who waits with 
   const thief = await chatgpt.openPage();
   const owner = await claude.openPage();
   expect(codeOn(thief.answer.body)).not.toBe(codeOn(owner.answer.body));
+  // each page names its own app
+  expect(thief.answer.body).toContain("<strong>chatgpt.com</strong>");
+  expect(thief.answer.body).not.toContain("claude.ai");
   allowSignIn(dir, codeOn(owner.answer.body));
   expect((await thief.browser.go("GET", thief.path)).status).toBe(403);
   expect((await thief.browser.go("POST", thief.path, { password })).status).toBe(403);
