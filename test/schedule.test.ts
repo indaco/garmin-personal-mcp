@@ -746,6 +746,8 @@ describe("AutoRefresh", () => {
         vi.unstubAllEnvs();
       }
     },
+    // 4 MB through a real process: over 5 seconds on a busy computer
+    30_000,
   );
 
   it("says the job cannot start when its node is gone", async () => {

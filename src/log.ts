@@ -32,7 +32,9 @@ export function log(level: "INFO" | "WARN", message: string): void {
     if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) > MAX_BYTES) {
       renameSync(file, `${file}.1`);
     }
-    appendFileSync(file, `${new Date().toISOString()} ${level} ${message}\n`, { mode: 0o600 });
+    // a path from a caller can have line breaks: they must not make a line that looks real
+    const line = message.replace(/\p{Cc}+/gu, " ");
+    appendFileSync(file, `${new Date().toISOString()} ${level} ${line}\n`, { mode: 0o600 });
   } catch {
     // a log that cannot be written must never break the server
   }

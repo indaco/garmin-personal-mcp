@@ -680,6 +680,9 @@ describe("activities", () => {
 
   it.each([
     "userName",
+    "email",
+    "phoneNumber",
+    "profileImgNameLarge",
     "emailAddress",
     "firstName",
     "lastName",
@@ -699,6 +702,28 @@ describe("activities", () => {
       { ...other, author: { measurementSystem: "metric" } },
       { location: { lat: 1 } },
     ]);
+  });
+
+  it("leaves out the id of the user settings, and the numbers of a device", async () => {
+    const settings = { id: 777, userData: { birthDate: "1900-02-03", weight: 70 }, keep: 1 };
+    api.getJson.mockResolvedValue(settings);
+    expect(await tools.garminGet("/x")).toBe('{"userData":{"weight":70},"keep":1}');
+    api.getJson.mockResolvedValue({ unitId: 1, serialNumber: "s", name: "Watch" });
+    expect(await tools.garminGet("/x")).toBe('{"name":"Watch"}');
+    // a workout keeps its own id, also with an author
+    api.getJson.mockResolvedValue({ id: 5, author: { fullName: "Ann", profileImgNameLarge: "l" } });
+    expect(await tools.garminGet("/x")).toBe('{"id":5}');
+  });
+
+  it("gives a list in place of an object whose keys are the ids of devices", async () => {
+    const days = { 34429: { deviceId: 34429, status: 4 }, 34430: { deviceId: 34430, status: 4 } };
+    api.getJson.mockResolvedValue({ latest: days });
+    expect(await tools.garminGet("/x")).toBe('{"latest":[{"status":4},{"status":4}]}');
+    // other keys say something: a date, or a name
+    api.getJson.mockResolvedValue({ latest: { "2026-11-02": days[34429] }, empty: {} });
+    expect(await tools.garminGet("/x")).toBe('{"latest":{"2026-11-02":{"status":4}},"empty":{}}');
+    api.getJson.mockResolvedValue({ latest: { 34429: { deviceId: 34429 } } });
+    expect(await tools.garminGet("/x")).toBe("{}");
   });
 
   it("leaves out an item that has only the details of a profile", async () => {

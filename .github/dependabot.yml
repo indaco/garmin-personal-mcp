@@ -14,11 +14,11 @@ updates:
       prefix: "ci"
     open-pull-requests-limit: 3
 
-  # the project uses the latest version of each dependency
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
+    # a new release waits a week, so a compromised one is found and pulled first
     cooldown:
       default-days: 7
     labels:
@@ -26,6 +26,15 @@ updates:
     commit-message:
       prefix: "chore"
     groups:
+      # what strangers on the internet reach in remote/: a pull request of its own, to review with care.
+      # A dependency goes to the first group that it matches
+      remote-login:
+        patterns:
+          - "oidc-provider"
+          - "hono"
+          - "@hono/*"
+          - "jose"
+          - "rate-limiter-flexible"
       dev-dependencies:
         patterns:
           - "*"

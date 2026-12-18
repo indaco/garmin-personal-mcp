@@ -1,0 +1,139 @@
+import { createHash } from "node:crypto";
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { Adapter, AdapterPayload } from "oidc-provider";
+
+/** What must live through a restart. Sessions and half-done logins stay in memory. */
+const KEPT = new Set(["Grant", "AccessToken", "RefreshToken"]);
+
+const hash = (id: string) => createHash("sha256").update(id).digest("hex");
+const now = () => Math.floor(Date.now() / 1000);
+
+export interface Access {
+  id: string;
+  client: string;
+  since: string;
+  lastUsed: string;
+}
+
+/** A stored item that has not expired. `id` is the plain id, which the file does not have. */
+function read(row: Record<string, unknown> | undefined, id?: string): AdapterPayload | undefined {
+  if (!row || (row.expires !== null && Number(row.expires) <= now())) return undefined;
+  const payload = JSON.parse(String(row.payload)) as AdapterPayload;
+  if (id !== undefined) payload.jti = id;
+  if (row.consumed !== null) payload.consumed = Number(row.consumed);
+  return payload;
+}
+
+const day = (s: unknown) => (s ? new Date(Number(s) * 1000).toISOString() : "n/a");
+
+function open(path: string): DatabaseSync {
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS item (
+      model TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL,
+      grantId TEXT, uid TEXT, expires INTEGER, consumed INTEGER,
+      PRIMARY KEY (model, id)) STRICT;
+    CREATE INDEX IF NOT EXISTS item_grant ON item (grantId);`);
+  return db;
+}
+
+/** The storage of the login server. A token is found by its hash, so a copy of the file opens nothing. */
+export class Store {
+  readonly #file: DatabaseSync;
+  readonly #memory = open(":memory:");
+
+  constructor(dir: string) {
+    const path = join(dir, "access.db");
+    this.#file = open(path);
+    chmodSync(path, 0o600);
+  }
+
+  adapter = (model: string): Adapter => {
+    const db = KEPT.has(model) ? this.#file : this.#memory;
+    return {
+      async upsert(id, payload, expiresIn) {
+        db.prepare("DELETE FROM item WHERE expires <= ?").run(now());
+        // the id of a token is the token: the file gets only its hash
+        const { jti, ...rest } = payload;
+        db.prepare(
+          `INSERT INTO item (model, id, payload, grantId, uid, expires) VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (model, id) DO UPDATE SET payload = excluded.payload, grantId = excluded.grantId,
+             uid = excluded.uid, expires = excluded.expires`,
+        ).run(
+          model,
+          hash(id),
+          JSON.stringify(db.location() ? rest : { ...rest, jti }),
+          // a grant has its own id here, so that one query removes it with its tokens
+          model === "Grant" ? hash(id) : payload.grantId ? hash(payload.grantId) : null,
+          payload.uid ?? null,
+          expiresIn ? now() + expiresIn : null,
+        );
+      },
+      async find(id) {
+        return read(
+          db.prepare("SELECT * FROM item WHERE model = ? AND id = ?").get(model, hash(id)),
+          id,
+        );
+      },
+      async findByUid(uid) {
+        return read(db.prepare("SELECT * FROM item WHERE model = ? AND uid = ?").get(model, uid));
+      },
+      async findByUserCode() {
+        return undefined;
+      },
+      async consume(id) {
+        // one statement: of two requests with the same code or token, only the first passes
+        const { changes } = db
+          .prepare("UPDATE item SET consumed = ? WHERE model = ? AND id = ? AND consumed IS NULL")
+          .run(now(), model, hash(id));
+        if (changes !== 1) throw new Error("already used");
+      },
+      async destroy(id) {
+        db.prepare("DELETE FROM item WHERE model = ? AND id = ?").run(model, hash(id));
+      },
+      async revokeByGrantId(grantId) {
+        db.prepare("DELETE FROM item WHERE model = ? AND grantId = ?").run(model, hash(grantId));
+      },
+    };
+  };
+
+  /** Who has access now: one line for each sign-in. */
+  access(): Access[] {
+    const rows = this.#file
+      .prepare(
+        `SELECT g.id, g.payload,
+           (SELECT max(json_extract(t.payload, '$.iat')) FROM item t
+             WHERE t.grantId = g.id AND t.model <> 'Grant') AS used
+         FROM item g WHERE g.model = 'Grant' AND (g.expires IS NULL OR g.expires > ?)`,
+      )
+      .all(now());
+    return rows.map((r) => {
+      const p = JSON.parse(String(r.payload)) as AdapterPayload;
+      return {
+        id: String(r.id).slice(0, 8),
+        client: p.clientId ?? "n/a",
+        since: day(p.iat),
+        lastUsed: day(r.used),
+      };
+    });
+  }
+
+  /** Ends one sign-in (the id that `access` shows) or all. Returns how many it ended. */
+  revoke(id: string): number {
+    const all = id === "--all";
+    if (!all && !/^[0-9a-f]{8}$/.test(id)) throw new Error("Give an id from `clients`, or --all");
+    const like = all ? "%" : `${id}%`;
+    const { n } = this.#file
+      .prepare("SELECT count(*) AS n FROM item WHERE model = 'Grant' AND grantId LIKE ?")
+      .get(like) as { n: number };
+    this.#file.prepare("DELETE FROM item WHERE grantId LIKE ?").run(like);
+    return n;
+  }
+
+  close(): void {
+    this.#file.close();
+    this.#memory.close();
+  }
+}

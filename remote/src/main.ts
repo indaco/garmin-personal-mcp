@@ -1,0 +1,134 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
+import { createApp } from "./app.ts";
+import { clock } from "./clock.ts";
+import {
+  allowFirst,
+  allowSignIn,
+  closeOthers,
+  closeSignIn,
+  isSignInOpen,
+  readSecrets,
+  setup,
+  stateDir,
+  WINDOW,
+} from "./state.ts";
+import { Store } from "./store.ts";
+
+const HELP = `Usage: node dist/main.js <command>
+
+  setup [--force]       make the login password (shown one time), and allow one sign-in in 1 hour
+  serve                 start the server
+  allow <code>          allow one sign-in for 10 minutes; its page shows the code
+  clients               list the apps that have access
+  revoke <id>|--all     end the access of one app or of all
+
+Environment:
+  GARMIN_REMOTE_URL         the public address, https://<host> (required by serve)
+  GARMIN_REMOTE_PORT        the local port, default 8788
+  GARMIN_REMOTE_LISTEN      the local address, default 127.0.0.1 (0.0.0.0 only in a container)
+  GARMIN_REMOTE_STATE_DIR   passwords and access, default ~/.config/garmin-mcp-remote
+  GARMIN_REMOTE_CLIENTS     more client documents to accept, separated by commas
+  TZ                        the time zone of the days, such as Europe/Rome
+  GARMIN_PERSONAL_API_KEY, GARMIN_API_KEY_FILE, GARMIN_DATA_DIR   as for garmin-personal-mcp`;
+
+const env = process.env;
+const dir = stateDir(env);
+const log = (line: string) => console.error(`${new Date().toISOString()} ${line}`);
+
+function withStore<T>(use: (store: Store) => T): T {
+  readSecrets(dir); // a clear message before "setup"
+  const store = new Store(dir);
+  try {
+    return use(store);
+  } finally {
+    store.close();
+  }
+}
+
+function serve(): void {
+  if (!env.GARMIN_REMOTE_URL) throw new Error("Set GARMIN_REMOTE_URL to https://<host>");
+  const secrets = () => readSecrets(dir);
+  secrets(); // stops here when there is no login yet
+  const store = new Store(dir);
+  // a folder of its own: the remote server must not touch the data of the local server
+  const garmin = createRemoteHandler(env.GARMIN_DATA_DIR ? {} : { dataDir: join(dir, "data") });
+  const server = createApp({
+    publicUrl: env.GARMIN_REMOTE_URL,
+    secrets,
+    signInOpen: (code) => isSignInOpen(dir, code),
+    closeOthers: (code) => closeOthers(dir, code),
+    store,
+    mcp: garmin.fetch,
+    clients: (env.GARMIN_REMOTE_CLIENTS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+    log,
+  });
+  const port = Number(env.GARMIN_REMOTE_PORT || 8788);
+  const listen = env.GARMIN_REMOTE_LISTEN || "127.0.0.1";
+  server.once("error", (e) => {
+    log(e.message); // such as a port that another program uses
+    process.exit(1);
+  });
+  server.listen(port, listen, () => {
+    log(`listening on ${listen}:${port}. Add ${env.GARMIN_REMOTE_URL}/mcp to your assistant`);
+    log(clock(env.TZ));
+  });
+  const stop = () => {
+    void garmin.close();
+    server.close(() => store.close());
+    server.closeAllConnections();
+    // a sync with Garmin can go on for minutes: a new start must not share the folder with it
+    setTimeout(() => process.exit(), 5000).unref();
+  };
+  process.once("SIGINT", stop).once("SIGTERM", stop);
+}
+
+const [command, arg] = process.argv.slice(2);
+try {
+  if (command === "setup") {
+    const password = setup(dir, arg === "--force");
+    // first the password: the old one is gone, also when the next step fails
+    console.log(
+      `Login password, shown only now. Save it in your password manager:\n\n  ${password}\n\n` +
+        "Connect your first app in the next hour. For each app after it, the sign-in page shows a command to run.",
+    );
+    // a new password ends every access that the old one gave
+    try {
+      if (existsSync(join(dir, "access.db"))) withStore((s) => s.revoke("--all"));
+      allowFirst(dir);
+    } catch (e) {
+      const message =
+        'The apps can still have access: run "revoke --all". The first app needs a command too.';
+      throw new Error(message, { cause: e });
+    }
+  } else if (command === "serve") serve();
+  else if (command === "allow") {
+    readSecrets(dir); // a clear message before "setup"
+    const code = (arg ?? "").toLowerCase();
+    if (!/^[0-9a-f]{8}$/.test(code)) throw new Error("Give the code that the sign-in page shows");
+    allowSignIn(dir, code);
+    console.log(`This sign-in is allowed, for at most ${WINDOW} minutes. Load its page again now.`);
+  } else if (command === "clients") {
+    const list = withStore((s) => s.access());
+    if (list.length === 0) console.log("No app has access.");
+    else console.table(list);
+  } else if (command === "revoke") {
+    const ended = withStore((s) => {
+      const before = s.revoke(arg ?? ""); // also refuses a wrong id, before anything changes
+      closeSignIn(dir); // the password that gave this access must not give it again
+      return before + s.revoke(arg ?? ""); // a sign-in that ended between the two
+    });
+    console.log(`Ended the access of ${ended} app(s).`);
+  } else {
+    console.log(HELP);
+    process.exitCode = command === undefined || command === "--help" ? 0 : 2;
+  }
+} catch (e) {
+  const { message, cause } = e as Error;
+  console.error(cause instanceof Error ? `${message} (${cause.message})` : message);
+  process.exitCode = 1;
+}

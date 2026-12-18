@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
-import { copyFile, readFile, stat } from "node:fs/promises";
-import nodePath, { resolve } from "node:path";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
+import { copyFile, readdir, readFile, rm, stat } from "node:fs/promises";
+import nodePath, { basename, dirname, join, resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import { expandHome } from "./config";
@@ -55,6 +56,19 @@ const marker = (b: Block) =>
 // the formatter writes the tag as <meta ... content="..." />
 const PAGE_CODE_TAG = /<meta name="garmin-template" content="([^"]*)"\s*\/?>/;
 const PAGE_CODE_ID = /^[0-9a-f]{16}$/;
+
+/** The largest page that a remote app can write, in characters; a page with a year of data is far smaller. */
+export const MAX_REMOTE_PAGE = 10_000_000;
+/** The largest page after an edit: the next update always has space for its data. */
+export const MAX_REMOTE_EDIT = MAX_REMOTE_PAGE / 2;
+/** More limits for a remote app: the reply of an edit and the work of a layout grow with these. */
+export const MAX_REMOTE_LANGUAGES = 20;
+export const MAX_REMOTE_PLACED = 50;
+export const MAX_REMOTE_TILES = 200;
+/** The copies that stay for a remote app: of the last changes, and the first one of each of the last days with a change. */
+export const REMOTE_COPIES = 10;
+export const REMOTE_COPY_DAYS = 7;
+const COPY_TIME = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z\.bak$/;
 
 export interface WriteOptions {
   weeks?: number;
@@ -445,8 +459,9 @@ function carryWidgets(next: string, old: string): string {
 
 const escapeHtml = (s: string) =>
   s.replace(
-    /[&<>"']/g,
-    (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "#39" }[c]};`,
+    // the asterisk too: a title or a note must not hold the marker of a block
+    /[&<>"'*]/g,
+    (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "#39", "*": "#42" }[c]};`,
   );
 
 type Json = Record<string, unknown>;
@@ -751,6 +766,8 @@ export class DashboardWriter {
     /** The recap of the year for a page with these settings, from the cache. */
     private readonly year: (settings: Settings) => Promise<YearSummary | undefined> = async () =>
       undefined,
+    /** Refuse a page outside the data dir: a remote caller must not reach the other files of the machine. */
+    private readonly insideOnly = false,
   ) {}
 
   /** The recap of the year, when the page asks for it. Without it the page is still worth a write. */
@@ -1026,12 +1043,10 @@ export class DashboardWriter {
         throw new Error(`${target} changed twice while it was being updated: run the update again`);
       return this.#write(options, true);
     }
+    this.#checkSize(next);
     const sameBuild = old !== undefined && this.#inBuild(target, old);
-    let backup: string | undefined;
-    if (old !== undefined && kind !== "updated" && !sameBuild) {
-      backup = `${target}.bak`;
-      await copyFile(target, backup);
-    }
+    const backup =
+      old === undefined ? undefined : await this.#backup(target, kind !== "updated" && !sameBuild);
     // a page for another person can be in a shared folder; the others stay private
     // a change of `shared` changes who may read the page; a plain update keeps a mode the user set.
     // Unreadable old settings: the old mode may not fit, so the new settings decide
@@ -1077,14 +1092,40 @@ export class DashboardWriter {
     );
   }
 
+  /**
+   * Keeps the page before a write, and gives the path of a copy that it made. A remote app can write
+   * again and again, so there one copy is not enough: see REMOTE_COPIES.
+   */
+  async #backup(target: string, replaced: boolean): Promise<string | undefined> {
+    if (!this.insideOnly) {
+      if (!replaced) return undefined;
+      await copyFile(target, `${target}.bak`);
+      return `${target}.bak`;
+    }
+    // Windows has no ":" in a file name; the names sort by time
+    const copy = `${target}.${new Date().toISOString().replaceAll(":", "-")}.bak`;
+    await copyFile(target, copy);
+    const start = `${basename(target)}.`;
+    const copies = (await readdir(dirname(target)))
+      .filter((f) => f.startsWith(start) && COPY_TIME.test(f.slice(start.length)))
+      .toSorted();
+    const day = (f: string) => f.slice(start.length, start.length + 10);
+    const firsts = copies.filter((f, i) => copies.findIndex((c) => day(c) === day(f)) === i);
+    const keep = new Set([...copies.slice(-REMOTE_COPIES), ...firsts.slice(-REMOTE_COPY_DAYS)]);
+    for (const f of copies) {
+      if (!keep.has(f)) await rm(join(dirname(target), f), { force: true });
+    }
+    return copy;
+  }
+
   async #edit(o: EditOptions): Promise<EditResult> {
     const { target, old, page, layout, widgets, library, settings, changed } = await this.#check(o);
-    // before the library is saved: a copy that fails changes no file
-    let backup: string | undefined;
-    if (o.layout !== undefined && !this.#inBuild(target, old)) {
-      backup = `${target}.bak`;
-      await copyFile(target, backup);
-    }
+    // before the library is saved: a page that is too large or a copy that fails changes no file
+    // an edit that makes a large page smaller is the way out
+    if (changed && page.length >= old.length) this.#checkSize(page, MAX_REMOTE_EDIT);
+    const backup = changed
+      ? await this.#backup(target, o.layout !== undefined && !this.#inBuild(target, old))
+      : undefined;
     if (o.widgets !== undefined || o.forgetWidgets !== undefined || o.widgetTexts !== undefined) {
       await this.#saveLibrary(library);
     }
@@ -1161,6 +1202,9 @@ export class DashboardWriter {
     const codeBefore = new Map(library.map((w) => [w.id, w.code]));
     let layoutChanged = false;
 
+    if (this.insideOnly && (o.place?.length ?? 0) > MAX_REMOTE_PLACED) {
+      throw new Error(`Place at most ${MAX_REMOTE_PLACED} widgets in one call`);
+    }
     if (o.layout !== undefined) {
       layout = parseLayout(o.layout);
       layoutChanged = true;
@@ -1228,6 +1272,14 @@ export class DashboardWriter {
         );
       }
       delete texts[lang];
+    }
+    if (this.insideOnly) {
+      if (layoutChanged && Object.values(layout.boards).some((b) => b.length > MAX_REMOTE_TILES)) {
+        throw new Error(`A board can have at most ${MAX_REMOTE_TILES} widgets`);
+      }
+      if (o.languages !== undefined && Object.keys(texts).length > MAX_REMOTE_LANGUAGES) {
+        throw new Error(`The page can have at most ${MAX_REMOTE_LANGUAGES} added languages`);
+      }
     }
 
     const changed =
@@ -1370,11 +1422,44 @@ export class DashboardWriter {
     return target;
   }
 
+  /** A remote app must not fill the disk: each edit can add texts and widgets. */
+  #checkSize(page: string, max = MAX_REMOTE_PAGE): void {
+    if (this.insideOnly && page.length > max) {
+      throw new Error("The dashboard page is too large: use shorter texts, also in `languages`");
+    }
+  }
+
   /** The page file: relative paths sit in the data dir; only .html files. */
   #target(path: string | undefined): string {
-    return localTarget(this.dataDir, path);
+    const target = localTarget(this.dataDir, path);
+    const inside = () => {
+      if (!inFolder(resolve(this.dataDir), target)) return false;
+      if (!existsSync(this.dataDir)) return true;
+      // a link in the folder can lead out of it: look at the nearest part that exists, also for a new file
+      let part = target;
+      while (!lstatExists(part)) part = dirname(part);
+      try {
+        return inFolder(realpathSync(this.dataDir), realpathSync(part));
+      } catch {
+        // a link to nothing
+        return false;
+      }
+    };
+    if (this.insideOnly && !inside()) {
+      throw new Error("The page must be in the data folder of the server");
+    }
+    return target;
   }
 }
+
+const lstatExists = (path: string): boolean => {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /**
  * Whether `file` is in `folder` or below it. A name that only starts with "..", such as

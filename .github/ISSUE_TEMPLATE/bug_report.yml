@@ -7,14 +7,25 @@ body:
       value: |
         Thank you for the report. Fill in the form below.
 
-        **Do not paste your API key, your access token or personal health data.** Remove them from logs and tool output before you send the report.
+        **Do not paste your API key, your access token, the password or the public address of your remote server, or personal health data.** Remove them from logs and tool output before you send the report.
+
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - Local server (garmin-personal-mcp)
+        - Remote server (garmin-personal-mcp-remote, preview)
+        - Both, or I do not know
+    validations:
+      required: true
 
   - type: input
     id: version
     attributes:
       label: Server version
-      description: The `serverInfo.version` from the test command in the README section "Problems and solutions".
-      placeholder: "e.g., 0.1.0"
+      description: The `serverInfo.version` from the test command in the README section "Problems and solutions". For the remote server, the commit that you built.
+      placeholder: "e.g., 0.1.0, or 38d4872"
     validations:
       required: true
 
@@ -25,6 +36,8 @@ body:
       options:
         - Claude Desktop
         - Claude Code
+        - Claude on the web or the mobile app (remote server)
+        - ChatGPT (remote server)
         - Other
     validations:
       required: true
@@ -36,6 +49,8 @@ body:
       options:
         - npx
         - From source (node dist/index.js)
+        - Remote server with Docker
+        - Remote server without Docker
     validations:
       required: true
 
@@ -92,7 +107,7 @@ body:
     id: logs
     attributes:
       label: Server log
-      description: The related lines of `~/.cache/garmin-personal-mcp/garmin-personal-mcp.log`. Remove personal data first.
+      description: The related lines of `~/.cache/garmin-personal-mcp/garmin-personal-mcp.log`. For the remote server, also the output of `docker compose logs` or of its terminal. Remove personal data first.
       render: shell
 
   - type: textarea

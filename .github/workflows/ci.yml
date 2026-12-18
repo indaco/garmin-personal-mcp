@@ -14,6 +14,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # a pull request runs only the jobs that its files can change; a push to main runs every job
+  changes:
+    name: Select the jobs
+    runs-on: ubuntu-24.04
+    outputs:
+      os: ${{ steps.jobs.outputs.os }}
+      page: ${{ steps.jobs.outputs.page }}
+      remote: ${{ steps.jobs.outputs.remote }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # the merge commit and its parents
+          fetch-depth: 2
+
+      - name: Select the jobs
+        id: jobs
+        run: node scripts/ci-jobs.mjs
+
+  # always: it also checks the format of remote/ and the text of the guides
   check:
     name: Check (Node ${{ matrix.node }})
     # a fixed image: a move to a new Ubuntu is a change that we watch, not a surprise
@@ -64,6 +84,7 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           files: coverage/lcov.info
+          flags: local
           token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Build
@@ -85,7 +106,7 @@ jobs:
           npm pack --dry-run --json | node -e '
             const files = JSON.parse(require("fs").readFileSync(0, "utf8"))[0].files.map((f) => f.path);
             const allowed = ["README.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "package.json"];
-            const extra = files.filter((p) => !/^(dist|prompts)\//.test(p) && !allowed.includes(p));
+            const extra = files.filter((p) => !/^(dist|prompts|types)\//.test(p) && !allowed.includes(p));
             if (extra.length) { console.error("unexpected files in the package:", extra); process.exit(1); }
             if (!files.includes("dist/dashboard.html")) { console.error("the dashboard template is missing"); process.exit(1); }
             console.log(`${files.length} files in the package`);
@@ -94,6 +115,8 @@ jobs:
   # the built commands on each system: the key file and its access, the hidden prompt in a real
   # terminal and the MCP server. The oldest supported Node and the newest LTS are sufficient here.
   os:
+    needs: changes
+    if: needs.changes.outputs.os == 'true'
     name: ${{ matrix.os }} (Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -149,6 +172,8 @@ jobs:
 
   # the dashboard page in headless Chromium, once: the page does not depend on the Node version
   page:
+    needs: changes
+    if: needs.changes.outputs.page == 'true'
     name: Page tests
     runs-on: ubuntu-24.04
     steps:
@@ -191,3 +216,66 @@ jobs:
 
       - name: Page tests
         run: pnpm test:page
+
+  # the remote server has its own tests; node:sqlite needs Node 24
+  remote:
+    needs: changes
+    if: needs.changes.outputs.remote == 'true'
+    name: Remote server (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    # for CODECOV_TOKEN, as in the check job
+    environment:
+      name: codecov
+      deployment: false
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+    defaults:
+      run:
+        working-directory: remote
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # the remote server imports the built package
+      - name: Build
+        run: pnpm -w build && pnpm build
+
+      - name: License notices match the bundle
+        run: git diff --exit-code THIRD-PARTY-NOTICES.md
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test with coverage
+        run: pnpm test:coverage
+
+      - name: Upload coverage to Codecov
+        if: matrix.node == 26
+        uses: codecov/codecov-action@v7
+        with:
+          files: remote/coverage/lcov.info
+          flags: remote
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+      - name: Install the Chromium headless shell
+        run: pnpm exec playwright-core install --only-shell chromium
+
+      - name: End-to-end test
+        run: pnpm test:e2e
+
+      - name: Docker image
+        if: matrix.node == 26
+        run: docker compose build --quiet && test/image.sh

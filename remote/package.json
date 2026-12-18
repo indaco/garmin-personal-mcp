@@ -1,0 +1,39 @@
+{
+  "name": "@indaco/garmin-personal-mcp-remote",
+  "version": "0.0.0",
+  "private": true,
+  "description": "garmin-personal-mcp over HTTPS, with an OAuth login for one owner (preview)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsdown && cd .. && node scripts/third-party-notices.mjs remote",
+    "start": "node --disable-warning=ExperimentalWarning dist/main.js serve",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "lint": "pnpm -w lint",
+    "fmt": "pnpm -w fmt",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@indaco/garmin-personal-mcp": "workspace:*"
+  },
+  "devDependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@types/node": "^26.6.12",
+    "@types/oidc-provider": "^9.16.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "hono": "^5.0.3",
+    "jose": "^6.3.1",
+    "oidc-provider": "^9.16.1",
+    "playwright-core": "^1.66.0",
+    "rate-limiter-flexible": "^11.8.0",
+    "tsdown": "^0.23.10",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

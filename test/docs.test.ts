@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { LONG_RUN_SHARE_WARN } from "../src/analytics/running";
 import { yearSummary } from "../src/analytics/year";
@@ -602,6 +603,11 @@ const servers = (file: string) =>
 describe("setup steps", () => {
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 
+  it("leaves the handler of the remote server out of npm: it checks no login", () => {
+    expect(pkg.files).toContain("!dist/remote.js");
+    expect(pkg.files).not.toContain("types");
+  });
+
   it("names the package of package.json in the setup docs", () => {
     // release notes may name a pinned version, so only the docs that a reader follows
     const files = execFileSync("git", ["ls-files", "README.md", "CONTRIBUTING.md", "guide/*.md"], {
@@ -662,6 +668,21 @@ describe("README and guide completeness", () => {
     expect(readme).toMatch(new RegExp(`^\\| \`${name}\` +\\|`, "m"));
   });
 
+  it("links only files that are in Git: an ignored one is only on this computer", () => {
+    const tracked = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n");
+    const folders = new Set(tracked.map((f) => posix.dirname(f)));
+    const gone = tracked
+      .filter((f) => f.endsWith(".md") && !f.startsWith(".changes/") && f !== "CHANGELOG.md")
+      .flatMap((f) =>
+        [...readFileSync(f, "utf8").matchAll(/\]\(([^)#\s]+)/g)]
+          .filter(([, to]) => !/^[a-z]+:|[<{]/.test(to))
+          .map(([, to]) => posix.join(posix.dirname(f), to).replace(/\/$/, ""))
+          .filter((to) => !tracked.includes(to) && !folders.has(to))
+          .map((to) => `${f} -> ${to}`),
+      );
+    expect(gone).toEqual([]);
+  });
+
   it("indexes each guide page, and links no page that is gone", () => {
     const index = readFileSync("guide/README.md", "utf8");
     const pages = readdirSync("guide").filter((f) => f.endsWith(".md") && f !== "README.md");
@@ -716,7 +737,7 @@ describe("SECURITY.md", () => {
   it("says which personal details the tools leave out, and which code the server asks about", () => {
     const security = flat("SECURITY.md");
     for (const sentence of [
-      "tool results leave out your Garmin user id, name, user name, email address, birth date and profile image, and the ids of your devices and daily records.",
+      "tool results leave out your Garmin user id, name, user name, email address, phone number, birth date and profile image, and the ids of your devices and daily records.",
       "It never takes the widgets of a page into the library by itself, because the page can come from another person.",
       "The server asks you before it saves such a page, also in place of a page that exists. A yes is for that exact code only.",
       "A client that cannot show a form gets no question, and the server then saves the widget or the page at once.",
@@ -739,6 +760,16 @@ describe("SECURITY.md", () => {
       "To share another page in this way, give it mode 644 yourself.",
       "The log folder of the server is private too: mode 700 on macOS and Linux, and the server makes it private when an older version left it readable by others. The log file of the server is mode 600.",
       "`.gitignore` excludes `api-key`, `*.fit` and `*.zip` files.",
+    ])
+      expect(security).toContain(sentence);
+  });
+
+  it("says which files an app of the remote server can change", () => {
+    const security = flat("SECURITY.md");
+    for (const sentence of [
+      "it can read your Garmin data and change the one dashboard that the server keeps.",
+      "It can also write the year card of a year. This replaces the file `garmin-year-<year>.html` in the data folder, without a copy.",
+      "The server refuses code for the dashboard, and does not ask a question about it.",
     ])
       expect(security).toContain(sentence);
   });

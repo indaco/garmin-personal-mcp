@@ -16,9 +16,9 @@ const template = () => readFile(new URL("./dashboard.html", import.meta.url), "u
 /** The year card page; the build writes it next to dist/index.js. */
 const cardTemplate = () => readFile(new URL("./year-card.html", import.meta.url), "utf8");
 
-/** The tools, the dashboard data and the page writer, wired to one API client. */
-export function createParts(config: Config) {
-  const api = new GarminApiClient(config);
+/** The tools, the dashboard data and the page writer, wired to one API client. `insideOnly`: pages in the data dir only. */
+export function createParts(config: Config, insideOnly = false, perMinute?: number) {
+  const api = new GarminApiClient(config, undefined, perMinute);
   const tools = new GarminTools(api, config.dataDir);
   const dashboard = new GarminDashboard(tools, api, config.dataDir);
   const auto = new AutoRefresh(config);
@@ -29,6 +29,7 @@ export function createParts(config: Config) {
     template,
     auto,
     (settings) => pageYear(dashboard, settings),
+    insideOnly,
   );
   const cards = new YearCards(dashboard, writer, config.dataDir, cardTemplate);
   return { tools, dashboard, writer, auto, cards };
@@ -37,7 +38,13 @@ export function createParts(config: Config) {
 /** The garmin-personal MCP server with its tools and prompts. */
 export function createServer(config: Config): McpServer {
   const server = new McpServer({ name: "garmin-personal", version });
-  const { tools, dashboard, writer, auto, cards } = createParts(config);
+  registerAll(server, createParts(config));
+  return server;
+}
+
+/** Registers every tool and prompt on `server`. */
+export function registerAll(server: McpServer, parts: ReturnType<typeof createParts>): void {
+  const { tools, dashboard, writer, auto, cards } = parts;
   registerTools(server, tools);
   registerDashboard(server, dashboard);
   registerDashboardWriter(server, writer);
@@ -45,5 +52,4 @@ export function createServer(config: Config): McpServer {
   registerYearCard(server, cards, cardTemplate);
   registerSchedule(server, auto);
   registerPrompts(server, () => dashboard.load());
-  return server;
 }
