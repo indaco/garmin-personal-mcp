@@ -576,6 +576,19 @@ it("listens on this machine only", () => {
 });
 
 // last: it looks at everything that the tests above left
+it("logs the tool calls, with no argument and no Garmin data", () => {
+  const lines = output.split("\n").filter((l) => l.includes(" called "));
+  expect(lines.length).toBeGreaterThan(5);
+  for (const line of lines) {
+    expect(line).toMatch(
+      /^\S+Z (claude\.ai|chatgpt\.com) called [a-zA-Z]+: (ok|failed), \d+\.\d s$/,
+    );
+  }
+  expect(output).toMatch(/called garminGet: ok/);
+  expect(output).toMatch(/called showDashboard: failed/);
+  expect(output).not.toContain("/etc/x.html");
+});
+
 it("leaves no secret in the output or in a file, and changes nothing in Garmin", () => {
   const files = readdirSync(home, { recursive: true, encoding: "utf8" })
     .map((f) => join(home, f))

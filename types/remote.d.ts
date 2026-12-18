@@ -1,9 +1,16 @@
 /** The MCP server for a program that serves it over HTTP. test/remote.test.ts keeps this file in step with src/remote.ts. */
 export interface RemoteHandler {
-  fetch(request: Request): Promise<Response>;
+  /** `onCall` gets each tool call that ran, without health data. */
+  fetch(request: Request, onCall?: (call: ToolCall) => void): Promise<Response>;
   close(): Promise<void>;
   /** Asks Garmin for a token with the key. It throws the reason, without the key, on a failure. */
   testKey(): Promise<void>;
+}
+
+export interface ToolCall {
+  tool: string;
+  ok: boolean;
+  ms: number;
 }
 
 export interface RemoteOptions {

@@ -986,3 +986,23 @@ it("signs in, and refuses a wrong password, when the activity cannot be written"
   expect((await browser.go("POST", path, { password: "wrong" })).status).toBe(401);
   expect((await claude.connect(password)).status).toBe(200);
 });
+
+it.each([
+  [CLAUDE, true, 1249, "claude.ai called getSleep: ok, 1.2 s"],
+  [CHATGPT, false, 40, "chatgpt.com called getSleep: failed, 0.0 s"],
+])(
+  "logs a tool call of %s in one line, without the question or the data",
+  async (id, ok, ms, text) => {
+    await stop();
+    await start({
+      mcp: async (_, onCall) => {
+        onCall({ tool: "getSleep", ok, ms });
+        return Response.json({ weight: 71.5 });
+      },
+    });
+    const { access_token } = await new Assistant(port, id).connect(password);
+    log.mockClear();
+    expect((await call(access_token)).body).toContain("71.5");
+    expect(log.mock.calls).toEqual([[text]]);
+  },
+);

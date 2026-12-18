@@ -106,6 +106,8 @@ A new password operates immediately, and ends the access of all apps. Then start
 
 Docker calls the server each minute, and `docker compose ps` shows `healthy` or `unhealthy`. Docker does not restart an unhealthy server: do it with `docker compose restart`.
 
+The log has one line for each tool that the assistant calls, for example `claude.ai called getSleep: ok, 1.2 s`. It has the app, the tool, the result and the time. It never has your question, the arguments, your Garmin data or the reason of a failure: the assistant shows the reason in the chat.
+
 `activity` keeps the last 50 events of each kind, also after an update. The times are in UTC. A new connection usually shows "sign-in not allowed yet" first: that is normal when you started it yourself. If you did not, do not run the `allow` command. "A code or token came twice" can be a network error, or a copy in wrong hands: connect the app again. An access that ends by its time limit is not in the list.
 
 New sign-ins are closed by default. An app that has access continues to operate. When you connect an app, its sign-in page shows the `allow` command with a code. Run it only if you started the connection yourself. It lets in only that sign-in. A sign-in ends 10 minutes after you start the connection.

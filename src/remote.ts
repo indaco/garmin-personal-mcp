@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { homedir } from "node:os";
 import { resolve, sep } from "node:path";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
@@ -131,6 +132,31 @@ const cleaned =
     }
   };
 
+/** A tool call, for the log of the program. Keep out the arguments, the answer and the error: they have health data. */
+export interface ToolCall {
+  tool: string;
+  ok: boolean;
+  ms: number;
+}
+type OnCall = (call: ToolCall) => void;
+/** The `onCall` of the request that runs: the tools are the same for all requests. */
+const reporter = new AsyncLocalStorage<OnCall | undefined>();
+
+/** `run`, but it reports each call. `tool` is the name in our list, never a text of the assistant. */
+const reported =
+  (tool: string, run: Run): Run =>
+  async (...args) => {
+    const start = performance.now();
+    let ok = false;
+    try {
+      const result = await run(...args);
+      ok = true;
+      return result;
+    } finally {
+      reporter.getStore()?.({ tool, ok, ms: performance.now() - start });
+    }
+  };
+
 /** The preview of `writeDashboard`, as a tool that cannot write a page. */
 function registerPreview(server: McpServer, writer: DashboardWriter, clean: Clean): void {
   server.registerTool(
@@ -153,7 +179,8 @@ function registerPreview(server: McpServer, writer: DashboardWriter, clean: Clea
       }),
     },
     async ({ weeks }) => {
-      const preview = await cleaned(() => writer.preview({ weeks }), clean)();
+      const run = cleaned(() => writer.preview({ weeks }), clean);
+      const preview = await reported("previewDashboard", run)();
       return { content: [{ type: "text" as const, text: JSON.stringify(preview) }] };
     },
   );
@@ -211,15 +238,15 @@ function remoteOnly(server: McpServer, clean: Clean): McpServer {
             .omit(Object.fromEntries(write.without.map((k) => [k, true])) as Record<never, never>)
             .strict(),
         };
-        return value.call(target, name, less ?? about, cleaned(run, clean));
+        return value.call(target, name, less ?? about, reported(name, cleaned(run, clean)));
       };
     },
   });
 }
 
 export interface RemoteHandler {
-  /** Answers one MCP request over streamable HTTP. */
-  fetch(request: Request): Promise<Response>;
+  /** Answers one MCP request over streamable HTTP. `onCall` gets each tool call that ran, without health data. */
+  fetch(request: Request, onCall?: OnCall): Promise<Response>;
   close(): Promise<void>;
   /** Asks Garmin for a token with the key. It throws the reason, without the key, on a failure. */
   testKey(): Promise<void>;
@@ -247,13 +274,13 @@ export function createRemoteHandler(options: Partial<Config> = {}): RemoteHandle
     { maxSubscriptions: 0, onerror: (e) => log("WARN", `remote: ${e.message}`) },
   );
   return {
-    fetch: async (request) => {
+    fetch: async (request, onCall) => {
       // a list of calls in one request would pass a limit on requests; the current MCP has no lists
       if (/^\s*\[/.test(await request.clone().text())) {
         const error = { code: -32600, message: "Send one message in each request" };
         return Response.json({ jsonrpc: "2.0", id: null, error }, { status: 400 });
       }
-      return handler.fetch(request);
+      return reporter.run(onCall, () => handler.fetch(request));
     },
     close: () => handler.close(),
     testKey: () => parts.api.testKey(),

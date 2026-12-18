@@ -1,5 +1,6 @@
 import type { EventEmitter } from "node:events";
 import type { Server } from "node:http";
+import type { ToolCall } from "@indaco/garmin-personal-mcp/remote";
 import { createAdaptorServer, type HttpBindings } from "@hono/node-server";
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
 import { type Context, Hono } from "hono";
@@ -34,7 +35,7 @@ export interface Options {
   closeOthers: (code: string) => void;
   store: Store;
   /** The MCP server. It gets only requests with a valid access token. */
-  mcp: (request: Request) => Promise<Response>;
+  mcp: (request: Request, onCall: (call: ToolCall) => void) => Promise<Response>;
   /** More client documents to accept. */
   clients?: string[];
   log?: (line: string) => void;
@@ -249,6 +250,10 @@ export function createApp(options: Options): Server {
     const { method, body, signal } = c.req.raw;
     return mcp(
       new Request(resource, { method, headers, body, signal, duplex: "half" } as RequestInit),
+      ({ tool, ok: done, ms }) => {
+        const caller = new URL(token.clientId ?? "").host;
+        log(`${caller} called ${tool}: ${done ? "ok" : "failed"}, ${(ms / 1000).toFixed(1)} s`);
+      },
     );
   });
 

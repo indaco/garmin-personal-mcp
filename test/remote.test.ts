@@ -52,6 +52,22 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
+/** One request that calls `previewDashboard`. */
+const previewCall = (weeks = 4): Request =>
+  new Request("http://remote.test/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "previewDashboard", arguments: { weeks } },
+    }),
+  });
+
 it("has the published types of the code", () => {
   // the typecheck fails here when types/remote.d.ts and src/remote.ts differ
   const published: typeof Published.createRemoteHandler = createRemoteHandler;
@@ -490,5 +506,78 @@ describe("testKey, which `doctor` of the remote package prints", () => {
     fake(() => new Response(`{"access_token": "${TOKEN}" oops`));
     const text = await failure();
     expect(text).not.toContain(TOKEN);
+  });
+});
+
+/** The calls that `fetch` reports while `run` uses a client. */
+async function reports(run: (c: Client) => Promise<unknown>): Promise<unknown[]> {
+  const onCall = vi.fn();
+  const c = await clientOf({ ...handler, fetch: (request) => handler.fetch(request, onCall) });
+  await run(c);
+  await c.close();
+  return onCall.mock.calls.map(([call]) => call);
+}
+
+describe("the report of each call", () => {
+  const anyTime = expect.any(Number);
+
+  it("has only the tool, the result and the time: no argument and no answer", async () => {
+    vi.stubEnv("GARMIN_PERSONAL_API_KEY", "key");
+    vi.stubGlobal("fetch", async (url: string | URL | Request) =>
+      String(url).includes("token")
+        ? Response.json({ access_token: "t", expires_in: 3600 })
+        : Response.json({ secretWeight: 71.5 }),
+    );
+    const calls = await reports(async (c) => {
+      const r = await c.callTool({ name: "getFitnessAge", arguments: { date: "2026-01-05" } });
+      expect(JSON.stringify(r)).toContain("71.5");
+    });
+    expect(calls).toEqual([{ tool: "getFitnessAge", ok: true, ms: anyTime }]);
+  });
+
+  it("says that a call failed, without the reason", async () => {
+    const calls = await reports(async (c) => {
+      const r = await c.callTool({ name: "getFitnessAge", arguments: { date: "2026-01-05" } });
+      expect(r.isError).toBe(true);
+    });
+    expect(calls).toEqual([{ tool: "getFitnessAge", ok: false, ms: anyTime }]);
+  });
+
+  it("covers the preview, which only this server has", async () => {
+    vi.spyOn(DashboardWriter.prototype, "preview").mockResolvedValue({} as never);
+    const calls = await reports((c) => c.callTool({ name: "previewDashboard", arguments: {} }));
+    expect(calls).toEqual([{ tool: "previewDashboard", ok: true, ms: anyTime }]);
+  });
+
+  it("gives the time of the call in milliseconds", async () => {
+    vi.spyOn(performance, "now").mockReturnValueOnce(1000).mockReturnValueOnce(2250);
+    const run = vi.spyOn(DashboardWriter.prototype, "preview").mockResolvedValue({} as never);
+    const onCall = vi.fn();
+    await handler.fetch(previewCall(), onCall).then((r) => r.text());
+    expect(run).toHaveBeenCalledOnce();
+    expect(onCall).toHaveBeenCalledWith({ tool: "previewDashboard", ok: true, ms: 1250 });
+  });
+
+  it("does not report a name that is no tool: the assistant can write anything there", async () => {
+    const calls = await reports((c) =>
+      c.callTool({ name: "my weight is 71.5", arguments: {} }).catch(() => {}),
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps two calls at the same time apart", async () => {
+    let free: (() => void) | undefined;
+    const wait = new Promise<void>((done) => (free = done));
+    vi.spyOn(DashboardWriter.prototype, "preview").mockImplementation(async ({ weeks }) => {
+      if (weeks === 1) await wait;
+      else free?.();
+      return {} as never;
+    });
+    const [one, two] = [vi.fn(), vi.fn()];
+    await Promise.all([
+      handler.fetch(previewCall(1), one).then((r) => r.text()),
+      handler.fetch(previewCall(2), two).then((r) => r.text()),
+    ]);
+    expect([one.mock.calls.length, two.mock.calls.length]).toEqual([1, 1]);
   });
 });
