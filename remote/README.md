@@ -60,15 +60,17 @@ You need Node.js 24 or later, pnpm, Docker, and a
 2. [Start the server](guide/docker.md) with Docker, or [without Docker](guide/native.md) on Linux or macOS.
 3. [Connect Claude](guide/connect-claude.md) in the next hour, and type the password that the server gave you.
 
+You can connect more than one app to the same server, for example Claude and ChatGPT. Use the same password for each app. Each app gets its own access, and you can end it without the others.
+
 To run the server all the time, first read [where to run it](guide/hosting.md).
 
 ## Status
 
-| Assistant                     | Status                                                               |
-| ----------------------------- | -------------------------------------------------------------------- |
-| Claude, web and mobile app    | Tested                                                               |
-| ChatGPT, web                  | The [guide](guide/connect-chatgpt.md) shows the plans that permit it |
-| Claude Code and other clients | Refused by default, not tested                                       |
+| Assistant                     | Status                                                                                                                                        |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude, web and mobile app    | Tested                                                                                                                                        |
+| ChatGPT, web                  | Not tested. OpenAI lists custom MCP servers only for the Business, Enterprise and Edu plans: see the [guide](guide/connect-chatgpt.md#limits) |
+| Claude Code and other clients | Refused by default, not tested                                                                                                                |
 
 ## Good to know
 
