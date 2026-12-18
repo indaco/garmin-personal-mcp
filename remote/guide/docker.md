@@ -99,6 +99,8 @@ Delete this copy when you do not use the server any more.
 | End the access of all apps                       | `docker compose exec garmin remote revoke --all`     |
 | List or put back a dashboard copy                | `docker compose exec garmin remote restore [<time>]` |
 | Make a new password                              | `docker compose run --rm garmin setup --force`       |
+| Show the version                                 | `docker compose exec garmin remote version`          |
+| Show all commands                                | `docker compose exec garmin remote help`             |
 
 A new password operates immediately, and ends the access of all apps. Then start the server again with `docker compose restart`: `setup --force` also makes new keys for the sign-in, and the server reads them only at its start.
 

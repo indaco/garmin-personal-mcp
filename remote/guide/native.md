@@ -71,6 +71,8 @@ The server now reads the key of your local server, `~/.config/garmin-mcp/api-key
 | End the access of all apps                       | `node dist/main.js revoke --all`     |
 | List or put back a dashboard copy                | `node dist/main.js restore [<time>]` |
 | Make a new password                              | `node dist/main.js setup --force`    |
+| Show the version                                 | `node dist/main.js version`          |
+| Show all commands                                | `node dist/main.js help`             |
 
 A new password operates immediately, and ends the access of all apps. Then stop the server and start it again: `setup --force` also makes new keys for the sign-in, and the server reads them only at its start.
 

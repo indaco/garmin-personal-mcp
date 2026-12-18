@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import main from "@indaco/garmin-personal-mcp/package.json" with { type: "json" };
 import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
 import { createApp } from "./app.ts";
 import { clock } from "./clock.ts";
@@ -30,6 +31,8 @@ const HELP = `Usage: node dist/main.js <command>
   revoke <id>|--all     end the access of one app or of all
   doctor                test the login, the address, the key, the folders and the access
   restore [<time>]      list the copies of the dashboard, or put one back
+  version, -v           show the version
+  help, -h              show this text
 
 Environment:
   GARMIN_REMOTE_URL         the public address, https://<host> (required by serve)
@@ -97,7 +100,10 @@ function serve(): void {
   process.once("SIGINT", stop).once("SIGTERM", stop);
 }
 
-const [command, arg] = process.argv.slice(2);
+const args = process.argv.slice(2);
+// "setup --help" must show the help, and not make a password
+const command = args.some((a) => a === "-h" || a === "--help") ? "help" : args[0];
+const arg = args[1];
 try {
   if (command === "setup") {
     const password = setup(dir, arg === "--force");
@@ -170,9 +176,12 @@ try {
           (kept ? ` The page from before is the copy of ${kept}: restore it to undo this.` : ""),
       );
     }
+  } else if (["version", "-v", "--version"].includes(command)) {
+    // the two packages have one version
+    console.log(`${main.version}-preview`);
   } else {
     console.log(HELP);
-    process.exitCode = command === undefined || command === "--help" ? 0 : 2;
+    process.exitCode = ["help", undefined].includes(command) ? 0 : 2;
   }
 } catch (e) {
   const { message, cause } = e as Error;
