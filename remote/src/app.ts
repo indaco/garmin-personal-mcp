@@ -250,7 +250,7 @@ export function createApp(options: Options): Server {
       authorization_servers: [issuer],
       scopes_supported: [SCOPE, "offline_access"],
       bearer_methods_supported: ["header"],
-      resource_name: "Garmin (self-hosted)",
+      resource_name: "Garmin Personal (remote)",
     }),
   );
   app.use(

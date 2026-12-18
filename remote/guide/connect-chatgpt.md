@@ -15,7 +15,7 @@ on 16 December 2026.
 1. Start the server [with Docker](docker.md) or [without Docker](native.md).
 2. Open [chatgpt.com/plugins](https://chatgpt.com/plugins).
 3. Click the plus button. Then click **Add custom MCP server**.
-4. Enter the name `Garmin remote`.
+4. Enter the name `Garmin Personal (remote)`.
 5. Enter the public address of your server with `/mcp` at the end, for example
    `https://<machine>.<tailnet>.ts.net/mcp`.
 6. Select **OAuth** for the authentication.
@@ -32,5 +32,5 @@ If the page shows **New sign-ins are closed**, run the command of the page on yo
 ## 3. Do a test
 
 1. Start a new chat.
-2. Type `@`, and select `Garmin remote`.
+2. Type `@`, and select `Garmin Personal (remote)`.
 3. Send the messages of the table in [Connect Claude](connect-claude.md#3-do-a-test-on-the-web).

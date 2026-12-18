@@ -20,7 +20,7 @@ then used it in the mobile app. The names of the buttons come from the
 2. Click **Add**. Then click **Add custom connector**.
 3. Enter the public address of your server with `/mcp` at the end, for example
    `https://<machine>.<tailnet>.ts.net/mcp`. Click **Continue**.
-4. Enter the name `Garmin remote`. This name is different from the name of your local server.
+4. Enter the name `Garmin Personal (remote)`. This name is different from the name of your local server.
 5. Make sure that the sign-in method is **OAuth** and that the client is **Claude's OAuth client
    (CIMD)**.
 6. Click **Add**.
@@ -37,22 +37,22 @@ If the page shows **New sign-ins are closed**, run the command of the page on yo
 ## 3. Do a test on the web
 
 1. Start a new chat.
-2. Click the **+** button. Open **Connectors**, and set `Garmin remote` to on.
+2. Click the **+** button. Open **Connectors**, and set `Garmin Personal (remote)` to on.
 3. Send each message in the table. Claude can ask for your permission before it uses a tool.
 
-| Message                                                                      | With the empty key file | With your Garmin key                                |
-| ---------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------- |
-| Use Garmin remote to get my dashboard data.                                  | `API key file is empty` | Your data                                           |
-| Use Garmin remote to show my dashboard.                                      | No test is necessary    | The dashboard shows in the chat                     |
-| Use Garmin remote to make a dashboard with only my runs, in the paper theme. | No test is necessary    | The dashboard shows in the chat, with only the runs |
-| Use Garmin remote to show my year card.                                      | No test is necessary    | The card shows in the chat                          |
+| Message                                                                                 | With the empty key file | With your Garmin key                                |
+| --------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------- |
+| Use Garmin Personal (remote) to get my dashboard data.                                  | `API key file is empty` | Your data                                           |
+| Use Garmin Personal (remote) to show my dashboard.                                      | No test is necessary    | The dashboard shows in the chat                     |
+| Use Garmin Personal (remote) to make a dashboard with only my runs, in the paper theme. | No test is necessary    | The dashboard shows in the chat, with only the runs |
+| Use Garmin Personal (remote) to show my year card.                                      | No test is necessary    | The card shows in the chat                          |
 
 The message `API key file is empty` is correct: it shows that Claude can call your server.
 
 ## 4. Do a test on your phone
 
 1. Open the Claude app. Use the same account.
-2. Start a new chat, and make sure that `Garmin remote` is on.
+2. Start a new chat, and make sure that `Garmin Personal (remote)` is on.
 3. Send the same messages.
 
 ## 5. Do a test of the access

@@ -147,6 +147,7 @@ it("leads an app from the first 401 to the login, at the address of the owner on
   const at = /resource_metadata="([^"]+)"/.exec(String(r.headers["www-authenticate"]))?.[1];
   const resource = JSON.parse((await send(port, "GET", new URL(at ?? "").pathname)).body);
   expect(resource).toMatchObject({ resource: RESOURCE, authorization_servers: [ISSUER] });
+  expect(resource).toMatchObject({ resource_name: "Garmin Personal (remote)" });
   // a forged forwarded host must not get into the addresses
   const meta = await send(port, "GET", "/.well-known/oauth-authorization-server", undefined, {
     "x-forwarded-host": "evil.example",
