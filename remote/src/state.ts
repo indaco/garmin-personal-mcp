@@ -112,7 +112,8 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 /** Whether `v` has the three fields that `setup` makes: a file without them gives the login library its development keys. */
 function isSecrets(v: unknown): v is Secrets {
-  if (!isObject(v) || !isText(v.passwordHash)) return false;
+  if (!isObject(v) || !isText(v.passwordHash) || !/^[0-9a-f]{64}$/.test(v.passwordHash))
+    return false;
   const { cookieKeys, jwks } = v;
   return (
     Array.isArray(cookieKeys) &&
