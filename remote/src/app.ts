@@ -345,9 +345,12 @@ export function createApp(options: Options): Server {
             </p>
           </div>
           <div class="field slate">
-            <p>If you did, run this command on your server:</p>
+            <p>
+              If you did, run the command below on your server. Only the first app can connect
+              without a command, in the hour after <code>setup</code>.
+            </p>
             <h2>With Docker</h2>
-            <code class="command">docker compose exec garmin node dist/main.js allow ${code}</code>
+            <code class="command">docker compose exec garmin remote allow ${code}</code>
             <h2>Without Docker</h2>
             <code class="command">node dist/main.js allow ${code}</code>
             <a class="next" href="${c.req.path}">Then load this page again</a>

@@ -310,6 +310,16 @@ it("gives nothing while new sign-ins are closed, also for the right password", a
   // a link from a stranger must not lead the owner to run the command
   expect(answer.body.indexOf("Did you press Connect")).toBeLessThan(answer.body.indexOf(" allow "));
   expect(answer.body).not.toContain("<form");
+  const id = codeOn(answer.body);
+  const commands = [...answer.body.matchAll(/<code class="command">(.*?)<\/code>/g)];
+  expect(commands.map(([, command]) => command)).toEqual([
+    `docker compose exec garmin remote allow ${id}`,
+    `node dist/main.js allow ${id}`,
+  ]);
+  // the owner of a second app must not think that something is broken
+  expect(answer.body.replace(/\s+/g, " ")).toContain(
+    "Only the first app can connect without a command, in the hour after <code>setup</code>.",
+  );
   const right = await browser.go("POST", path, { password });
   const wrong = await browser.go("POST", path, { password: "wrong" });
   expect([right.status, right.headers.location]).toEqual([403, undefined]);

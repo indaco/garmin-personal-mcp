@@ -15,8 +15,8 @@ docker compose up -d --no-build --wait --wait-timeout 90 || fail "the server is 
 [ "$(curl -fs "$address/health")" = ok ] || fail "the server does not answer"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Host: image.test' "$address/mcp")
 [ "$status" = 401 ] || fail "a call without a token got $status"
-docker compose exec -T garmin node dist/main.js allow 0123abcd | grep -q '10 minutes' || fail "allow"
-docker compose exec -T garmin node dist/main.js clients | grep -q 'No app has access' || fail "clients"
+docker compose exec -T garmin remote allow 0123abcd | grep -q '10 minutes' || fail "allow"
+docker compose exec -T garmin remote clients | grep -q 'No app has access' || fail "clients"
 if docker compose exec -T garmin sh -c id >/dev/null 2>&1; then fail "the image has a shell"; fi
 user=$(docker compose exec -T garmin node -p 'process.getuid()')
 [ "$user" = 1000 ] || fail "the server runs as user $user"

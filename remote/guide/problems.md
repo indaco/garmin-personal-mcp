@@ -2,7 +2,7 @@
 
 First, run `doctor`. It tests the login, the public address, the answer at that address, the Garmin key, the folders and the access of the apps, shows the day of the server, and says how to correct each failure. It prints no password and no key, and changes nothing. It also names each app whose access ends in 14 days or less.
 
-- With Docker: `docker compose exec garmin node dist/main.js doctor`, or `docker compose run --rm garmin doctor` when the server does not run
+- With Docker: `docker compose exec garmin remote doctor`, or `docker compose run --rm garmin doctor` when the server does not run
 - Without Docker: `node dist/main.js doctor`
 
 Then look at the log of the server. It tells why a sign-in failed. It contains no password and no token.
@@ -35,8 +35,8 @@ Before each change, the server copies the dashboard to `garmin-dashboard.html.<t
 With Docker, list the copies, then put one back. Use a time from the list in place of `<time>`:
 
 ```bash
-docker compose exec garmin node dist/main.js restore
-docker compose exec garmin node dist/main.js restore <time>
+docker compose exec garmin remote restore
+docker compose exec garmin remote restore <time>
 ```
 
 Without Docker, run the same commands as `node dist/main.js restore` and `node dist/main.js restore <time>`.

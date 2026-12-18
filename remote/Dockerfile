@@ -3,6 +3,9 @@
 # on the system of the builder: an image for another processor needs no emulation
 FROM --platform=$BUILDPLATFORM busybox AS state
 RUN mkdir -m 700 /state
+# the short command: "docker compose exec garmin remote doctor"
+RUN printf '%s\n' '#!/nodejs/bin/node --disable-warning=ExperimentalWarning' 'import("/app/dist/main.js");' > /remote \
+  && chmod 755 /remote
 
 # Node.js and its system libraries only: no shell, no package manager
 FROM gcr.io/distroless/nodejs24-debian13:nonroot
@@ -16,6 +19,7 @@ COPY dist ./node_modules/@indaco/garmin-personal-mcp/dist
 COPY prompts ./node_modules/@indaco/garmin-personal-mcp/prompts
 COPY LICENSE remote/package.json remote/THIRD-PARTY-NOTICES.md ./
 COPY remote/dist ./dist
+COPY --from=state /remote /nodejs/bin/remote
 # 1000 is the first user on most Linux systems: the container can then read that user's key file
 COPY --from=state --chown=1000:1000 /state /state
 USER 1000:1000
