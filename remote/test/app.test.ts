@@ -708,6 +708,63 @@ it.each([
   expect((await send(port, "GET", authorizePath())).status).toBe(303);
 });
 
+it.each([
+  [5120, 303],
+  [5121, 400],
+])("reads a client document of at most 5 KB: %i bytes", async (size, status) => {
+  web.mockImplementationOnce(async (url) => {
+    const text = await documentAt(String(url)).text();
+    const headers = { "content-type": "application/json" };
+    return new Response(text.padEnd(size), { headers });
+  });
+  // the second one gets the answer that the server kept
+  for (let i = 0; i < 2; i++) {
+    expect((await send(port, "GET", authorizePath())).status).toBe(status);
+  }
+  expect(web).toHaveBeenCalledTimes(1);
+});
+
+it("refuses a good client document that comes with an error status", async () => {
+  web.mockImplementationOnce(
+    async (url) => new Response(documentAt(String(url)).body, { status: 500 }),
+  );
+  expect((await send(port, "GET", authorizePath())).status).toBe(400);
+});
+
+it("keeps a client document for the time that its site gives", async () => {
+  web.mockImplementationOnce(async (url) => {
+    const headers = { "cache-control": "max-age=7200" };
+    return new Response(documentAt(String(url)).body, { headers });
+  });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const ask = async (seconds: number) => {
+    vi.setSystemTime(Date.now() + seconds * 1000);
+    expect((await send(port, "GET", authorizePath())).status).toBe(303);
+    return web.mock.calls.length;
+  };
+  expect([await ask(0), await ask(7190), await ask(20)]).toEqual([1, 1, 2]);
+});
+
+it("stops a client document with no end", async () => {
+  let sent = 0;
+  const cancel = vi.fn();
+  web.mockImplementationOnce(async () => {
+    const body = new ReadableStream({
+      pull(c) {
+        sent++;
+        // the end is only for a server that reads on: the test fails then, and does not hang
+        if (sent > 100) c.close();
+        else c.enqueue(Buffer.alloc(1000, 97));
+      },
+      cancel,
+    });
+    return new Response(body);
+  });
+  expect((await send(port, "GET", authorizePath())).status).toBe(400);
+  expect(sent).toBeLessThanOrEqual(7); // a stream reads one part ahead
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
 it("logs the text of a stranger short, and without control characters", async () => {
   const id = `https://evil.example/\u009b31m\u202e${"a".repeat(900)}`;
   await send(port, "GET", `/auth?${new URLSearchParams({ client_id: id, response_type: "code" })}`);

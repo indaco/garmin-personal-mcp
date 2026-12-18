@@ -9,6 +9,7 @@ import { html } from "hono/html";
 import { NONCE, secureHeaders } from "hono/secure-headers";
 import { errors, Provider } from "oidc-provider";
 import { RateLimiterMemory } from "rate-limiter-flexible";
+import { readAtMost } from "./body.ts";
 import { signInPage, warning } from "./page.ts";
 import { isPassword, type Secrets, signInCode } from "./state.ts";
 import type { Store } from "./store.ts";
@@ -55,25 +56,26 @@ function limiter(points: number): () => Promise<boolean> {
 
 /**
  * `get`, but it asks for the same address one time in 30 seconds, also after a failure: a stranger must
- * not make this server send many requests to the site of an app.
+ * not make this server send many requests to the site of an app. An answer has at most 5 KB, the limit of
+ * the login library: that limit comes too late here, because this function reads the answer first.
  */
 function sparing(get: typeof fetch): typeof fetch {
-  const answers = new Map<string, { at: number; answer: Promise<Response> }>();
+  // a function and not a Response: to cancel a clone waits for the other clones too
+  const answers = new Map<string, { at: number; answer: Promise<() => Response> }>();
   return async (url, init) => {
     const key = String(url);
     let last = answers.get(key);
     if (!last || Date.now() - last.at > 30_000) {
       const answer = get(url, init).then(async (r) => {
-        const body = await r.arrayBuffer();
-        return new Response(body.byteLength ? body : null, {
-          status: r.status,
-          headers: r.headers,
-        });
+        const body = await readAtMost(r, 5 * 1024);
+        if (!body) throw new Error("the client document is too large");
+        const { status, headers } = r;
+        return () => new Response(body, { status, headers });
       });
       last = { at: Date.now(), answer };
       answers.set(key, last);
     }
-    return (await last.answer).clone();
+    return (await last.answer)();
   };
 }
 
