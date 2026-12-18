@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readAccess, Store } from "../src/store.ts";
+import { emptyAccess, isDamaged, readAccess, Store } from "../src/store.ts";
 
 const CLIENT = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 let dir = "";
@@ -357,5 +357,53 @@ describe("the activity", () => {
     file.close();
     expect(store.revoke("--all")).toBe(1);
     expect(store.access()).toEqual([]);
+  });
+});
+
+const errorOf = (run: () => unknown): unknown => {
+  try {
+    run();
+  } catch (e) {
+    return e;
+  }
+  return undefined;
+};
+
+describe("a damaged file", () => {
+  it("is known from a file that is no database", () => {
+    writeFileSync(join(dir, "other.db"), "text".repeat(100));
+    const other = new DatabaseSync(join(dir, "other.db"));
+    expect(isDamaged(errorOf(() => other.exec("CREATE TABLE a (b)")))).toBe(true);
+    other.close();
+  });
+
+  it.each([
+    [11, true],
+    [26, true],
+    [267, true], // 11 with a detail in the high byte
+    [5, false],
+    [14, false],
+    [undefined, false],
+  ])("has the SQLite code %s: %s", (errcode, damaged) => {
+    expect(isDamaged(Object.assign(new Error("x"), { errcode }))).toBe(damaged);
+  });
+
+  it.each([null, undefined, "text"])("is not %s", (e) => expect(isDamaged(e)).toBe(false));
+
+  it("is empty after `emptyAccess`, also for a server that has it open, and has no old journal", async () => {
+    await signIn("a");
+    expect(store.access()).toHaveLength(1);
+    writeFileSync(join(dir, "access.db-journal"), "old");
+    emptyAccess(dir);
+    expect(existsSync(join(dir, "access.db-journal"))).toBe(false);
+    expect(() => store.access()).toThrow();
+    const next = new Store(dir);
+    expect(next.access()).toEqual([]);
+    next.close();
+  });
+
+  it("can be emptied without a journal", () => {
+    emptyAccess(dir);
+    expect(readFileSync(join(dir, "access.db"), "utf8")).toBe("");
   });
 });

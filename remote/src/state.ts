@@ -134,7 +134,11 @@ export function readSecrets(dir: string): Secrets {
     code = String((e as NodeJS.ErrnoException).code);
   }
   // "no file" and "no right" differ: "setup --force" must not replace a login that is only not readable
-  if (code === "ENOENT") throw new Error('No login yet: run "setup" first.');
+  if (code === "ENOENT") {
+    throw new Error(
+      `No login in ${dir}: run "setup" first, or set GARMIN_REMOTE_STATE_DIR to the folder of your login.`,
+    );
+  }
   if (code)
     throw new Error(`${file(dir)} cannot be read (${code}): run this as the user of the server`);
   let secrets: unknown;

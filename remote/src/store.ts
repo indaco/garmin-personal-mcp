@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Adapter, AdapterPayload } from "oidc-provider";
@@ -88,6 +88,18 @@ function accessIn(db: DatabaseSync): Access[] {
       ends: day(r.ends),
     };
   });
+}
+
+/** If SQLite says that the file is damaged (11) or is no database (26). The low byte is the kind. */
+export function isDamaged(e: unknown): boolean {
+  const kind = Number((e as { errcode?: unknown } | null)?.errcode) & 0xff;
+  return kind === 11 || kind === 26;
+}
+
+/** Empties a damaged file, which ends every access. In place: a server that runs must not keep the old file. */
+export function emptyAccess(dir: string): void {
+  rmSync(join(dir, "access.db-journal"), { force: true }); // it would put old pages back
+  writeFileSync(join(dir, "access.db"), "");
 }
 
 /** Who has access, for a reader that changes nothing: a `Store` makes the file and sets its rights. */

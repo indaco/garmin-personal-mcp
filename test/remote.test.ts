@@ -106,6 +106,39 @@ it("offers only prompts that name no local tool", async () => {
   }
 });
 
+it("names no argument, and no layout, that only the local server has", async () => {
+  const local =
+    /`?preview`?(:| =) true|forgetWidgets|removeWidgets|widgetTexts|removeLanguages|freeform/i;
+  expect(JSON.stringify((await client.listTools()).tools)).not.toMatch(local);
+  const { prompts } = await client.listPrompts();
+  expect(JSON.stringify(prompts)).not.toMatch(local);
+  for (const { name } of prompts) expect(await promptText(name)).not.toMatch(local);
+  const argsOf = (name: string) =>
+    prompts.find((p) => p.name === name)?.arguments?.map((a) => a.name);
+  expect(argsOf("training-dashboard")).toEqual(["weeks", "layout"]);
+  expect(argsOf("training-dashboard-update")).toEqual(["weeks"]);
+  expect(argsOf("dashboard-language")).toEqual(["language"]);
+  expect((await client.listTools()).tools.find((t) => t.name === "getDashboardData")).toMatchObject(
+    {
+      description: expect.stringContaining("`previewDashboard` gives only the digest"),
+    },
+  );
+  expect(await promptText("training-dashboard-update")).toContain("on without them.\n2. Write");
+});
+
+it.each<[string, Record<string, string>]>([
+  ["training-dashboard-update", { weeks: "coach.html" }],
+  ["training-dashboard-update", { weeks: "coach.HTML " }],
+  ["dashboard-language", { language: "coach.html" }],
+])("%s refuses the name of a page: %j", async (name, args) => {
+  await expect(client.getPrompt({ name, arguments: args })).rejects.toThrow(/has one dashboard/);
+});
+
+it("takes the other values of these prompts", async () => {
+  expect(await promptText("training-dashboard-update", { weeks: "8" })).toContain("`weeks` = 8");
+  expect(await promptText("dashboard-language", { language: "German" })).toContain("German");
+});
+
 it.each(["showDashboard", "getYearReview", "showYearCard"])(
   "%s refuses a page outside the data folder",
   async (name) => {
@@ -493,6 +526,31 @@ describe("testKey, which `doctor` of the remote package prints", () => {
       expect(text).not.toContain(`ApiKey ${KEY}`);
     },
   );
+
+  it("tells the owner of a server where to put a new key", async () => {
+    fake(() => new Response("", { status: 401 }));
+    expect(await failure()).toContain(
+      "put it in GARMIN_PERSONAL_API_KEY in the environment of the server and restart the server.",
+    );
+    const r = await client.callTool({ name: "getDailySummary", arguments: { date: "2026-12-01" } });
+    expect(JSON.stringify(r.content)).toContain("in the environment of the server");
+    expect(JSON.stringify(r.content)).not.toContain("client configuration");
+  });
+
+  it("asks for a restart after a new key file: Docker does not see a file that replaced the old one", async () => {
+    vi.stubEnv("GARMIN_PERSONAL_API_KEY", "");
+    const apiKeyFile = join(dataDir, "key");
+    writeFileSync(apiKeyFile, KEY, { mode: 0o600 });
+    fake(() => new Response("", { status: 401 }));
+    const other = createRemoteHandler({ baseUrl: "https://api.test", apiKeyFile, dataDir });
+    const text = await other.testKey().then(
+      () => "",
+      (e: Error) => e.message,
+    );
+    await other.close();
+    expect(text).toContain(`save it in ${apiKeyFile}, then restart the server.`);
+    expect(text).not.toContain(KEY);
+  });
 
   it("has no secret value of an answer that is no token", async () => {
     fake(() => Response.json({ other: TOKEN, note: "x" }));

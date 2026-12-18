@@ -104,6 +104,14 @@ const CALLS_PER_MINUTE = 100;
 
 type Clean = (text: string) => string;
 
+/** What differs when the key is on a server: there is no client configuration, and Docker does not see a replaced key file. */
+const KEY_TEXTS: [string, string][] = [
+  ["the MCP client configuration", "the environment of the server"],
+  ["restart the client", "restart the server"],
+  [": the next call uses it, no restart is necessary", ", then restart the server"],
+];
+const keyText: Clean = (text) => KEY_TEXTS.reduce((t, [from, to]) => t.replaceAll(from, to), text);
+
 /** Takes the folders of the server out of a text. A page in the data folder keeps its relative path, which the tools accept. */
 function withoutFolders(config: Config): Clean {
   const data = resolve(config.dataDir);
@@ -116,7 +124,8 @@ function withoutFolders(config: Config): Clean {
   ];
   // an answer is JSON in a text: there, each backslash of a Windows folder is double
   const inJson = names.map(([from, to]) => [JSON.stringify(from).slice(1, -1), to] as const);
-  return (text) => [...inJson, ...names].reduce((t, [from, to]) => t.replaceAll(from, to), text);
+  return (text) =>
+    [...inJson, ...names].reduce((t, [from, to]) => t.replaceAll(from, to), keyText(text));
 }
 
 /** `run`, but its answer and its error do not show the folders of the server. */
@@ -195,6 +204,8 @@ const remotePrompt: Clean = (text) => {
   const parts = text
     .replaceAll("`writeDashboard` with `preview` = true and ", "`previewDashboard` with ")
     .replaceAll("`writeDashboard` with `preview` = true", "`previewDashboard`")
+    .replaceAll("`writeDashboard` with `preview: true`", "`previewDashboard`")
+    .replace(" To remove one, use `editDashboard` with `forgetWidgets`.", "")
     // the last step of dashboard-language
     .replace(/\n\d\. If `customWidgets`[^]*?(?=\n\n)/, "")
     .split("\n\n");
@@ -204,7 +215,22 @@ const remotePrompt: Clean = (text) => {
 };
 
 type Run = (...args: unknown[]) => unknown;
-type ToolAbout = { inputSchema: z.ZodObject };
+type ToolAbout = { description: string; inputSchema: z.ZodObject };
+type PromptAbout = { argsSchema: z.ZodObject };
+
+const withoutPath = (args: z.ZodObject) => args.omit({ path: true });
+/** The arguments of the prompts that differ here: one page, and no page that the assistant designs. */
+const PROMPT_ARGS: Record<string, (args: z.ZodObject) => z.ZodObject> = {
+  "training-dashboard": (args) =>
+    args.extend({
+      layout: z
+        .string()
+        .describe("preset (default): the built-in widgets; blank: an empty grid")
+        .optional(),
+    }),
+  "training-dashboard-update": withoutPath,
+  "dashboard-language": withoutPath,
+};
 
 /** `run`, but it refuses a page that the assistant designs: the page is code. */
 const noFreeform =
@@ -212,6 +238,16 @@ const noFreeform =
   (...args) => {
     if (/"\s*freeform\s*"/i.test(JSON.stringify(args[0]))) {
       throw new Error("A freeform dashboard is only in the local server: use preset or blank");
+    }
+    return run(...args);
+  };
+
+/** `run`, but it refuses the name of a page: a client that gives arguments by position can send one. */
+const noPage =
+  (run: Run): Run =>
+  (...args) => {
+    if (/\.html\s*"/i.test(JSON.stringify(args[0]))) {
+      throw new Error("The remote server has one dashboard: do not give a file");
     }
     return run(...args);
   };
@@ -224,10 +260,13 @@ function remoteOnly(server: McpServer, clean: Clean): McpServer {
       const allowed =
         key === "registerTool" ? REMOTE_TOOLS : key === "registerPrompt" ? REMOTE_PROMPTS : null;
       if (!allowed || typeof value !== "function") return value;
-      return (name: string, about: ToolAbout, run: Run) => {
+      return (name: string, about: ToolAbout & PromptAbout, run: Run) => {
         if (!allowed.has(name)) return undefined;
         if (key === "registerPrompt") {
-          return value.call(target, name, about, cleaned(noFreeform(run), remotePrompt));
+          const change = PROMPT_ARGS[name];
+          const here = change ? { ...about, argsSchema: change(about.argsSchema) } : about;
+          const safe = change === withoutPath ? noPage(run) : noFreeform(run);
+          return value.call(target, name, here, cleaned(safe, remotePrompt));
         }
         const write = WRITE_TOOLS[name];
         // strict: an argument that is not here gives an error, and is not silently left out
@@ -238,7 +277,8 @@ function remoteOnly(server: McpServer, clean: Clean): McpServer {
             .omit(Object.fromEntries(write.without.map((k) => [k, true])) as Record<never, never>)
             .strict(),
         };
-        return value.call(target, name, less ?? about, reported(name, cleaned(run, clean)));
+        const here = less ?? { ...about, description: remotePrompt(about.description) };
+        return value.call(target, name, here, reported(name, cleaned(run, clean)));
       };
     },
   });
@@ -283,6 +323,12 @@ export function createRemoteHandler(options: Partial<Config> = {}): RemoteHandle
       return reporter.run(onCall, () => handler.fetch(request));
     },
     close: () => handler.close(),
-    testKey: () => parts.api.testKey(),
+    testKey: async () => {
+      try {
+        await parts.api.testKey();
+      } catch (e) {
+        throw new Error(keyText((e as Error).message), { cause: e });
+      }
+    },
   };
 }
