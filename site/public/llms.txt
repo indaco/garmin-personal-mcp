@@ -16,6 +16,7 @@ The server is read-only: it writes nothing back to Garmin. Laps and strength set
 - [Year card](https://github.com/indaco/garmin-personal-mcp/blob/main/guide/year-card.md): a shareable card of a calendar year, as animated slides, a video and an image, made from the local cache
 - [Dashboard](https://github.com/indaco/garmin-personal-mcp/blob/main/guide/dashboard.md): make and update the page, show it in the chat, boards and widgets, themes, languages and page settings
 - [Commands](https://github.com/indaco/garmin-personal-mcp/blob/main/guide/cli.md): the terminal commands info, doctor, setup, refresh, schedule and year-card, and their exit codes
+- [Remote server (preview)](https://github.com/indaco/garmin-personal-mcp/blob/main/remote/README.md): a second server that a person runs for themselves, with its own login, to use Claude or ChatGPT on the web and on a phone
 - [Troubleshooting](https://github.com/indaco/garmin-personal-mcp/blob/main/guide/troubleshooting.md): problems and their solutions
 - [What's new]({{url}}whats-new.html): the highlights of each release, and how to update
 

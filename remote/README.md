@@ -3,7 +3,7 @@
   garmin-personal-mcp-remote
 </h1>
 
-<p align="center"><b>Ask Claude or ChatGPT about your Garmin training on the web, or Claude on your phone, with a server that you run yourself.</b></p>
+<p align="center"><b>Ask Claude or ChatGPT about your Garmin training, on the web or on your phone, with a server that you run yourself.</b></p>
 
 <p align="center">
   <b><a href="#quick-start">Quick start</a></b> &middot;
@@ -21,8 +21,12 @@
 </p>
 
 [garmin-personal-mcp](../README.md) runs on your computer, and only the apps on that computer can use it.
-This server makes the same Garmin data available to assistants on the internet, such as Claude on the
-web and in the mobile app, and ChatGPT on the web. You run it on your own computer, a home server or a VPS.
+This server makes the same Garmin data available to assistants on the internet, such as Claude and
+ChatGPT, on the web and in the mobile app. You run it on your own computer, a home server or a VPS.
+
+The project started on your computer, to keep your data private. This server follows the same idea. A
+shared server would ask you to trust its owner with your Garmin API key. So you run your own, and the
+key is yours only. This needs some technical skill, and the guide shows each step.
 
 - **Yours**: one server for one person. There is no shared server, and the project does not get your
   data.
@@ -69,7 +73,7 @@ To run the server all the time, first read [where to run it](guide/hosting.md).
 | Assistant                     | Status                                                                                                                        |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Claude, web and mobile app    | Tested                                                                                                                        |
-| ChatGPT, web                  | Tested on a Free plan. OpenAI lists custom MCP servers only for other plans: see the [guide](guide/connect-chatgpt.md#limits) |
+| ChatGPT, web and mobile app   | Tested on a Free plan. OpenAI lists custom MCP servers only for other plans: see the [guide](guide/connect-chatgpt.md#limits) |
 | Claude Code and other clients | Refused by default, not tested                                                                                                |
 
 ## Good to know

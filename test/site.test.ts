@@ -278,7 +278,7 @@ describe("what's new page", () => {
   });
 
   it("links the sections of the header to the home page", () => {
-    for (const id of ["ask", "dashboard", "start", "tools"]) {
+    for (const id of ["ask", "dashboard", "start", "remote", "tools"]) {
       expect(page).toContain(`href="index.html#${id}"`);
       expect(page).not.toContain(`href="#${id}"`);
       expect(home).toContain(`href="#${id}"`);
@@ -521,7 +521,42 @@ describe("demo data", () => {
   });
 });
 
+describe("remote section", () => {
+  const html = render();
+  const section = html.match(/<section[^>]*id="remote"[\s\S]*?<\/section>/)?.[0] ?? "";
+  const remote = readFileSync("remote/README.md", "utf8");
+
+  it("is linked from the header and from the start section", () => {
+    expect(html).toMatch(/<nav[^>]*id="site-nav"[\s\S]*?href="#remote"[\s\S]*?<\/nav>/);
+    expect(html).toMatch(/<section[^>]*id="start"[\s\S]*?href="#remote"[\s\S]*?<\/section>/);
+  });
+
+  it("goes to a heading of the remote README", () => {
+    const anchor = section.match(/remote\/README\.md#([\w-]+)"/)?.[1];
+    const headings = [...remote.matchAll(/^## (.+)$/gm)].map(([, h]) =>
+      h!.toLowerCase().replaceAll(" ", "-"),
+    );
+    expect(headings).toContain(anchor);
+  });
+
+  it("says preview one time, so that the word is easy to remove", () => {
+    expect(section.match(/preview/gi)).toHaveLength(1);
+  });
+
+  it.each(["Claude", "ChatGPT"])("offers %s on the web and the phone, as tested", (client) => {
+    expect(remote).toMatch(new RegExp(`^\\| ${client}, web and mobile app +\\| Tested`, "m"));
+    const first = section.match(/<h3>your assistant<\/h3>\s*<p>([^<]+)<\/p>/)?.[1];
+    expect(first?.replace(/\s+/g, " ")).toBe("Claude or ChatGPT, on the web and in the mobile app");
+    expect(first).toContain(client);
+  });
+});
+
 describe("llms.txt and the start steps", () => {
+  it("lists the remote server", () => {
+    const llms = readFileSync("site/public/llms.txt", "utf8");
+    expect(llms).toMatch(/^- \[Remote server \(preview\)\]\(\S+\/remote\/README\.md\): /m);
+  });
+
   it("lists each page of the guide index", () => {
     const llms = readFileSync("site/public/llms.txt", "utf8");
     const pages = [...readFileSync("guide/README.md", "utf8").matchAll(/\]\(([\w-]+\.md)\)/g)].map(

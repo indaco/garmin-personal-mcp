@@ -1,0 +1,65 @@
+<section class="block remote" id="remote" aria-labelledby="remote-h">
+  <div class="wrap bands">
+    <div class="grid">
+      <div class="head">
+        <h2 id="remote-h">on the web and your phone. <span class="tag">preview</span></h2>
+        <p>Ask Claude or ChatGPT, on the web or on your phone, with a server that only you run.</p>
+        <p>
+          This project started on your computer, to keep your data private. The remote server
+          follows the same idea.
+        </p>
+        <p>
+          <a
+            href="https://github.com/indaco/garmin-personal-mcp/blob/main/remote/README.md#quick-start"
+            >Start your remote server</a
+          >
+        </p>
+      </div>
+      <dl class="facts">
+        <div>
+          <dt>your key is yours only</dt>
+          <dd>
+            A shared server would ask you to trust its owner with your Garmin API key. So there is
+            no shared server. Your key stays on your server, which sends it only to Garmin. Your
+            assistant never gets it.
+          </dd>
+        </div>
+        <div>
+          <dt>we see nothing</dt>
+          <dd>
+            This project does not get your key, your password or your training data. Only the
+            assistant that you connect gets the data for your answers.
+          </dd>
+        </div>
+        <div>
+          <dt>you control the access</dt>
+          <dd>
+            An app gets access only after you type your password, and you can end its access at any
+            time.
+          </dd>
+        </div>
+        <div>
+          <dt>what you need</dt>
+          <dd>
+            Some technical skill, a computer or a server that stays on, Docker, a public HTTPS
+            address and a Garmin API key. The guide shows each step, also without a domain.
+          </dd>
+        </div>
+      </dl>
+      <ol class="route" aria-label="How a question gets to your data">
+        <li>
+          <h3>your assistant</h3>
+          <p>Claude or ChatGPT, on the web and in the mobile app</p>
+        </li>
+        <li>
+          <h3>your server</h3>
+          <p>keeps your key and your login, and only you run it</p>
+        </li>
+        <li>
+          <h3>Garmin Connect</h3>
+          <p>read-only: the server changes nothing there</p>
+        </li>
+      </ol>
+    </div>
+  </div>
+</section>
