@@ -172,7 +172,8 @@ const style = (as: Style, text: string): string => styleText(as, text, { validat
 
 /**
  * The text of `info` or `doctor` with styles, for a terminal with colors; another text as it is. Only
- * bold, green and red: the terminal theme gives the colors, so a light and a dark one can show them.
+ * bold, dim, green and red: the terminal theme gives the colors, so a light and a dark one can show them.
+ * What is right is dim, so that a problem is easy to see.
  */
 export function styled(command: string, text: string): string {
   if (text === COMMAND_HELP[command]) return text;
@@ -185,9 +186,12 @@ export function styled(command: string, text: string): string {
   if (command !== "doctor") return text;
   return text
     .replace(
-      /^(ok|failed)( +)(\S.*?:)(?=\s|$)/gm,
-      (_, result: string, space: string, name: string) =>
-        style(result === "ok" ? "green" : "red", result) + space + style("bold", name),
+      /^(ok|failed)( +)(\S.*?:)(?: (.*))?$/gm,
+      (_, result: string, space: string, name: string, value?: string) => {
+        const ok = result === "ok";
+        const detail = value === undefined ? "" : ` ${ok ? style("dim", value) : value}`;
+        return style(ok ? "green" : "red", result) + space + style("bold", name) + detail;
+      },
     )
     .replace(/^All checks passed\.$/m, (line) => style("green", line))
     .replace(/^\d+ checks? failed\.$/m, (line) => style("red", line));

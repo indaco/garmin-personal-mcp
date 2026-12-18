@@ -1147,6 +1147,7 @@ describe("cli", () => {
 
 const bold = (text: string) => `\u001B[1m${text}\u001B[22m`;
 const green = (text: string) => `\u001B[32m${text}\u001B[39m`;
+const dim = (text: string) => `\u001B[2m${text}\u001B[22m`;
 const red = (text: string) => `\u001B[31m${text}\u001B[39m`;
 
 describe("styled", () => {
@@ -1187,7 +1188,10 @@ describe("styled", () => {
   );
 
   it.each([
-    ["ok      Key file: ~/k", `${green("ok")}      ${bold("Key file:")} ~/k`],
+    ["ok      Key file: ~/k", `${green("ok")}      ${bold("Key file:")} ${dim("~/k")}`],
+    ["ok      Schedule: on: daily", `${green("ok")}      ${bold("Schedule:")} ${dim("on: daily")}`],
+    ["ok      Key file:", `${green("ok")}      ${bold("Key file:")}`],
+    ["failed  API key:", `${red("failed")}  ${bold("API key:")}`],
     ["failed  API key: HTTP 401: denied", `${red("failed")}  ${bold("API key:")} HTTP 401: denied`],
     ["All checks passed.", green("All checks passed.")],
     ["1 check failed.", red("1 check failed.")],
@@ -1223,10 +1227,10 @@ describe("styled", () => {
   it("styles each line of a text", () => {
     expect(styled("info", "v 1\nA: 1\n  B: 2")).toBe(`v 1\n${bold("A:")} 1\n  ${bold("B:")} 2`);
     expect(styled("doctor", "ok      A: 1\nfailed  B: 2\nmore: text\n1 check failed.")).toBe(
-      `${green("ok")}      ${bold("A:")} 1\n${red("failed")}  ${bold("B:")} 2\nmore: text\n${red("1 check failed.")}`,
+      `${green("ok")}      ${bold("A:")} ${dim("1")}\n${red("failed")}  ${bold("B:")} 2\nmore: text\n${red("1 check failed.")}`,
     );
     expect(styled("doctor", "ok      A: 1\nAll checks passed.")).toBe(
-      `${green("ok")}      ${bold("A:")} 1\n${green("All checks passed.")}`,
+      `${green("ok")}      ${bold("A:")} ${dim("1")}\n${green("All checks passed.")}`,
     );
   });
 
@@ -2596,7 +2600,7 @@ describe("the entry point", () => {
 
   it.each([
     ["styles info in a terminal", "info", yes, `${bold("ok      A:")} 1`],
-    ["styles doctor in a terminal", "doctor", yes, `${green("ok")}      ${bold("A:")} 1`],
+    ["styles doctor in a terminal", "doctor", yes, `${green("ok")}      ${bold("A:")} ${dim("1")}`],
     ["styles no other command", "schedule", yes, TEXT],
     ["styles nothing when the terminal has no colors or NO_COLOR is set", "info", no, TEXT],
     ["styles nothing in a pipe or a file", "info", undefined, TEXT],
