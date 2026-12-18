@@ -139,17 +139,19 @@ Where each part of the server and the page is.
 `remote/` is a second package, `@indaco/garmin-personal-mcp-remote`: an HTTPS server with a login around
 the MCP server. It is a preview and is not published. It needs Node.js 24 or later.
 
-| File                  | Content                                                                           |
-| --------------------- | --------------------------------------------------------------------------------- |
-| `src/remote.ts`       | the MCP server as one function, with the allowed tools and prompts. No login      |
-| `remote/src/app.ts`   | the HTTP server, the login (`oidc-provider`), the sign-in page and the token gate |
-| `remote/src/body.ts`  | reads the answer of another site, up to a limit                                   |
-| `remote/src/page.ts`  | the look of the sign-in page, with the colours and the logo of the website        |
-| `remote/src/store.ts` | who has access: one SQLite file, with hashes in place of tokens                   |
-| `remote/src/state.ts` | the password and the keys, made by `setup`, and the sign-in that can go on        |
-| `remote/src/main.ts`  | the commands: `setup`, `serve`, `allow`, `clients`, `revoke`                      |
-| `remote/test/`        | the unit tests, with the attacks on the login; `e2e/` runs the real commands      |
-| `remote/guide/`       | the guide for the people who run the server                                       |
+| File                   | Content                                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `src/remote.ts`        | the MCP server as one function, with the allowed tools and prompts. No login                                  |
+| `remote/src/app.ts`    | the HTTP server, the login (`oidc-provider`), the sign-in page and the token gate                             |
+| `remote/src/body.ts`   | reads the answer of another site, up to a limit                                                               |
+| `remote/src/page.ts`   | the look of the sign-in page, with the colours and the logo of the website                                    |
+| `remote/src/store.ts`  | who has access: one SQLite file, with hashes in place of tokens                                               |
+| `remote/src/state.ts`  | the password and the keys, made by `setup`, and the sign-in that can go on                                    |
+| `remote/src/main.ts`   | the commands: `setup`, `serve`, `allow`, `clients`, `revoke`, `doctor`, `restore`                             |
+| `remote/src/doctor.ts` | the checks of `doctor`, which change nothing                                                                  |
+| `remote/src/copies.ts` | the copies of the dashboard, and `restore`                                                                    |
+| `remote/test/`         | the unit tests, with the attacks on the login; `e2e/` runs the real commands, and `image.sh` the Docker image |
+| `remote/guide/`        | the guide for the people who run the server                                                                   |
 
 Build in the root first, then run these commands in `remote/`:
 
@@ -294,8 +296,8 @@ Release from an up-to-date `main` with a clean tree.
 After the first release with a Docker image:
 
 1. Open the settings of the package on GitHub and make it public. GitHub makes a new image private.
-2. Correct the texts that say that there is no release: the warning in `remote/README.md`, step 1 of
-   `remote/guide/vps.md` and `remote/guide/docker.md`, and the version field in
+2. Correct the texts that say that there is no release: the warning in `remote/README.md`, step 1 and
+   the update section of `remote/guide/vps.md` and `remote/guide/docker.md`, and the version field in
    `.github/ISSUE_TEMPLATE/bug_report.yml`.
 
 The first version, 0.1.0, was published by hand. Its notes in `.changes/v0.1.0.md` are written by

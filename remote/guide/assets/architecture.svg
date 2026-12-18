@@ -1071,7 +1071,7 @@ opened. The complete license is preserved in
         </g>
         <g data-graph-role="automatic-crossover" style="--step:1">
           <path data-graph-role="automatic-crossover-underlay" d="M 522.2 78 L 546.2 78 Q 554.2 78 554.2 86 L 554.2 332 Q 554.2 340 546.2 340 L 530.2 340" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="you" data-edge-to="public" data-edge-label="password, once" data-edge-key="1" data-edge-id="sign-in" data-composition-points="522.2,78;554.2,78;554.2,340;530.2,340" data-composition-crossover="halo" data-composition-independent="true" d="M 522.2 78 L 546.2 78 Q 554.2 78 554.2 86 L 554.2 332 Q 554.2 340 546.2 340 L 530.2 340" class="a-security" data-animate="edge" style="--step: 1;" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
+          <path data-edge-from="you" data-edge-to="public" data-edge-label="password, once per app" data-edge-key="1" data-edge-id="sign-in" data-composition-points="522.2,78;554.2,78;554.2,340;530.2,340" data-composition-crossover="halo" data-composition-independent="true" d="M 522.2 78 L 546.2 78 Q 554.2 78 554.2 86 L 554.2 332 Q 554.2 340 546.2 340 L 530.2 340" class="a-security" data-animate="edge" style="--step: 1;" stroke-width="1.5" marker-end="url(#arrowhead-security)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
           <path data-graph-role="automatic-crossover-underlay" d="M 418.15 236 L 418.15 304" fill="none" stroke="var(--mask)" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
@@ -1236,9 +1236,9 @@ opened. The complete license is preserved in
           <rect x="364.8" y="135" width="48.4" height="14" rx="3" class="c-mask"/>
           <text x="389" y="145" class="t-edge-default" font-size="10" font-weight="500" textLength="44.4" lengthAdjust="spacingAndGlyphs" text-anchor="middle">question</text>
         </g>
-        <g data-edge-from="you" data-edge-to="public" data-edge-label="password, once" data-edge-key="1" data-edge-id="sign-in">
-          <rect x="560.2" y="202" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="598.8000000000001" y="212" class="t-edge-security" font-size="10" font-weight="500" textLength="73.2" lengthAdjust="spacingAndGlyphs" text-anchor="middle">password, once</text>
+        <g data-edge-from="you" data-edge-to="public" data-edge-label="password, once per app" data-edge-key="1" data-edge-id="sign-in">
+          <rect x="560.2" y="202" width="115.6" height="14" rx="3" class="c-mask"/>
+          <text x="618" y="212" class="t-edge-security" font-size="10" font-weight="500" textLength="111.6" lengthAdjust="spacingAndGlyphs" text-anchor="middle">password, once per app</text>
         </g>
         <g data-edge-from="assistant" data-edge-to="public" data-edge-label="tool call + token" data-edge-key="2" data-edge-id="call">
           <rect x="320.54999999999995" y="263" width="91.6" height="14" rx="3" class="c-mask"/>

@@ -34,7 +34,7 @@ Use these settings:
 | `GARMIN_PERSONAL_API_KEY` | Your Garmin key, as a secret, after the sign-in test |
 | `TZ`                      | Your time zone, for example `Europe/Rome`            |
 
-The commands in the container are `remote setup` and `remote allow <code>`.
+In the terminal of the container, each command starts with `remote`: for example `remote setup`, `remote allow <code>` and `remote doctor`.
 
 **Caution:** Some platforms save the output of each command in a log. `setup` shows the password in its output. If there is such a log, do not use the platform.
 

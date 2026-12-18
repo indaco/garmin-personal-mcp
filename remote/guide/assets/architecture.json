@@ -15,7 +15,7 @@
       "label": "You",
       "sublabel": "Browser or phone",
       "icon": "person",
-      "explanation": "You sign in one time in the browser with the password from setup. After that you only ask questions."
+      "explanation": "You sign in one time for each app, in the browser, with the password from setup. After the first app, you also run a command on the server. Then you only ask questions."
     },
     {
       "id": "assistant",
@@ -38,7 +38,7 @@
       "label": "Login",
       "sublabel": "oidc-provider",
       "tag": "OAuth + PKCE",
-      "explanation": "Shows the sign-in page, checks the password, and gives tokens. An access token lasts 1 hour. A refresh token works one time; a second use ends the access."
+      "explanation": "Shows the sign-in page, checks that you allowed this sign-in, checks the password, and gives tokens. An access token lasts 1 hour. A refresh token works one time; a second use ends the access."
     },
     {
       "id": "gate",
@@ -96,7 +96,7 @@
       "id": "sign-in",
       "from": "you",
       "to": "public",
-      "label": "password, once",
+      "label": "password, once per app",
       "variant": "security"
     },
     {
@@ -130,9 +130,9 @@
   "cards": [
     {
       "dot": "rose",
-      "title": "Sign-in, one time",
+      "title": "Sign-in, one time per app",
       "items": [
-        "You type the password on your own server's page",
+        "You type the password on your own server's page. After the first app, you also run a command on the server",
         "The assistant gets a 1-hour token and a way to renew it",
         "You can end the access of one app or of all"
       ]

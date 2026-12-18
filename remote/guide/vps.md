@@ -99,17 +99,20 @@ Connect [Claude](connect-claude.md) or [ChatGPT](connect-chatgpt.md) with the ad
 
 ## Update the server
 
-1. On your computer, do step 1 again.
-2. Send the image again, with the `docker save` command of step 2.
-3. On the VPS, update the proxy and start the new image. For Traefik, replace `caddy` with `traefik`:
+1. On your computer, run `git pull`. Then do step 1 again.
+2. Send the compose file and the image again, with the `scp` and `docker save` commands of step 2. The compose file names the version of the proxy.
+3. On the VPS, start the new versions:
 
    ```bash
    cd garmin-remote
-   docker compose pull caddy
    docker compose up -d
    ```
 
-The password and the access of the apps do not change. The other commands are in the table of the [Docker page](docker.md#commands).
+The password, the access of the apps and the Garmin data do not change. The other commands are in the table of the [Docker page](docker.md#commands).
+
+## Keep a copy of the server data
+
+Use the commands of the [Docker page](docker.md#keep-a-copy-of-the-server-data) in the folder `garmin-remote` on the VPS. When you put a copy back, `docker compose down -v` also deletes the certificate of the proxy. The proxy gets a new one at the start.
 
 ## Remove the server
 
