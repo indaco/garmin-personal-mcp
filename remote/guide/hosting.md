@@ -28,7 +28,8 @@ The assistant (Claude or ChatGPT) receives the answers of the server with each m
 
 - Run one server for each person. Do not share the password.
 - Run only one copy of the server at a time.
-- Install the security updates of the operating system.
+- Install the security updates of the operating system. Update the server too: the [Docker](docker.md#update-the-server),
+  [native](native.md#update-the-server) and [VPS](vps.md#update-the-server) pages tell how.
 - Encrypt the disk, for example with FileVault on a Mac or LUKS on Linux. The server does not encrypt your
   health data or your Garmin key.
 - Do not open port 8788 to the internet. It has no encryption.

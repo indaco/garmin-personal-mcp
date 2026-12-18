@@ -338,19 +338,27 @@ export function createApp(options: Options): Server {
         c,
         403,
         html`<div class="lead">
-            <h1>New <span class="keep">sign-ins</span> are closed</h1>
+            <h1>Allow this sign-in</h1>
+            <p class="who">
+              <strong>${new URL(clientId).host}</strong> asks for access to your Garmin data.
+            </p>
             <p class="field amber">
-              <strong>Did you press Connect in your assistant a moment ago?</strong> If not, close
+              <strong>Did you start this connection yourself, a moment ago?</strong> If not, close
               this page. A link from another person can give that person your data.
             </p>
           </div>
           <div class="field slate">
-            <p>If you did, run this command on your server:</p>
-            <h2>With Docker</h2>
-            <code class="command">docker compose exec garmin node dist/main.js allow ${code}</code>
-            <h2>Without Docker</h2>
+            <h2>1. Run this command on the machine of your server</h2>
+            <p>
+              Only the first app, in the hour after <code>setup</code>, connects without this step.
+            </p>
+            <p>With Docker, in the folder of <code>compose.yaml</code>:</p>
+            <code class="command">docker compose exec garmin remote allow ${code}</code>
+            <p>Without Docker, in the <code>remote</code> folder:</p>
             <code class="command">node dist/main.js allow ${code}</code>
-            <a class="next" href="${c.req.path}">Then load this page again</a>
+            <h2>2. Continue within 10 minutes</h2>
+            <a class="next" href="${c.req.path}">I ran the command</a>
+            <p>The next page asks for your password.</p>
           </div>`,
       );
     };

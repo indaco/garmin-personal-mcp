@@ -11,10 +11,10 @@ Each call from an assistant stops first at a gate on your machine. The gate exam
 Then delete the architecture.* files in this folder. -->
 
 - The green arrows show the path of a question.
-- The dashed red arrows show the sign-in and the token check.
+- The dashed red arrows show the sign-in and the token check. After the first app, each sign-in also needs a command that you run on the server.
 - The purple boxes are files on your disk.
 
-## You sign in one time
+## You sign in one time for each app
 
 1. The assistant calls the server without a token. The gate answers 401, and tells where the login is.
 2. The assistant opens the login in your browser. The login accepts only the apps on its list.

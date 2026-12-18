@@ -31,7 +31,7 @@ services:
       start_period: 10s
     restart: unless-stopped
   traefik:
-    image: traefik:v3
+    image: traefik:v3@sha256:1701c98c915dcfb1e7b38d2aac9b0ac9e0383c7f6fbc5a41bea5a8b5bef183ec
     command:
       - --entrypoints.web.address=:80
       - --entrypoints.web.http.redirections.entrypoint.to=websecure

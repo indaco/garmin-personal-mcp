@@ -307,9 +307,31 @@ it("gives nothing while new sign-ins are closed, also for the right password", a
   const { browser, path, answer } = await claude.openPage();
   expect(answer.status).toBe(403);
   expect(answer.headers["cache-control"]).toBe("no-store");
-  // a link from a stranger must not lead the owner to run the command
-  expect(answer.body.indexOf("Did you press Connect")).toBeLessThan(answer.body.indexOf(" allow "));
+  const text = answer.body.replace(/\s+/g, " ");
+  // the app, then the warning, then the steps: a link from a stranger must not lead to the command
+  const parts = [
+    "<h1>Allow this sign-in</h1>",
+    "<strong>claude.ai</strong> asks for access to your Garmin data.",
+    "Did you start this connection yourself, a moment ago?",
+    "1. Run this command on the machine of your server",
+    " allow ",
+    "2. Continue within 10 minutes",
+    "I ran the command</a>",
+    "The next page asks for your password.",
+  ].map((part) => text.indexOf(part));
+  expect(parts).not.toContain(-1);
+  expect(parts).toEqual(parts.toSorted((a, b) => a - b));
   expect(answer.body).not.toContain("<form");
+  const id = codeOn(answer.body);
+  const commands = [...answer.body.matchAll(/<code class="command">(.*?)<\/code>/g)];
+  expect(commands.map(([, command]) => command)).toEqual([
+    `docker compose exec garmin remote allow ${id}`,
+    `node dist/main.js allow ${id}`,
+  ]);
+  // the owner of a second app must not think that something is broken
+  expect(text).toContain(
+    "Only the first app, in the hour after <code>setup</code>, connects without this step.",
+  );
   const right = await browser.go("POST", path, { password });
   const wrong = await browser.go("POST", path, { password: "wrong" });
   expect([right.status, right.headers.location]).toEqual([403, undefined]);
@@ -330,6 +352,9 @@ it("lets in only the sign-in that the owner allowed, not a thief who waits with 
   const thief = await chatgpt.openPage();
   const owner = await claude.openPage();
   expect(codeOn(thief.answer.body)).not.toBe(codeOn(owner.answer.body));
+  // each page names its own app
+  expect(thief.answer.body).toContain("<strong>chatgpt.com</strong>");
+  expect(thief.answer.body).not.toContain("claude.ai");
   allowSignIn(dir, codeOn(owner.answer.body));
   expect((await thief.browser.go("GET", thief.path)).status).toBe(403);
   expect((await thief.browser.go("POST", thief.path, { password })).status).toBe(403);
@@ -605,6 +630,23 @@ it("limits the public pages, but not an app that has access", async () => {
   // an access token lasts an hour: without the refresh, the flood would stop the app then
   expect((await claude.refresh(refresh_token)).status).toBe(200);
   expect((await send(port, "GET", "/health")).body).toBe("ok");
+});
+
+// behind a proxy a limit is for everyone together: one for refused calls would let a stranger stop the apps
+it.each([
+  ["calls without a token", () => call(), 401],
+  ["calls with a bad token", () => call("guess"), 401],
+  ["renewals with a bad token", () => claude.refresh("guess"), 400],
+])("does not stop an app that has access during a flood of %s", async (_, bad, status) => {
+  const { access_token, refresh_token } = await claude.connect(password);
+  const seen = new Set<number>();
+  for (let i = 0; i < 301; i++) seen.add((await bad()).status);
+  // never 429: an app with an old token needs the 401 to know that it must renew
+  expect([...seen]).toEqual([status]);
+  expect((await call(access_token)).status).toBe(200);
+  const next = await claude.refresh(refresh_token);
+  expect(next.status).toBe(200);
+  expect((await call(next.access_token)).status).toBe(200);
 });
 
 it("refuses a large form", async () => {

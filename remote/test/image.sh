@@ -15,8 +15,17 @@ docker compose up -d --no-build --wait --wait-timeout 90 || fail "the server is 
 [ "$(curl -fs "$address/health")" = ok ] || fail "the server does not answer"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Host: image.test' "$address/mcp")
 [ "$status" = 401 ] || fail "a call without a token got $status"
-docker compose exec -T garmin node dist/main.js allow 0123abcd | grep -q '10 minutes' || fail "allow"
-docker compose exec -T garmin node dist/main.js clients | grep -q 'No app has access' || fail "clients"
+docker compose exec -T garmin remote allow 0123abcd | grep -q '10 minutes' || fail "allow"
+docker compose exec -T garmin remote clients | grep -q 'No app has access' || fail "clients"
+# the copy of guide/docker.md: the server must start with the files that come back
+docker compose stop >/dev/null 2>&1
+copy="$(mktemp)"
+docker run --rm --volumes-from "$(docker compose ps -aq garmin)" busybox:1@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 tar -cz -C /state . >"$copy" || fail "copy"
+docker compose down -v >/dev/null 2>&1
+docker compose create --no-build >/dev/null 2>&1 || fail "create"
+docker run --rm -i --volumes-from "$(docker compose ps -aq garmin)" busybox:1@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 tar -xz -C /state <"$copy" || fail "restore"
+rm "$copy"
+docker compose up -d --no-build --wait --wait-timeout 90 || fail "the server does not start with the copy"
 if docker compose exec -T garmin sh -c id >/dev/null 2>&1; then fail "the image has a shell"; fi
 user=$(docker compose exec -T garmin node -p 'process.getuid()')
 [ "$user" = 1000 ] || fail "the server runs as user $user"

@@ -39,3 +39,29 @@ updates:
         patterns:
           - "*"
     open-pull-requests-limit: 3
+
+  - package-ecosystem: "docker"
+    directory: "/remote"
+    schedule:
+      interval: "weekly"
+    # a new release waits a week, so a compromised one is found and pulled first
+    cooldown:
+      default-days: 7
+    labels:
+      - "deps"
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: "docker-compose"
+    directory: "/remote"
+    schedule:
+      interval: "weekly"
+    # a new release waits a week, so a compromised one is found and pulled first
+    cooldown:
+      default-days: 7
+    labels:
+      - "deps"
+    commit-message:
+      prefix: "chore"
+    open-pull-requests-limit: 3

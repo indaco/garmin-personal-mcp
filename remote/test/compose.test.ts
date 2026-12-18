@@ -4,8 +4,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
-const read = (proxy: string) =>
-  readFileSync(new URL(`../compose.${proxy}.yaml`, import.meta.url), "utf8");
+const text = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
+const read = (proxy: string) => text(`compose.${proxy}.yaml`);
 
 /** The lines of a service, without comments: from `  <name>:` up to the next name at that level or above. */
 function service(file: string, name: string): string {
@@ -47,6 +47,28 @@ describe("the health check", () => {
     });
     expect(await ended).toBe(code);
     server.close();
+  });
+});
+
+describe("the images of other people", () => {
+  const pinned = /^[\w./-]+:[\w.-]+@sha256:[0-9a-f]{64}$/;
+
+  // a tag can move to a changed image, and these images can read the login and the health data
+  it.each([
+    ["Dockerfile", /^FROM (?:--\S+ )?(\S+)/gm, 2],
+    ["compose.caddy.yaml", /^ +image: (?!garmin-personal-mcp-remote$)(\S+)/gm, 1],
+    ["compose.traefik.yaml", /^ +image: (?!garmin-personal-mcp-remote$)(\S+)/gm, 1],
+    ["guide/docker.md", /(\S+) tar -/g, 2],
+    ["test/image.sh", /(\S+) tar -/g, 2],
+  ])("%s names each one by its content", (name, pattern, count) => {
+    const images = [...text(name).matchAll(pattern)].map((m) => m[1]);
+    expect(images).toHaveLength(count);
+    for (const image of images) expect(image).toMatch(pinned);
+  });
+
+  it("are the same in the guide and in the test of the copy", () => {
+    const image = / (\S+) tar -/;
+    expect(text("guide/docker.md").match(image)?.[1]).toBe(text("test/image.sh").match(image)?.[1]);
   });
 });
 

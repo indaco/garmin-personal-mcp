@@ -28,11 +28,14 @@ then used it in the mobile app. The names of the buttons come from the
 ## 2. Sign in
 
 1. Click **Connect** on the connector. The sign-in page of your server opens.
-2. Make sure that the page shows `claude.ai` two times: as the app, and as the address you go back to.
-   If it shows a different name, close the page.
-3. Enter the password. Click **Give access**.
+2. If the page shows **Allow this sign-in**, make sure that it names `claude.ai`. Run the command of the page on your server. Then click **I ran the command**.
+3. The page now asks for the password. Make sure that it shows `claude.ai` two times: as the app, and as the address you go back to.
+   If a page shows a different name, close it.
+4. Enter the password. Click **Give access**.
 
-If the page shows **New sign-ins are closed**, run the command of the page on your server. Then load the page again. A sign-in ends 10 minutes after you click **Connect**: if it ended, click **Connect** again. This occurs when `setup` ran more than one hour ago, or when a different app signed in after it.
+Is a different app connected already? Use the same password, and follow [Connect a second assistant](second-assistant.md).
+
+The page **Allow this sign-in** comes when `setup` ran more than one hour ago, or when a different app signed in after it. A sign-in ends 10 minutes after you click **Connect**: if it ended, click **Connect** again.
 
 ## 3. Do a test on the web
 

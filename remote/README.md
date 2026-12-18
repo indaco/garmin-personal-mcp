@@ -3,7 +3,7 @@
   garmin-personal-mcp-remote
 </h1>
 
-<p align="center"><b>Ask Claude about your Garmin training from the web and your phone, with a server that you run yourself.</b></p>
+<p align="center"><b>Ask Claude or ChatGPT about your Garmin training on the web, or Claude on your phone, with a server that you run yourself.</b></p>
 
 <p align="center">
   <b><a href="#quick-start">Quick start</a></b> &middot;
@@ -22,7 +22,7 @@
 
 [garmin-personal-mcp](../README.md) runs on your computer, and only the apps on that computer can use it.
 This server makes the same Garmin data available to assistants on the internet, such as Claude on the
-web and in the mobile app. You run it on your own computer, a home server or a VPS.
+web and in the mobile app, and ChatGPT on the web. You run it on your own computer, a home server or a VPS.
 
 - **Yours**: one server for one person. There is no shared server, and the project does not get your
   data.
@@ -58,19 +58,19 @@ You need Node.js 24 or later, pnpm, Docker, and a
 
 1. [Open a public address](guide/tailscale-funnel.md) with Tailscale Funnel. You do not need a domain.
 2. [Start the server](guide/docker.md) with Docker, or [without Docker](guide/native.md) on Linux or macOS.
-3. [Connect Claude](guide/connect-claude.md) in the next hour, and type the password that the server gave you.
+3. Connect [Claude](guide/connect-claude.md) or [ChatGPT](guide/connect-chatgpt.md) in the next hour, and type the password that the server gave you.
 
-You can connect more than one app to the same server, for example Claude and ChatGPT. Use the same password for each app. Each app gets its own access, and you can end it without the others.
+You can connect more than one app to the same server, for example Claude and ChatGPT. Use the same password for each app, and follow [Connect a second assistant](guide/second-assistant.md). Each app gets its own access, and you can end it without the others.
 
 To run the server all the time, first read [where to run it](guide/hosting.md).
 
 ## Status
 
-| Assistant                     | Status                                                                                                                                        |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Claude, web and mobile app    | Tested                                                                                                                                        |
-| ChatGPT, web                  | Not tested. OpenAI lists custom MCP servers only for the Business, Enterprise and Edu plans: see the [guide](guide/connect-chatgpt.md#limits) |
-| Claude Code and other clients | Refused by default, not tested                                                                                                                |
+| Assistant                     | Status                                                                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Claude, web and mobile app    | Tested                                                                                                                        |
+| ChatGPT, web                  | Tested on a Free plan. OpenAI lists custom MCP servers only for other plans: see the [guide](guide/connect-chatgpt.md#limits) |
+| Claude Code and other clients | Refused by default, not tested                                                                                                |
 
 ## Good to know
 

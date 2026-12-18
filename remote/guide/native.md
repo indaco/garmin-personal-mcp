@@ -46,7 +46,7 @@ Open `https://<machine>.<tailnet>.ts.net/health` in a browser. The page must sho
 
 ## 4. Connect an assistant
 
-Connect [Claude](connect-claude.md) or [ChatGPT](connect-chatgpt.md). Do the sign-in test. Then go to step 5.
+Connect [Claude](connect-claude.md) or [ChatGPT](connect-chatgpt.md). Do the sign-in test. To add the other one later, follow [Connect a second assistant](second-assistant.md). Then go to step 5.
 
 ## 5. Use your Garmin key
 
@@ -71,7 +71,7 @@ The server now reads the key of your local server, `~/.config/garmin-mcp/api-key
 | List or put back a dashboard copy                | `node dist/main.js restore [<time>]` |
 | Make a new password                              | `node dist/main.js setup --force`    |
 
-A new password operates immediately, and ends the access of all apps.
+A new password operates immediately, and ends the access of all apps. Then stop the server and start it again: `setup --force` also makes new keys for the sign-in, and the server reads them only at its start.
 
 New sign-ins are closed by default. An app that has access continues to operate. When you connect an app, its sign-in page shows the `allow` command with a code. Run it only if you started the connection yourself. It lets in only that sign-in. A sign-in ends 10 minutes after you start the connection.
 
@@ -87,6 +87,46 @@ Set these environment variables before you start the server. `doctor` and `resto
 | `GARMIN_REMOTE_STATE_DIR` | The folder of the login and the data. The default is `~/.config/garmin-mcp-remote`. |
 | `GARMIN_REMOTE_CLIENTS`   | The client documents of more apps, with a comma between them.                       |
 | `TZ`                      | The time zone of the days, such as `Europe/Rome`. The default is the system zone.   |
+
+## Update the server
+
+1. Push Ctrl+C in the terminal of the server.
+2. Run these commands from the root of the repository, with the [settings](#settings) of the server:
+
+   ```bash
+   git pull
+   pnpm install
+   pnpm build
+   cd remote
+   pnpm build
+   pnpm start
+   ```
+
+The password, the access of the apps and the Garmin data do not change.
+
+## Keep a copy of the server data
+
+The folder `~/.config/garmin-mcp-remote` holds the password, the access of the apps, the dashboard and the downloaded Garmin data. If you set `GARMIN_REMOTE_STATE_DIR` or `GARMIN_DATA_DIR`, copy those folders.
+
+Stop the server. Then make the copy:
+
+```bash
+(umask 077; tar -czf ~/garmin-remote-backup.tar.gz.new -C ~/.config garmin-mcp-remote && mv -f ~/garmin-remote-backup.tar.gz.new ~/garmin-remote-backup.tar.gz)
+```
+
+The command puts the new copy in the place of the old one only if it is complete. Only your user can read the copy. It is not encrypted, and it contains your health data: keep it in a safe location.
+
+To put the copy back, stop the server. The first command keeps the current folder under a different name:
+
+```bash
+mv ~/.config/garmin-mcp-remote ~/.config/garmin-mcp-remote-old
+tar -xzf ~/garmin-remote-backup.tar.gz -C ~/.config
+```
+
+Start the server again. The password and the access are then those of the day of the copy:
+
+- An app that you removed after that day can have access again. Run `clients`, and end each access that you do not want.
+- An app that used the server after that day can ask you to connect it again.
 
 ## Stop the server
 

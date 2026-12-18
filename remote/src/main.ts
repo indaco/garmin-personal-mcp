@@ -20,6 +20,7 @@ import {
 import { Store } from "./store.ts";
 
 const HELP = `Usage: node dist/main.js <command>
+       remote <command>           in the Docker container
 
   setup [--force]       make the login password (shown one time), and allow one sign-in in 1 hour
   serve                 start the server
@@ -119,7 +120,9 @@ try {
     const code = (arg ?? "").toLowerCase();
     if (!/^[0-9a-f]{8}$/.test(code)) throw new Error("Give the code that the sign-in page shows");
     allowSignIn(dir, code);
-    console.log(`This sign-in is allowed, for at most ${WINDOW} minutes. Load its page again now.`);
+    console.log(
+      `This sign-in is allowed, for at most ${WINDOW} minutes. Go back to its page and continue.`,
+    );
   } else if (command === "clients") {
     const list = withStore((s) => s.access());
     if (list.length === 0) console.log("No app has access.");
