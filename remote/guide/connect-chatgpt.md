@@ -1,7 +1,7 @@
-# Connect ChatGPT on the web
+# Connect ChatGPT
 
 Status: tested with Docker and Tailscale Funnel. We connected ChatGPT on the web, on a Free plan, on
-18 December 2026. Read the [limits](#limits) first.
+18 December 2026. The server then also worked in the mobile app. Read the [limits](#limits) first.
 
 The steps come from the
 [OpenAI help center](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt)
@@ -10,7 +10,7 @@ on 16 December 2026.
 ## Limits
 
 - OpenAI lists custom MCP servers only for the Business, Enterprise and Edu plans. Our test was on a Free plan, and the connection worked. We did not test the other plans, and OpenAI can change this.
-- Custom MCP servers operate only on the web, not in the mobile app.
+- Add the server on the web. The OpenAI help center names only ChatGPT on the web, but in our test the mobile app could use the server too.
 - In a Business workspace, only an administrator or an owner can add a server.
 
 ## Before you start
@@ -45,3 +45,9 @@ The page **Allow this sign-in** comes when `setup` ran more than one hour ago, o
 1. Start a new chat.
 2. Type `@`, and select `Garmin Personal (remote)`.
 3. Send the messages of the table in [Connect Claude](connect-claude.md#3-do-a-test-on-the-web).
+
+## 4. Do a test on your phone
+
+1. Open the ChatGPT app. Use the same account.
+2. Start a new chat.
+3. Ask ChatGPT to use `Garmin Personal (remote)`, with the same messages.
