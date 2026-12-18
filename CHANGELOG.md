@@ -4,6 +4,81 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The changelog is generated and managed by [sley](https://github.com/indaco/sley).
 
+## v0.19.0 - 2026-12-18
+
+![A runner goes from a laptop to a phone: it lived on your desk, now it goes out with you](https://raw.githubusercontent.com/indaco/garmin-personal-mcp/v0.19.0/assets/remote-cover.png)
+
+### Highlights
+
+You can now use your Garmin data on your phone and on the web, with a server that you run yourself. This release also corrects values on the dashboard and protects your pages and personal details better.
+
+- **Take it with you (preview).** Run your own [remote server](https://github.com/indaco/garmin-personal-mcp/blob/main/remote/README.md), and ask about your training in Claude and ChatGPT, on the web and in the mobile app. It has its own login, and your Garmin API key stays on your server.
+- **See the correct values.** The HRV and volume averages start correctly, an older HRV value shows its date, and the year card shows the exact time of your longest session.
+- **Keep your work.** In Claude Code and the MCP Inspector, the assistant asks before it saves a page with its own code, or deletes a widget that only your page has. A dashboard update cannot overwrite a year card.
+- **Share less with your assistant.** Tool results do not include your name, email address, phone number, birth date or device serial numbers.
+
+#### Upgrading
+
+If your client configuration has `@latest`, restart the client to get this release:
+
+- Claude Code: start a new session.
+- Claude Desktop: quit the client, then start it again.
+
+If the configuration has a fixed version after the package name, the client keeps that version. Change the version to `@latest`, then restart the client.
+
+On Windows, a dashboard page on a network path (`\\server\share\...`) is now refused, unless the data folder is there too. Use a mapped drive letter for the page and its schedule.
+
+A release can add functions to the dashboard and correct problems in it. These changes also apply to your existing pages. To get them, update the page. Use the `/mcp__garmin-personal__training-dashboard-update` prompt or this command:
+
+```bash
+npx -y @indaco/garmin-personal-mcp@latest refresh
+```
+
+This command updates `garmin-dashboard.html` and removes its coach notes. The prompt writes new notes. For another page, add its file name to the command. A scheduled refresh does the same update.
+
+The update keeps your layout, custom widgets, languages and page settings. For more data, see [Update the page code after a release](https://github.com/indaco/garmin-personal-mcp/blob/main/guide/dashboard.md#update-the-page-code-after-a-release).
+
+If you are new to garmin-personal-mcp, see the [quick start](https://github.com/indaco/garmin-personal-mcp#quick-start).
+
+---
+
+### 🚀 Enhancements
+
+- **remote:** log the tool calls, without personal data ([f12b9c2](https://github.com/indaco/garmin-personal-mcp/commit/f12b9c2)) ([#362](https://github.com/indaco/garmin-personal-mcp/pull/362))
+- **remote:** list the last sign-ins with the activity command ([f46084f](https://github.com/indaco/garmin-personal-mcp/commit/f46084f)) ([#359](https://github.com/indaco/garmin-personal-mcp/pull/359))
+- **remote:** add a short command, a clear sign-in page and a complete guide ([0a970f1](https://github.com/indaco/garmin-personal-mcp/commit/0a970f1)) ([#358](https://github.com/indaco/garmin-personal-mcp/pull/358))
+- **remote:** add the restore and doctor commands ([44de01c](https://github.com/indaco/garmin-personal-mcp/commit/44de01c)) ([#354](https://github.com/indaco/garmin-personal-mcp/pull/354))
+- **remote:** add a self-hosted remote server with a login ([6b7043e](https://github.com/indaco/garmin-personal-mcp/commit/6b7043e)) ([#349](https://github.com/indaco/garmin-personal-mcp/pull/349))
+- **cli:** dim what is right in the doctor output ([72e597f](https://github.com/indaco/garmin-personal-mcp/commit/72e597f)) ([#360](https://github.com/indaco/garmin-personal-mcp/pull/360))
+
+### 🩹 Fixes
+
+- **remote:** clear errors, and limits on the calls at the same time ([ef74181](https://github.com/indaco/garmin-personal-mcp/commit/ef74181)) ([#365](https://github.com/indaco/garmin-personal-mcp/pull/365))
+- **year:** say how to get missing HRV and resting HR ([53b839f](https://github.com/indaco/garmin-personal-mcp/commit/53b839f)) ([#356](https://github.com/indaco/garmin-personal-mcp/pull/356))
+- **page:** correct values on the dashboard and the year card ([1e36bfe](https://github.com/indaco/garmin-personal-mcp/commit/1e36bfe)) ([#353](https://github.com/indaco/garmin-personal-mcp/pull/353))
+- **dashboard:** protect page-only widgets and year cards ([fa9fd59](https://github.com/indaco/garmin-personal-mcp/commit/fa9fd59)) ([#351](https://github.com/indaco/garmin-personal-mcp/pull/351))
+- ask before saving page code, hide profile data, harden Windows ([5d012ae](https://github.com/indaco/garmin-personal-mcp/commit/5d012ae)) ([#350](https://github.com/indaco/garmin-personal-mcp/pull/350))
+
+### 📖 Documentation
+
+- **site:** add a section about the remote server ([d057dd5](https://github.com/indaco/garmin-personal-mcp/commit/d057dd5)) ([#361](https://github.com/indaco/garmin-personal-mcp/pull/361))
+
+### 🏡 Chores
+
+- update deps ([cdad708](https://github.com/indaco/garmin-personal-mcp/commit/cdad708)) ([#364](https://github.com/indaco/garmin-personal-mcp/pull/364))
+- **release:** bump dev deps ([38d4872](https://github.com/indaco/garmin-personal-mcp/commit/38d4872)) ([#348](https://github.com/indaco/garmin-personal-mcp/pull/348))
+
+### 🤖 CI
+
+- scan the Docker image on a release PR and before its publication ([3fce93d](https://github.com/indaco/garmin-personal-mcp/commit/3fce93d)) ([#366](https://github.com/indaco/garmin-personal-mcp/pull/366))
+- rerun the macOS job when GitHub had no runner for it ([f267243](https://github.com/indaco/garmin-personal-mcp/commit/f267243)) ([#357](https://github.com/indaco/garmin-personal-mcp/pull/357))
+- stop failures that the change did not cause ([29d55f5](https://github.com/indaco/garmin-personal-mcp/commit/29d55f5)) ([#352](https://github.com/indaco/garmin-personal-mcp/pull/352))
+
+### ❤️ Contributors
+
+- [@indaco](https://github.com/indaco)
+- [@Madsn](https://github.com/Madsn)
+
 ## v0.18.1 - 2026-12-11
 
 ### Highlights
