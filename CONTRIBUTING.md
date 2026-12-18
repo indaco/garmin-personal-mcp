@@ -282,15 +282,16 @@ catalogue has every key and every placeholder of English.
 Release from an up-to-date `main` with a clean tree.
 
 1. Run `pnpm lint && pnpm test`.
-2. Run `sley bump auto && sley changelog merge`. In `.changes/<TAG>.md`, write the
-   [highlights](#highlights) and paste the [upgrade text](#upgrade-text) below them, above the first
-   changelog heading. A test fails without them.
-3. Branch protection blocks a push to `main`, so open a PR. Create a branch, commit `.version`,
-   `package.json`, `CHANGELOG.md` and `.changes/` as `chore(release): vX.Y.Z`, push it and open
-   the PR with the same title: the squash merge uses the title as the commit message.
-4. After the merge, switch to `main` and pull. The tag must point to the release commit on `main`.
-5. Run `sley tag create --push`.
-6. After the Release run is green, deploy the website. No workflow does this, and the What's new
+2. Branch protection blocks a push to `main`, so make a branch `chore/release-vX.Y.Z`.
+3. Run `sley bump auto`. In `.changes/<TAG>.md`, write the [highlights](#highlights) and paste the
+   [upgrade text](#upgrade-text) below them, above the first changelog heading. A test fails without
+   them. Then run `sley changelog merge`, which copies the file into `CHANGELOG.md`.
+4. Commit `.version`, `package.json`, `CHANGELOG.md` and `.changes/` as `chore(release): vX.Y.Z`,
+   push the branch and open the PR with the same title: the squash merge uses the title as the commit
+   message.
+5. After the merge, switch to `main` and pull. The tag must point to the release commit on `main`.
+6. Run `sley tag create --push`.
+7. After the Release run is green, deploy the website. No workflow does this, and the What's new
    page shows only the releases of the last deploy.
 
 After the first release with a Docker image:
