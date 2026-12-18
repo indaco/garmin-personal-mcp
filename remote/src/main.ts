@@ -24,9 +24,9 @@ const HELP = `Usage: node dist/main.js <command>
   setup [--force]       make the login password (shown one time), and allow one sign-in in 1 hour
   serve                 start the server
   allow <code>          allow one sign-in for 10 minutes; its page shows the code
-  clients               list the apps that have access
+  clients               list the apps that have access, and when it ends
   revoke <id>|--all     end the access of one app or of all
-  doctor                test the login, the address, the key and the folders
+  doctor                test the login, the address, the key, the folders and the access
   restore [<time>]      list the copies of the dashboard, or put one back
 
 Environment:

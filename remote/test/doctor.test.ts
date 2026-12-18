@@ -8,10 +8,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { publicOrigin } from "../src/app.ts";
 import { doctor, type DoctorInput } from "../src/doctor.ts";
 import { readSecrets, setup } from "../src/state.ts";
+import { Store } from "../src/store.ts";
 
 vi.mock("node:fs", { spy: true });
 
@@ -62,7 +63,106 @@ it("passes when everything is right", async () => {
     `ok      data folder: ${join(root, "data")} can be written`,
   ]);
   expect(lines[6]).toMatch(/^ok {6}time zone: the day is \d{4}-\d\d-\d\d/);
-  expect(lines.at(-1)).toBe("All checks passed.");
+  expect(lines.slice(7)).toEqual(["ok      access: no apps have access", "All checks passed."]);
+});
+
+/** Sign-ins as [app, seconds until the end]. */
+async function signIns(...list: [string, number][]) {
+  const store = new Store(dir);
+  for (const [i, [clientId, seconds]] of list.entries()) {
+    const grantId = `grant-${i}`;
+    await store.adapter("Grant").upsert(grantId, { clientId }, 180 * DAY);
+    await store.adapter("RefreshToken").upsert(`${grantId}-token`, { grantId }, seconds);
+  }
+  store.close();
+}
+const DAY = 24 * 60 * 60;
+const CLAUDE = "https://claude.ai/app";
+const CHATGPT = "https://chatgpt.com/app";
+const endsOn = (app: string, date: string) =>
+  `${app} ends on ${date}: after that, connect it again`;
+
+describe("the access of the apps", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-16T12:00:00Z") });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each<[string, [string, number][], string]>([
+    ["one app", [[CLAUDE, 30 * DAY]], "1 app has access"],
+    [
+      "two apps",
+      [
+        [CLAUDE, 30 * DAY],
+        [CHATGPT, 20 * DAY],
+      ],
+      "2 apps have access",
+    ],
+    ["an app 1 second before the notice", [[CLAUDE, 14 * DAY + 1]], "1 app has access"],
+    [
+      "an app that ends in 14 days",
+      [[CLAUDE, 14 * DAY]],
+      `1 app has access; ${endsOn(CLAUDE, "2026-12-30")}`,
+    ],
+    [
+      "two apps that end soon",
+      [
+        [CLAUDE, DAY],
+        [CHATGPT, 2 * DAY],
+      ],
+      `2 apps have access; ${endsOn(CLAUDE, "2026-12-17")}; ${endsOn(CHATGPT, "2026-12-18")}`,
+    ],
+    [
+      "the app that ends first in the first place",
+      [
+        [CLAUDE, 2 * DAY],
+        [CHATGPT, DAY],
+      ],
+      `2 apps have access; ${endsOn(CHATGPT, "2026-12-17")}; ${endsOn(CLAUDE, "2026-12-18")}`,
+    ],
+    [
+      "an app that was connected again after",
+      [
+        [CLAUDE, DAY],
+        [CLAUDE, 30 * DAY],
+      ],
+      "1 app has access",
+    ],
+    [
+      "an app that was connected again before",
+      [
+        [CLAUDE, 30 * DAY],
+        [CLAUDE, DAY],
+      ],
+      "1 app has access",
+    ],
+  ])("shows %s, and never fails on it", async (_, list, text) => {
+    await signIns(...list);
+    const { lines, code } = await run();
+    expect(line(lines, "access")).toBe(`ok      access: ${text}`);
+    expect(code).toBe(0);
+  });
+
+  it("does not count an app that ended, also while its sign-in is in the file", async () => {
+    await signIns([CLAUDE, DAY]);
+    vi.setSystemTime(Date.now() + DAY * 1000);
+    expect(line((await run()).lines, "access")).toBe("ok      access: no apps have access");
+  });
+
+  it.each([
+    ["is damaged", (file: string) => writeFileSync(file, BODY_SECRET.repeat(100))],
+    ["is a folder", (file: string) => mkdirSync(file)],
+    ["has no table", (file: string) => writeFileSync(file, "")],
+  ])("fails with a fixed text when the file %s", async (_, damage) => {
+    damage(join(dir, "access.db"));
+    const { lines, code } = await run();
+    expect(line(lines, "access")).toBe(
+      "failed  access: access.db cannot be read: correct its rights, or put a copy of the state folder back",
+    );
+    expect(code).toBe(1);
+  });
 });
 
 it("shows the time zone, and a TZ that is not a name, and never fails on it", async () => {
@@ -316,6 +416,8 @@ it.skipIf(NOT_ROOT)("fails with the reason for a folder that this user cannot us
 });
 
 it("changes nothing", async () => {
+  await signIns([CLAUDE, DAY]);
+  const access = readFileSync(join(dir, "access.db"));
   const { readdirSync } = await import("node:fs");
   const snapshot = () =>
     readdirSync(root, { recursive: true, encoding: "utf8" })
@@ -326,11 +428,15 @@ it("changes nothing", async () => {
   await run({ dataDir: join(root, "not-yet", "data") });
   expect(snapshot()).toEqual(before);
   expect(readFileSync(join(dir, "secrets.json"), "utf8")).toBe(secrets);
+  expect(readFileSync(join(dir, "access.db"))).toEqual(access);
 });
 
 it("prints no password, hash, key of secrets.json or answer, also when everything fails", async () => {
   const secrets = readSecrets(dir);
+  await signIns([CLAUDE, DAY]);
+  const { id } = new Store(dir).access()[0];
   const secret = [
+    id, // the hash of the sign-in
     password,
     secrets.passwordHash,
     ...secrets.cookieKeys,

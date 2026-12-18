@@ -82,7 +82,7 @@ To run the server all the time, first read [where to run it](guide/hosting.md).
   [Encrypt the disk](guide/hosting.md#rules-for-each-location) of the machine.
 - **Garmin limit**: the server makes at most 100 calls to Garmin in a minute. If a first download stops
   there, ask again after a minute.
-- **Sign in again**: access ends after 180 days, or after 30 days without use. Then connect again, and run the command that the sign-in page shows.
+- **Sign in again**: access ends after 180 days, or after 30 days without use. Then connect again, and run the command that the sign-in page shows. `clients` shows when each access ends, and `doctor` names an app in its last 14 days.
 - **Many requests from strangers** can stop new sign-ins while they last. An app that has access
   continues.
 

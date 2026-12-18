@@ -1,9 +1,16 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { Store } from "../src/store.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readAccess, Store } from "../src/store.ts";
 
 const CLIENT = "https://claude.ai/oauth/mcp-oauth-client-metadata";
 let dir = "";
@@ -114,6 +121,7 @@ it("lists who has access, when it began and when it was last renewed", async () 
       client: CLIENT,
       since: "2026-12-16T12:00:00.000Z",
       lastUsed: "2026-12-16T12:01:30.000Z",
+      ends: "2026-12-16T12:16:40.000Z",
     },
   ]);
   vi.advanceTimersByTime(1000_000);
@@ -122,7 +130,70 @@ it("lists who has access, when it began and when it was last renewed", async () 
 
 it("shows n/a for what a sign-in does not say", async () => {
   await store.adapter("Grant").upsert("g", {}, 60);
-  expect(store.access()[0]).toMatchObject({ client: "n/a", since: "n/a", lastUsed: "n/a" });
+  expect(store.access()[0]).toMatchObject({
+    client: "n/a",
+    since: "n/a",
+    lastUsed: "n/a",
+    ends: "n/a",
+  });
+});
+
+const add = async (model: string, id: string, seconds?: number) =>
+  store.adapter(model).upsert(id, { grantId: "g", iat: iat() }, seconds as number);
+const ends = () => store.access().map((a) => a.ends);
+
+describe("the end of an access", () => {
+  it.each([
+    ["the sign-in, when a token lasts longer", 60, 90, "12:01:00"],
+    ["the token, when the sign-in lasts longer", 90, 60, "12:01:00"],
+    ["the token, when the sign-in has no end", undefined, 60, "12:01:00"],
+  ])("is the end of %s", async (_, grant, token, time) => {
+    await add("Grant", "g", grant);
+    await add("RefreshToken", "r", token);
+    expect(ends()).toEqual([`2026-12-16T${time}.000Z`]);
+  });
+
+  it("moves when the app gets a new token", async () => {
+    await add("Grant", "g", 1000);
+    await add("RefreshToken", "r1", 60);
+    vi.advanceTimersByTime(30_000);
+    await store.adapter("RefreshToken").consume("r1");
+    await add("RefreshToken", "r2", 60);
+    expect(ends()).toEqual(["2026-12-16T12:01:30.000Z"]);
+  });
+
+  it("does not count a token that was used: it cannot make a new one", async () => {
+    await add("Grant", "g", 1000);
+    await add("AccessToken", "a", 10);
+    await add("RefreshToken", "r", 60);
+    await store.adapter("RefreshToken").consume("r");
+    expect(ends()).toEqual(["2026-12-16T12:00:10.000Z"]);
+  });
+});
+
+describe("the access for a reader that changes nothing", () => {
+  it("is the same as that of the server, also while the server runs", async () => {
+    await signIn("one");
+    const before = readFileSync(join(dir, "access.db"));
+    expect(readAccess(dir)).toEqual(store.access());
+    expect(readAccess(dir)).toHaveLength(1);
+    expect(readFileSync(join(dir, "access.db"))).toEqual(before);
+  });
+
+  it("is empty with no file, and makes none", () => {
+    const empty = mkdtempSync(join(tmpdir(), "store-"));
+    expect(readAccess(empty)).toEqual([]);
+    expect(readdirSync(empty)).toEqual([]);
+  });
+
+  it("does not repair the file: after a crash, only the server does", () => {
+    const journal = join(dir, "access.db-journal");
+    writeFileSync(journal, "x".repeat(1000));
+    expect(() => readAccess(dir)).toThrow("readonly");
+    expect(readFileSync(journal, "utf8")).toHaveLength(1000);
+    store.access();
+    expect(existsSync(journal)).toBe(false);
+  });
 });
 
 it("revokes one sign-in with its tokens, or all", async () => {

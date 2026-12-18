@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync } from "node:fs";
+import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Adapter, AdapterPayload } from "oidc-provider";
@@ -15,6 +15,7 @@ export interface Access {
   client: string;
   since: string;
   lastUsed: string;
+  ends: string;
 }
 
 /** A stored item that has not expired. `id` is the plain id, which the file does not have. */
@@ -37,6 +38,40 @@ function open(path: string): DatabaseSync {
       PRIMARY KEY (model, id)) STRICT;
     CREATE INDEX IF NOT EXISTS item_grant ON item (grantId);`);
   return db;
+}
+
+// An access ends with its sign-in or with its last token that the app did not use yet, the first of the two.
+function accessIn(db: DatabaseSync): Access[] {
+  const rows = db
+    .prepare(
+      `SELECT g.id, g.payload, max(json_extract(t.payload, '$.iat')) AS used,
+         min(ifnull(g.expires, 9e9), max(t.expires) FILTER (WHERE t.consumed IS NULL)) AS ends
+       FROM item g LEFT JOIN item t ON t.grantId = g.id AND t.model <> 'Grant'
+       WHERE g.model = 'Grant' AND (g.expires IS NULL OR g.expires > ?) GROUP BY g.id`,
+    )
+    .all(now());
+  return rows.map((r) => {
+    const p = JSON.parse(String(r.payload)) as AdapterPayload;
+    return {
+      id: String(r.id).slice(0, 8),
+      client: p.clientId ?? "n/a",
+      since: day(p.iat),
+      lastUsed: day(r.used),
+      ends: day(r.ends),
+    };
+  });
+}
+
+/** Who has access, for a reader that changes nothing: a `Store` makes the file and sets its rights. */
+export function readAccess(dir: string): Access[] {
+  const path = join(dir, "access.db");
+  if (!existsSync(path)) return [];
+  const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+  try {
+    return accessIn(db);
+  } finally {
+    db.close();
+  }
 }
 
 /** The storage of the login server. A token is found by its hash, so a copy of the file opens nothing. */
@@ -100,25 +135,7 @@ export class Store {
   };
 
   /** Who has access now: one line for each sign-in. */
-  access(): Access[] {
-    const rows = this.#file
-      .prepare(
-        `SELECT g.id, g.payload,
-           (SELECT max(json_extract(t.payload, '$.iat')) FROM item t
-             WHERE t.grantId = g.id AND t.model <> 'Grant') AS used
-         FROM item g WHERE g.model = 'Grant' AND (g.expires IS NULL OR g.expires > ?)`,
-      )
-      .all(now());
-    return rows.map((r) => {
-      const p = JSON.parse(String(r.payload)) as AdapterPayload;
-      return {
-        id: String(r.id).slice(0, 8),
-        client: p.clientId ?? "n/a",
-        since: day(p.iat),
-        lastUsed: day(r.used),
-      };
-    });
-  }
+  access = (): Access[] => accessIn(this.#file);
 
   /** Ends one sign-in (the id that `access` shows) or all. Returns how many it ended. */
   revoke(id: string): number {

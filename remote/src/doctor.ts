@@ -4,6 +4,7 @@ import { publicOrigin } from "./app.ts";
 import { readAtMost } from "./body.ts";
 import { clock } from "./clock.ts";
 import { readSecrets } from "./state.ts";
+import { readAccess } from "./store.ts";
 
 export interface DoctorInput {
   /** The folder of the login and the access. */
@@ -127,6 +128,34 @@ function folder(name: string, path: string, variable: string): Check {
   }
 }
 
+const NOTICE = 14 * 24 * 60 * 60 * 1000;
+
+/** How many apps have access, and which ones must soon connect again. */
+function access(dir: string): Check {
+  const name = "access";
+  try {
+    // an app that was connected again has two sign-ins: the last one counts
+    const apps = new Map<string, number>();
+    for (const { client, ends } of readAccess(dir)) {
+      const end = Date.parse(ends);
+      if (end > Math.max(Date.now(), apps.get(client) ?? 0)) apps.set(client, end);
+    }
+    const count = apps.size === 1 ? "1 app has" : `${apps.size || "no"} apps have`;
+    const soon = [...apps]
+      .filter(([, end]) => end - Date.now() <= NOTICE)
+      .toSorted(([, a], [, b]) => a - b)
+      .map(([client, end]) => {
+        const date = new Date(end).toISOString().slice(0, 10);
+        return `${client} ends on ${date}: after that, connect it again`;
+      });
+    return { ok: true, name, text: [`${count} access`, ...soon].join("; ") };
+  } catch {
+    const text =
+      "access.db cannot be read: correct its rights, or put a copy of the state folder back";
+    return { ok: false, name, text };
+  }
+}
+
 /** Runs every check, also when one fails. It changes nothing and throws nothing. */
 export async function doctor(input: DoctorInput): Promise<{ lines: string[]; code: number }> {
   const where = address(input.url);
@@ -138,6 +167,7 @@ export async function doctor(input: DoctorInput): Promise<{ lines: string[]; cod
     folder("state folder", input.dir, "GARMIN_REMOTE_STATE_DIR"),
     folder("data folder", input.dataDir, "GARMIN_DATA_DIR"),
     { ok: true, name: "time zone", text: clock(input.tz) },
+    access(input.dir),
   ];
   const lines = checks.map((c) => `${c.ok ? "ok    " : "failed"}  ${c.name}: ${c.text}`);
   const failed = checks.filter((c) => !c.ok).length;

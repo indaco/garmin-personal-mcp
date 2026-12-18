@@ -87,16 +87,16 @@ Delete this copy when you do not use the server any more.
 
 ## Commands
 
-| Task                              | Command                                                         |
-| --------------------------------- | --------------------------------------------------------------- |
-| Show the log                      | `docker compose logs -f`                                        |
-| Test the setup                    | `docker compose exec garmin node dist/main.js doctor`           |
-| Allow one sign-in                 | `docker compose exec garmin node dist/main.js allow <code>`     |
-| List the apps that have access    | `docker compose exec garmin node dist/main.js clients`          |
-| End the access of one app         | `docker compose exec garmin node dist/main.js revoke <id>`      |
-| End the access of all apps        | `docker compose exec garmin node dist/main.js revoke --all`     |
-| List or put back a dashboard copy | `docker compose exec garmin node dist/main.js restore [<time>]` |
-| Make a new password               | `docker compose run --rm garmin setup --force`                  |
+| Task                                             | Command                                                         |
+| ------------------------------------------------ | --------------------------------------------------------------- |
+| Show the log                                     | `docker compose logs -f`                                        |
+| Test the setup                                   | `docker compose exec garmin node dist/main.js doctor`           |
+| Allow one sign-in                                | `docker compose exec garmin node dist/main.js allow <code>`     |
+| List the apps that have access, and when it ends | `docker compose exec garmin node dist/main.js clients`          |
+| End the access of one app                        | `docker compose exec garmin node dist/main.js revoke <id>`      |
+| End the access of all apps                       | `docker compose exec garmin node dist/main.js revoke --all`     |
+| List or put back a dashboard copy                | `docker compose exec garmin node dist/main.js restore [<time>]` |
+| Make a new password                              | `docker compose run --rm garmin setup --force`                  |
 
 A new password operates immediately, and ends the access of all apps.
 
