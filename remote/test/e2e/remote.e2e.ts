@@ -447,6 +447,9 @@ it("lists the access and ends it from another terminal, while the server runs", 
   expect(cli("revoke", "nonsense")).toMatchObject({ status: 1 });
   expect(cli("revoke", "--all").stdout).toMatch(/Ended the access of \d+ app/);
   expect(cli("clients").stdout).toBe("No app has access.\n");
+  const activity = cli("activity").stdout;
+  expect(activity).toContain("access given");
+  expect(activity).toContain("access ended by the owner");
   const headers = { authorization: `Bearer ${access_token}` };
   expect((await send(port, "POST", "/mcp", "{}", headers)).status).toBe(401);
   expect((await chatgpt.refresh(refresh_token)).error).toBe("invalid_grant");
@@ -585,6 +588,16 @@ it("leaves no secret in the output or in a file, and changes nothing in Garmin",
   const writes = garminCalls.filter((c) => !c.startsWith("GET ") && !c.endsWith("/token"));
   expect(garminCalls.length).toBeGreaterThan(0);
   expect(writes).toEqual([]);
+});
+
+it("says that there is no activity, and needs a setup", () => {
+  const empty = mkdtempSync(join(tmpdir(), "activity-"));
+  const before = env;
+  env = { ...env, GARMIN_REMOTE_STATE_DIR: empty };
+  expect(cli("activity")).toMatchObject({ status: 1, stderr: expect.stringContaining("setup") });
+  cli("setup");
+  expect(cli("activity")).toMatchObject({ status: 0, stdout: "No activity yet.\n" });
+  env = before;
 });
 
 it("explains itself", () => {

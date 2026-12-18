@@ -66,12 +66,15 @@ The server now reads the key of your local server, `~/.config/garmin-mcp/api-key
 | Test the setup                                   | `node dist/main.js doctor`           |
 | Allow one sign-in                                | `node dist/main.js allow <code>`     |
 | List the apps that have access, and when it ends | `node dist/main.js clients`          |
+| List the last sign-ins and wrong passwords       | `node dist/main.js activity`         |
 | End the access of one app                        | `node dist/main.js revoke <id>`      |
 | End the access of all apps                       | `node dist/main.js revoke --all`     |
 | List or put back a dashboard copy                | `node dist/main.js restore [<time>]` |
 | Make a new password                              | `node dist/main.js setup --force`    |
 
 A new password operates immediately, and ends the access of all apps. Then stop the server and start it again: `setup --force` also makes new keys for the sign-in, and the server reads them only at its start.
+
+`activity` keeps the last 50 events of each kind, also after an update. The times are in UTC. A new connection usually shows "sign-in not allowed yet" first: that is normal when you started it yourself. If you did not, do not run the `allow` command. "A code or token came twice" can be a network error, or a copy in wrong hands: connect the app again. An access that ends by its time limit is not in the list.
 
 New sign-ins are closed by default. An app that has access continues to operate. When you connect an app, its sign-in page shows the `allow` command with a code. Run it only if you started the connection yourself. It lets in only that sign-in. A sign-in ends 10 minutes after you start the connection.
 

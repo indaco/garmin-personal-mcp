@@ -18,6 +18,24 @@ export interface Access {
   ends: string;
 }
 
+/** What `activity` shows. Each text is a kind with its own limit. */
+export type What =
+  | "access given"
+  | "wrong password"
+  | "sign-in not allowed yet"
+  | "access ended by the owner"
+  | "access ended by the app"
+  | "access ended: a code or token came twice";
+
+export interface Event {
+  when: string;
+  what: string;
+  app: string;
+}
+
+/** The events to keep of each kind: a stranger who causes many of one kind must not remove the others. */
+const EVENTS = 50;
+
 /** A stored item that has not expired. `id` is the plain id, which the file does not have. */
 function read(row: Record<string, unknown> | undefined, id?: string): AdapterPayload | undefined {
   if (!row || (row.expires !== null && Number(row.expires) <= now())) return undefined;
@@ -36,7 +54,8 @@ function open(path: string): DatabaseSync {
       model TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL,
       grantId TEXT, uid TEXT, expires INTEGER, consumed INTEGER,
       PRIMARY KEY (model, id)) STRICT;
-    CREATE INDEX IF NOT EXISTS item_grant ON item (grantId);`);
+    CREATE INDEX IF NOT EXISTS item_grant ON item (grantId);
+    CREATE TABLE IF NOT EXISTS event (at INTEGER NOT NULL, what TEXT NOT NULL, app TEXT NOT NULL) STRICT;`);
   return db;
 }
 
@@ -142,12 +161,39 @@ export class Store {
     const all = id === "--all";
     if (!all && !/^[0-9a-f]{8}$/.test(id)) throw new Error("Give an id from `clients`, or --all");
     const like = all ? "%" : `${id}%`;
-    const { n } = this.#file
-      .prepare("SELECT count(*) AS n FROM item WHERE model = 'Grant' AND grantId LIKE ?")
-      .get(like) as { n: number };
-    this.#file.prepare("DELETE FROM item WHERE grantId LIKE ?").run(like);
-    return n;
+    const ended = this.#file
+      .prepare("DELETE FROM item WHERE grantId LIKE ? RETURNING *")
+      .all(like)
+      .filter((row) => row.model === "Grant")
+      .map((row) => read(row))
+      .filter((grant) => grant !== undefined);
+    for (const grant of ended) this.record("access ended by the owner", grant.clientId);
+    return ended.length;
   }
+
+  /** Keeps an event for `activity`. It never fails: a full disk must not stop a sign-in or a revoke. */
+  record(what: What, app = "n/a"): void {
+    try {
+      this.#file
+        .prepare("INSERT INTO event (at, what, app) VALUES (?, ?, ?)")
+        .run(now(), what, app);
+      this.#file
+        .prepare(
+          `DELETE FROM event WHERE what = ?1 AND rowid NOT IN
+             (SELECT rowid FROM event WHERE what = ?1 ORDER BY rowid DESC LIMIT ${EVENTS})`,
+        )
+        .run(what);
+    } catch {
+      // the log has the same event
+    }
+  }
+
+  /** The last events of each kind, the newest at the end. */
+  activity = (): Event[] =>
+    this.#file
+      .prepare("SELECT at, what, app FROM event ORDER BY rowid")
+      .all()
+      .map((e) => ({ when: day(e.at), what: String(e.what), app: String(e.app) }));
 
   close(): void {
     this.#file.close();

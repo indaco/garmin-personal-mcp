@@ -94,6 +94,7 @@ Delete this copy when you do not use the server any more.
 | Test the setup                                   | `docker compose exec garmin remote doctor`           |
 | Allow one sign-in                                | `docker compose exec garmin remote allow <code>`     |
 | List the apps that have access, and when it ends | `docker compose exec garmin remote clients`          |
+| List the last sign-ins and wrong passwords       | `docker compose exec garmin remote activity`         |
 | End the access of one app                        | `docker compose exec garmin remote revoke <id>`      |
 | End the access of all apps                       | `docker compose exec garmin remote revoke --all`     |
 | List or put back a dashboard copy                | `docker compose exec garmin remote restore [<time>]` |
@@ -102,6 +103,8 @@ Delete this copy when you do not use the server any more.
 A new password operates immediately, and ends the access of all apps. Then start the server again with `docker compose restart`: `setup --force` also makes new keys for the sign-in, and the server reads them only at its start.
 
 Docker calls the server each minute, and `docker compose ps` shows `healthy` or `unhealthy`. Docker does not restart an unhealthy server: do it with `docker compose restart`.
+
+`activity` keeps the last 50 events of each kind, also after an update. The times are in UTC. A new connection usually shows "sign-in not allowed yet" first: that is normal when you started it yourself. If you did not, do not run the `allow` command. "A code or token came twice" can be a network error, or a copy in wrong hands: connect the app again. An access that ends by its time limit is not in the list.
 
 New sign-ins are closed by default. An app that has access continues to operate. When you connect an app, its sign-in page shows the `allow` command with a code. Run it only if you started the connection yourself. It lets in only that sign-in. A sign-in ends 10 minutes after you start the connection.
 

@@ -1,5 +1,5 @@
 // The login and the gate on a local port, with the real login library. Nothing leaves the machine.
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, statSync } from "node:fs";
 import type { Server } from "node:http";
 import { type AddressInfo, connect as connectTcp } from "node:net";
 import { tmpdir } from "node:os";
@@ -901,3 +901,77 @@ it.each(["http", "https"])(
     expect(await line(metadata)).toContain(`"token_endpoint":"${ISSUER}/token"`);
   },
 );
+
+const activity = () => store.activity().map((e) => [e.what, e.app]);
+
+it("keeps the steps of a sign-in for the owner, without a secret", async () => {
+  await startWithWindow();
+  closeSignIn(dir);
+  const { browser, path, answer } = await chatgpt.openPage();
+  allowSignIn(dir, codeOn(answer.body));
+  await browser.go("POST", path, { password: "my other password" });
+  await browser.follow(await browser.go("POST", path, { password }));
+  expect(activity()).toEqual([
+    ["sign-in not allowed yet", CHATGPT],
+    ["wrong password", CHATGPT],
+    ["access given", CHATGPT],
+  ]);
+  const text = JSON.stringify(store.activity());
+  expect(text).not.toContain(password);
+  expect(text).not.toContain("my other password");
+});
+
+it("keeps that a token came twice", async () => {
+  const { refresh_token } = await claude.connect(password);
+  await claude.refresh(refresh_token);
+  await claude.refresh(refresh_token);
+  const what = "access ended: a code or token came twice";
+  expect(activity()).toEqual([
+    ["access given", CLAUDE],
+    [what, CLAUDE],
+  ]);
+  expect(log).toHaveBeenCalledWith(`${what}: ${CLAUDE}`);
+});
+
+it.each(["refresh_token", "access_token"] as const)(
+  "keeps that the app ended its access with its %s, and lists the app no longer",
+  async (kind) => {
+    const tokens = await claude.connect(password);
+    const form = { token: tokens[kind], client_id: CLAUDE };
+    const r = await send(port, "POST", "/token/revocation", new URLSearchParams(form).toString(), {
+      "content-type": "application/x-www-form-urlencoded",
+    });
+    expect(r.status).toBe(200);
+    expect(activity().at(-1)).toEqual(["access ended by the app", CLAUDE]);
+    expect(store.access()).toEqual([]);
+    expect((await call(tokens.access_token)).status).toBe(401);
+    expect((await claude.refresh(tokens.refresh_token)).error).toBe("invalid_grant");
+  },
+);
+
+it("keeps nothing about an unknown app: a stranger writes that text", async () => {
+  await send(port, "GET", "/auth?client_id=https://evil.example/app");
+  expect(store.activity()).toEqual([]);
+});
+
+it("keeps the sign-ins through a flood of refused ones, in a small file", async () => {
+  await claude.connect(password);
+  await stop();
+  await start(realWindow);
+  const { browser, path } = await chatgpt.openPage();
+  const record = vi.spyOn(store, "record");
+  for (let i = 0; i < 120; i++) await browser.go("GET", path);
+  expect(record).toHaveBeenCalledTimes(59); // at most 60 writes a minute, with the one of openPage
+  expect(activity()[0]).toEqual(["access given", CLAUDE]);
+  expect(activity()).toHaveLength(51);
+  expect(statSync(join(dir, "access.db")).size).toBeLessThan(100_000);
+});
+
+it("signs in, and refuses a wrong password, when the activity cannot be written", async () => {
+  const file = new DatabaseSync(join(dir, "access.db"));
+  file.exec("DROP TABLE event");
+  file.close();
+  const { browser, path } = await claude.openPage();
+  expect((await browser.go("POST", path, { password: "wrong" })).status).toBe(401);
+  expect((await claude.connect(password)).status).toBe(200);
+});

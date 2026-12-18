@@ -147,7 +147,7 @@ the MCP server. It is a preview and is not published. It needs Node.js 24 or lat
 | `remote/src/page.ts`   | the look of the sign-in page, with the colours and the logo of the website                                    |
 | `remote/src/store.ts`  | who has access: one SQLite file, with hashes in place of tokens                                               |
 | `remote/src/state.ts`  | the password and the keys, made by `setup`, and the sign-in that can go on                                    |
-| `remote/src/main.ts`   | the commands: `setup`, `serve`, `allow`, `clients`, `revoke`, `doctor`, `restore`                             |
+| `remote/src/main.ts`   | the commands: `setup`, `serve`, `allow`, `clients`, `activity`, `revoke`, `doctor`, `restore`                 |
 | `remote/src/doctor.ts` | the checks of `doctor`, which change nothing                                                                  |
 | `remote/src/copies.ts` | the copies of the dashboard, and `restore`                                                                    |
 | `remote/test/`         | the unit tests, with the attacks on the login; `e2e/` runs the real commands, and `image.sh` the Docker image |

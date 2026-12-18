@@ -26,6 +26,7 @@ const HELP = `Usage: node dist/main.js <command>
   serve                 start the server
   allow <code>          allow one sign-in for 10 minutes; its page shows the code
   clients               list the apps that have access, and when it ends
+  activity              list the last sign-ins, wrong passwords and ends of access
   revoke <id>|--all     end the access of one app or of all
   doctor                test the login, the address, the key, the folders and the access
   restore [<time>]      list the copies of the dashboard, or put one back
@@ -126,6 +127,10 @@ try {
   } else if (command === "clients") {
     const list = withStore((s) => s.access());
     if (list.length === 0) console.log("No app has access.");
+    else console.table(list);
+  } else if (command === "activity") {
+    const list = withStore((s) => s.activity());
+    if (list.length === 0) console.log("No activity yet.");
     else console.table(list);
   } else if (command === "revoke") {
     const ended = withStore((s) => {

@@ -211,3 +211,79 @@ it("revokes one sign-in with its tokens, or all", async () => {
     expect(() => store.revoke(wrong)).toThrow("Give an id");
   }
 });
+
+const lines = () => store.activity().map((e) => `${e.what} ${e.app}`);
+
+describe("the activity", () => {
+  it("is empty at the start", () => {
+    expect(store.activity()).toEqual([]);
+  });
+
+  it("has the time, the event and the app, the newest at the end, also after a restart", () => {
+    store.record("wrong password", CLIENT);
+    vi.advanceTimersByTime(60_000);
+    store.record("access given");
+    store.close();
+    store = new Store(dir);
+    expect(store.activity()).toEqual([
+      { when: "2026-12-16T12:00:00.000Z", what: "wrong password", app: CLIENT },
+      { when: "2026-12-16T12:01:00.000Z", what: "access given", app: "n/a" },
+    ]);
+  });
+
+  it("keeps the last 50 of a kind, and a flood of one kind does not remove the others", () => {
+    store.record("access given", "first");
+    for (let i = 1; i <= 50; i++) store.record("sign-in not allowed yet", `${i}`);
+    expect(store.activity()).toHaveLength(51);
+    expect(lines()[1]).toBe("sign-in not allowed yet 1");
+    store.record("sign-in not allowed yet", "51");
+    expect(store.activity()).toHaveLength(51);
+    expect(lines()[0]).toBe("access given first");
+    expect(lines()[1]).toBe("sign-in not allowed yet 2");
+    expect(lines().at(-1)).toBe("sign-in not allowed yet 51");
+    // the next event of the rare kind must not remove the one from before the flood
+    store.record("access given", "second");
+    expect(lines().filter((l) => l.startsWith("access given"))).toEqual([
+      "access given first",
+      "access given second",
+    ]);
+  });
+
+  it("names each app whose access the owner ends, one time", async () => {
+    await signIn("one");
+    await store.adapter("Grant").upsert("two", { clientId: "other" }, 1000);
+    expect(store.revoke("--all")).toBe(2);
+    expect(store.revoke("--all")).toBe(0);
+    expect(lines().toSorted()).toEqual([
+      `access ended by the owner ${CLIENT}`,
+      "access ended by the owner other",
+    ]);
+  });
+
+  it("does not say that the owner ended an access that was over", async () => {
+    await signIn("one");
+    vi.advanceTimersByTime(1000_000);
+    expect(store.revoke("--all")).toBe(0);
+    expect(store.activity()).toEqual([]);
+  });
+
+  it("is added to the file of an older version, which keeps its access", async () => {
+    await signIn("one");
+    const file = new DatabaseSync(join(dir, "access.db"));
+    file.exec("DROP TABLE event");
+    file.close();
+    store.close();
+    store = new Store(dir);
+    expect(store.access()).toHaveLength(1);
+    expect(store.activity()).toEqual([]);
+  });
+
+  it("does not stop a revoke when it cannot be written", async () => {
+    await signIn("one");
+    const file = new DatabaseSync(join(dir, "access.db"));
+    file.exec("DROP TABLE event");
+    file.close();
+    expect(store.revoke("--all")).toBe(1);
+    expect(store.access()).toEqual([]);
+  });
+});
