@@ -53,6 +53,18 @@ function address(url: string | undefined): Check & { origin?: string } {
 /** The answer of the server at its metadata path names its own address: `/health` answers before the check of the host. */
 const META = "/.well-known/oauth-protected-resource/mcp";
 
+/** The body, or no text when it is over 10,000 bytes: another server can send one with no end. */
+async function shortText(r: Response): Promise<string> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of r.body ?? []) {
+    size += part.byteLength;
+    if (size > 10_000) return ""; // this also ends the download
+    parts.push(part);
+  }
+  return Buffer.concat(parts).toString();
+}
+
 async function answer(origin: string | undefined, get: typeof fetch): Promise<Check> {
   const name = "answer";
   if (!origin) return { ok: false, name, text: "not tested: there is no correct address" };
@@ -62,12 +74,13 @@ async function answer(origin: string | undefined, get: typeof fetch): Promise<Ch
   try {
     // a redirect is wrong: the call must reach this server
     const r = await get(at, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
-    const body = await r.text();
+    if (r.status !== 200) await r.body?.cancel(); // only the status counts
     if (r.status === 421) return wrong;
     if (r.status >= 300 && r.status < 400) {
       return fail(`sends the call somewhere else (HTTP ${r.status})`);
     }
     if (r.status !== 200) return fail(`is not this server (HTTP ${r.status})`);
+    const body = await shortText(r);
     let resource: unknown;
     try {
       resource = (JSON.parse(body) as { resource?: unknown } | null)?.resource;

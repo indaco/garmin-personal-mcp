@@ -172,6 +172,57 @@ it.each([
   expect(code).toBe(1);
 });
 
+const RIGHT = JSON.stringify({ resource: `${ADDRESS}/mcp` });
+it.each([
+  [10_000, "ok      answer: "],
+  [10_001, "failed  answer: "],
+])("reads an answer of at most 10,000 bytes: %i", async (size, start) => {
+  const get = answers(200, RIGHT.padEnd(size));
+  const text = line((await run({ fetch: get as unknown as typeof fetch })).lines, "answer");
+  expect(text.startsWith(start)).toBe(true);
+});
+
+it("fails when the address answers without a body", async () => {
+  const get = answers(200, null);
+  const text = line((await run({ fetch: get as unknown as typeof fetch })).lines, "answer");
+  expect(text).toContain("does not answer as this server");
+});
+
+it("joins the parts of an answer", async () => {
+  const body = new ReadableStream({
+    start(c) {
+      for (const part of [RIGHT.slice(0, 9), RIGHT.slice(9)]) c.enqueue(Buffer.from(part));
+      c.close();
+    },
+  });
+  const get = vi.fn(async () => new Response(body));
+  expect((await run({ fetch: get as unknown as typeof fetch })).code).toBe(0);
+});
+
+it.each([
+  [200, "does not answer as this server", 11],
+  [404, "is not this server (HTTP 404)", 1],
+  [302, "sends the call somewhere else (HTTP 302)", 1],
+  [421, "GARMIN_REMOTE_URL of the server is not this address", 1],
+])("stops an answer with no end: HTTP %i", async (status, why, most) => {
+  let sent = 0;
+  const cancel = vi.fn();
+  const body = new ReadableStream({
+    pull(c) {
+      sent++;
+      // the end is only for a doctor that reads on: the test fails then, and does not hang
+      if (sent > 100) c.close();
+      else c.enqueue(Buffer.alloc(1000, 97));
+    },
+    cancel,
+  });
+  const get = vi.fn(async () => new Response(body, { status }));
+  const text = line((await run({ fetch: get as unknown as typeof fetch })).lines, "answer");
+  expect(text).toContain(why);
+  expect(sent).toBeLessThanOrEqual(most + 1); // a stream reads one part ahead
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
 it("gives the hint for a network that cannot reach its own address", async () => {
   const text = line(
     (await run({ fetch: answers(404, "") as unknown as typeof fetch })).lines,
