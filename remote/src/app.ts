@@ -1,3 +1,4 @@
+import type { EventEmitter } from "node:events";
 import type { Server } from "node:http";
 import { createAdaptorServer, type HttpBindings } from "@hono/node-server";
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
@@ -171,6 +172,9 @@ export function createApp(options: Options): Server {
   });
   provider.proxy = true;
   provider.on("server_error", (_, e) => logNoise(`login error: ${e.message}`));
+  // without a listener, Koa prints the stack of each request that a stranger breaks off
+  const koa: EventEmitter = provider; // the types of the provider leave this event out
+  koa.on("error", (e: Error) => logNoise(`login request failed: ${e.message}`));
   const failed = (what: string) => (_: unknown, e: Error & { error_description?: string }) =>
     logNoise(`${what}: ${e.message} ${e.error_description ?? ""}`);
   provider.on("authorization.error", failed("sign-in refused"));

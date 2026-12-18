@@ -121,6 +121,40 @@ it("writes at most 60 lines a minute about strangers, so that they cannot fill t
   expect(log.mock.calls.length).toBe(60);
 });
 
+/** Sends the start of a token request, then ends the connection before the body is complete. */
+const breakOff = () =>
+  new Promise<void>((done) => {
+    const socket = connectTcp(port, "127.0.0.1", () => {
+      const head = [
+        "POST /token HTTP/1.1",
+        `Host: ${new URL(ISSUER).host}`,
+        "Content-Type: application/x-www-form-urlencoded",
+        "Content-Length: 100",
+      ];
+      socket.end(`${head.join("\r\n")}\r\n\r\na=`);
+    });
+    socket.resume().on("close", () => done());
+  });
+
+it.each([
+  ["one request", 1, 2],
+  ["many requests", 80, 60],
+])("keeps the limit of the log for %s that a stranger breaks off", async (_, count, lines) => {
+  // the login library prints an error itself when nothing listens for it
+  const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    for (let i = 0; i < count; i++) await breakOff();
+    await vi.waitFor(() => expect(log.mock.calls.length).toBeGreaterThanOrEqual(lines));
+    await send(port, "GET", "/health");
+    expect(printed).not.toHaveBeenCalled();
+    expect(log.mock.calls.length).toBe(lines);
+    expect(log.mock.calls.flat()).toContainEqual(expect.stringMatching(/^login request failed: ./));
+    expect(log.mock.calls.flat().join("")).not.toContain("    at ");
+  } finally {
+    printed.mockRestore();
+  }
+});
+
 it("does not wait long for a slow stranger", () => {
   expect([server.headersTimeout, server.requestTimeout]).toEqual([10_000, 30_000]);
 });
