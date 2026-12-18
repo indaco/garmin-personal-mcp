@@ -70,7 +70,10 @@ const packages = dirs
       name: pkg.name,
       license: pkg.license,
       repo: repo?.replace(/^git\+/, "").replace(/\.git$/, ""),
-      texts: files.length ? files.map((f) => readFileSync(join(dir, f), "utf8").trim()) : [byHand],
+      // some packages ship CRLF, and the repository keeps LF
+      texts: files.length
+        ? files.map((f) => readFileSync(join(dir, f), "utf8").replaceAll("\r\n", "\n").trim())
+        : [byHand],
     };
   })
   .toSorted((a, b) => a.name.localeCompare(b.name))
