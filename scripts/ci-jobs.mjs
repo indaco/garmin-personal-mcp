@@ -13,6 +13,8 @@ const NO_EFFECT = {
   page: /^remote\//,
   // it builds on src/, prompts/, scripts/ and the lockfile
   remote: /^(site|guide|assets|test|\.changes)\/|^[^/]+\.md$/,
+  // a step of the remote job, for a release and a new base image. A new flaw must not stop other work
+  scan: /^(?!\.version$|remote\/Dockerfile$|remote\/test\/scan\.sh$)/,
 };
 
 /** For each job, whether one of the files can change its result. Without files, every job runs. */

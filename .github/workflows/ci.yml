@@ -22,6 +22,7 @@ jobs:
       os: ${{ steps.jobs.outputs.os }}
       page: ${{ steps.jobs.outputs.page }}
       remote: ${{ steps.jobs.outputs.remote }}
+      scan: ${{ steps.jobs.outputs.scan }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -279,3 +280,10 @@ jobs:
       - name: Docker image
         if: matrix.node == 26
         run: docker compose build --quiet && test/image.sh
+
+      # before the tag: after it, npm has the version and the scan of the release stops only the image
+      - name: Scan the Docker image
+        if: matrix.node == 26 && needs.changes.outputs.scan == 'true'
+        run: |
+          docker save -o "$RUNNER_TEMP/image.tar" garmin-personal-mcp-remote
+          test/scan.sh docker-archive "$RUNNER_TEMP/image.tar" amd64

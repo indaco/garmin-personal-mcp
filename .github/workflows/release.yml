@@ -352,12 +352,32 @@ jobs:
           [ "$(docker image inspect -f '{{.Architecture}}' garmin-personal-mcp-remote)" = arm64 ]
           remote/test/image.sh
 
+  # A job of its own, so a re-run scans the same file with the newest list of flaws. It cannot publish.
+  image-scan:
+    name: Scan the Docker image
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: image
+          path: out
+
+      - name: Scan the image
+        run: remote/test/scan.sh oci-archive out/image.tar amd64 arm64
+
   # The remote server has no npm package: this image is its release. npm does not wait for it: a
   # problem of the preview must not stop the main package. As the publish job, it runs no third-party
   # action and no repo script; skopeo is on the runner.
   publish-image:
     name: Publish the Docker image
-    needs: [build, check, os, image, image-arm64]
+    needs: [build, check, os, image, image-arm64, image-scan]
     runs-on: ubuntu-24.04
     environment:
       name: Release
