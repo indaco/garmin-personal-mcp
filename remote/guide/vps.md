@@ -108,6 +108,8 @@ Connect [Claude](connect-claude.md) or [ChatGPT](connect-chatgpt.md) with the ad
    docker compose up -d
    ```
 
+**Security fixes of the proxy:** `docker compose pull` does not get them, because the compose file names one exact image of Caddy or Traefik. You get them only with a new compose file, so do these steps regularly.
+
 The password, the access of the apps and the Garmin data do not change. The other commands are in the table of the [Docker page](docker.md#commands).
 
 ## Keep a copy of the server data
