@@ -1,6 +1,7 @@
 import { accessSync, constants, lstatSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { publicOrigin } from "./app.ts";
+import { readAtMost } from "./body.ts";
 import { clock } from "./clock.ts";
 import { readSecrets } from "./state.ts";
 
@@ -53,18 +54,6 @@ function address(url: string | undefined): Check & { origin?: string } {
 /** The answer of the server at its metadata path names its own address: `/health` answers before the check of the host. */
 const META = "/.well-known/oauth-protected-resource/mcp";
 
-/** The body, or no text when it is over 10,000 bytes: another server can send one with no end. */
-async function shortText(r: Response): Promise<string> {
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for await (const part of r.body ?? []) {
-    size += part.byteLength;
-    if (size > 10_000) return ""; // this also ends the download
-    parts.push(part);
-  }
-  return Buffer.concat(parts).toString();
-}
-
 async function answer(origin: string | undefined, get: typeof fetch): Promise<Check> {
   const name = "answer";
   if (!origin) return { ok: false, name, text: "not tested: there is no correct address" };
@@ -80,10 +69,10 @@ async function answer(origin: string | undefined, get: typeof fetch): Promise<Ch
       return fail(`sends the call somewhere else (HTTP ${r.status})`);
     }
     if (r.status !== 200) return fail(`is not this server (HTTP ${r.status})`);
-    const body = await shortText(r);
+    const body = await readAtMost(r, 10_000); // another server can send one with no end
     let resource: unknown;
     try {
-      resource = (JSON.parse(body) as { resource?: unknown } | null)?.resource;
+      resource = (JSON.parse(String(body)) as { resource?: unknown } | null)?.resource;
     } catch {
       resource = undefined;
     }
