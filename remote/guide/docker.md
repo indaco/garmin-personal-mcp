@@ -87,16 +87,21 @@ Delete this copy when you do not use the server any more.
 
 ## Commands
 
-| Task                           | Command                                                     |
-| ------------------------------ | ----------------------------------------------------------- |
-| Show the log                   | `docker compose logs -f`                                    |
-| Allow one sign-in              | `docker compose exec garmin node dist/main.js allow <code>` |
-| List the apps that have access | `docker compose exec garmin node dist/main.js clients`      |
-| End the access of one app      | `docker compose exec garmin node dist/main.js revoke <id>`  |
-| End the access of all apps     | `docker compose exec garmin node dist/main.js revoke --all` |
-| Make a new password            | `docker compose run --rm garmin setup --force`              |
+| Task                                             | Command                                                         |
+| ------------------------------------------------ | --------------------------------------------------------------- |
+| Show the log                                     | `docker compose logs -f`                                        |
+| Show if the server answers                       | `docker compose ps`                                             |
+| Test the setup                                   | `docker compose exec garmin node dist/main.js doctor`           |
+| Allow one sign-in                                | `docker compose exec garmin node dist/main.js allow <code>`     |
+| List the apps that have access, and when it ends | `docker compose exec garmin node dist/main.js clients`          |
+| End the access of one app                        | `docker compose exec garmin node dist/main.js revoke <id>`      |
+| End the access of all apps                       | `docker compose exec garmin node dist/main.js revoke --all`     |
+| List or put back a dashboard copy                | `docker compose exec garmin node dist/main.js restore [<time>]` |
+| Make a new password                              | `docker compose run --rm garmin setup --force`                  |
 
 A new password operates immediately, and ends the access of all apps.
+
+Docker calls the server each minute, and `docker compose ps` shows `healthy` or `unhealthy`. Docker does not restart an unhealthy server: do it with `docker compose restart`.
 
 New sign-ins are closed by default. An app that has access continues to operate. When you connect an app, its sign-in page shows the `allow` command with a code. Run it only if you started the connection yourself. It lets in only that sign-in. A sign-in ends 10 minutes after you start the connection.
 

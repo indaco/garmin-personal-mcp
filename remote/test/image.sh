@@ -11,8 +11,7 @@ fail() { echo "FAIL  $*"; docker compose logs; exit 1; }
 trap 'docker compose down -v >/dev/null 2>&1' EXIT
 
 docker compose run --rm garmin setup >/dev/null || fail "setup"
-docker compose up -d --no-build
-for _ in $(seq 30); do [ "$(curl -fs "$address/health")" = ok ] && break; sleep 1; done
+docker compose up -d --no-build --wait --wait-timeout 90 || fail "the server is not healthy"
 [ "$(curl -fs "$address/health")" = ok ] || fail "the server does not answer"
 status=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Host: image.test' "$address/mcp")
 [ "$status" = 401 ] || fail "a call without a token got $status"

@@ -32,7 +32,7 @@ export function createParts(config: Config, insideOnly = false, perMinute?: numb
     insideOnly,
   );
   const cards = new YearCards(dashboard, writer, config.dataDir, cardTemplate);
-  return { tools, dashboard, writer, auto, cards };
+  return { api, tools, dashboard, writer, auto, cards };
 }
 
 /** The garmin-personal MCP server with its tools and prompts. */

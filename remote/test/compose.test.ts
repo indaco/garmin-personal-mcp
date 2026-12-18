@@ -1,4 +1,7 @@
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 
 const read = (proxy: string) =>
@@ -12,6 +15,40 @@ function service(file: string, name: string): string {
   const end = lines.findIndex((l, i) => i > start && /^ {0,2}\S/.test(l));
   return lines.slice(start, end).join("\n");
 }
+
+describe("the health check", () => {
+  const files = ["yaml", "caddy.yaml", "traefik.yaml"].map((name) =>
+    service(readFileSync(new URL(`../compose.${name}`, import.meta.url), "utf8"), "garmin"),
+  );
+  const [first] = files;
+
+  it("is the same in each compose file", () => {
+    const part = /^ {4}healthcheck:\n(?: {6}.*\n?)+/m;
+    expect(first).toMatch(part);
+    for (const file of files) expect(file.match(part)?.[0]).toBe(first.match(part)?.[0]);
+  });
+
+  it.each([
+    ["passes when the server answers", 200, 0],
+    ["fails when the server has an error", 500, 1],
+    ["fails when nothing answers", undefined, 1],
+  ])("%s", async (_, status, code) => {
+    const server = createServer((req, res) => {
+      res.writeHead(req.url === "/health" ? (status ?? 500) : 404).end();
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    if (status === undefined) await new Promise((done) => server.close(done));
+    const command = first.match(/- CMD\n +- node\n +- -e\n +- "(.*)"/)?.[1] ?? "";
+    expect(command).toContain(":8788/health");
+    const ended = new Promise((done) => {
+      const script = command.replace("8788", String(port));
+      spawn(process.execPath, ["-e", script], { stdio: "ignore" }).once("exit", done);
+    });
+    expect(await ended).toBe(code);
+    server.close();
+  });
+});
 
 describe("the compose files with a proxy", () => {
   it("run the server in the same way, so that a fix in one file is also in the other", () => {

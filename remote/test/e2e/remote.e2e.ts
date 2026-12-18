@@ -1,7 +1,15 @@
 // Runs the commands as the owner does: setup, serve, allow, clients and revoke, with the real MCP server behind
 // the login, a fake Garmin, a real MCP client, and the sign-in page in Chromium over HTTPS.
-import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { type ChildProcess, execFile, execFileSync, spawn, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer as createHttp, request, type Server } from "node:http";
 import { createServer as createHttps } from "node:https";
 import { type AddressInfo, createServer as createTcp } from "node:net";
@@ -48,6 +56,18 @@ const cli = (...args: string[]) =>
     encoding: "utf8",
     timeout: 20_000,
   });
+
+/** `cli` for a command that calls the fake Garmin of this process: spawnSync would block it. */
+const cliAsync = (...args: string[]) =>
+  new Promise<{ status: number | null; stdout: string; stderr: string }>((done) =>
+    execFile(
+      process.execPath,
+      [...NODE, "dist/main.js", ...args],
+      { env, encoding: "utf8", timeout: 20_000 },
+      (error, stdout, stderr) =>
+        done({ status: error ? ((error.code as number | undefined) ?? null) : 0, stdout, stderr }),
+    ),
+  );
 
 /** An app whose owner runs `allow` with the code on the closed page. */
 const app = (client = CLAUDE) => new Assistant(port, client, (code) => cli("allow", code));
@@ -117,6 +137,11 @@ beforeAll(async () => {
   const before = cli("serve");
   expect([before.status, before.stderr]).toEqual([1, 'No login yet: run "setup" first.\n']);
   expect(cli("allow")).toMatchObject({ status: 1, stderr: 'No login yet: run "setup" first.\n' });
+  // doctor works before setup, and says what to do
+  const unready = await cliAsync("doctor");
+  expect(unready.status).toBe(1);
+  expect(unready.stdout).toContain('failed  login: No login yet: run "setup" first.');
+  expect(unready.stdout).toContain("ok      garmin key: Garmin accepts it");
   const made = cli("setup");
   expect(made.stdout).toContain("in the next hour");
   password = /^ {2}(\S{32})$/m.exec(made.stdout)?.[1] ?? "";
@@ -310,6 +335,88 @@ it("makes a dashboard, changes it, and shows it in the chat after a restart", as
   const page = readFileSync(join(state, "data", "garmin-dashboard.html"), "utf8");
   expect(page).not.toContain("<script>alert(1)");
   await mcp.close();
+});
+
+it("puts an older dashboard back with a command, while the server runs", async () => {
+  const data = join(state, "data");
+  const page = () => readFileSync(join(data, "garmin-dashboard.html"), "utf8");
+  const times = cli("restore").stdout.trim().split("\n");
+  expect(times.length).toBeGreaterThan(0);
+  expect(times).toEqual(times.toSorted().toReversed());
+  const [newest] = times;
+  const old = readFileSync(join(data, `garmin-dashboard.html.${newest}.bak`), "utf8");
+  const current = page();
+  expect(old).not.toBe(current);
+
+  expect(cli("restore", "../x")).toMatchObject({
+    status: 1,
+    stderr: 'No copy has this time: run "restore" for the list.\n',
+  });
+  expect(page()).toBe(current);
+
+  const done = cli("restore", newest);
+  expect(done.status, done.stderr).toBe(0);
+  expect(done.stdout).toContain(`The dashboard is the copy of ${newest}.`);
+  expect(page()).toBe(old);
+  // the page from before is a new copy, so that the command can be undone
+  const kept = cli("restore").stdout.trim().split("\n")[0];
+  expect(kept).not.toBe(newest);
+  expect(readFileSync(join(data, `garmin-dashboard.html.${kept}.bak`), "utf8")).toBe(current);
+
+  // the server reads the page again: an app sees the old layout
+  const mcp = await connect((await app().connect(password)).access_token);
+  const shown = await mcp.callTool({ name: "showDashboard", arguments: {} });
+  expect(shown.isError, JSON.stringify(shown.content)).toBeFalsy();
+  const { boards } = (shown.structuredContent as { layout: { boards: { all?: unknown[] } } })
+    .layout;
+  expect(boards.all ?? []).toEqual([]);
+  await mcp.close();
+  expect(cli("restore", kept).status).toBe(0);
+  expect(page()).toBe(current);
+});
+
+it("tests the setup with doctor, while the server runs, and prints no secret", async () => {
+  // a token from before: doctor must not end the access of the app
+  const { access_token } = await app().connect(password);
+  const r = await cliAsync("doctor");
+  const lines = r.stdout.trim().split("\n");
+  expect(lines.slice(0, 4)).toEqual([
+    "ok      login: setup was run",
+    `ok      address: ${ISSUER}`,
+    // the test address is not reachable from the command: only the unit tests check this line
+    expect.stringMatching(
+      /^failed {2}answer: .*protected-resource\/mcp is not this server \(HTTP 404\)/,
+    ),
+    "ok      garmin key: Garmin accepts it",
+  ]);
+  expect(lines[4]).toBe(`ok      state folder: ${state} can be written`);
+  expect(lines[5]).toBe(`ok      data folder: ${join(state, "data")} can be written`);
+  expect(lines[6]).toMatch(/^ok {6}time zone: the day is /);
+  expect(lines.at(-1)).toBe("1 check failed.");
+  expect(r.status).toBe(1);
+  for (const secret of [password, GARMIN_KEY, GARMIN_TOKEN, access_token]) {
+    expect(r.stdout + r.stderr).not.toContain(secret);
+  }
+  // it changes nothing: the server still lets the app in, with the token from before
+  const mcp = await connect(access_token);
+  expect((await mcp.listTools()).tools.length).toBeGreaterThan(0);
+  await mcp.close();
+});
+
+it("stops the commands, and serve, at a secrets file without its fields", () => {
+  const broken = join(home, "broken");
+  mkdirSync(broken);
+  writeFileSync(join(broken, "secrets.json"), "{}", { mode: 0o600 });
+  const other = { ...env, GARMIN_REMOTE_STATE_DIR: broken };
+  const text = `${join(broken, "secrets.json")} is damaged: "setup --force" makes a new password and ends the access of all apps.\n`;
+  for (const args of [["serve"], ["allow", "abcd1234"], ["clients"], ["revoke", "--all"]]) {
+    const r = spawnSync(process.execPath, [...NODE, "dist/main.js", ...args], {
+      env: other,
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    expect([args[0], r.status, r.stderr]).toEqual([args[0], 1, text]);
+  }
 });
 
 it("reads no file outside the data folder", async () => {

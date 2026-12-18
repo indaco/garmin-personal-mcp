@@ -19,6 +19,16 @@ services:
     # the log and the memory have a limit: a flood of requests must not fill the machine
     logging: { driver: local }
     mem_limit: 1g
+    # the image has no shell and no curl; a call that fails also ends with an error
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8788/health').then((r) => process.exit(r.ok ? 0 : 1))"
+      interval: 1m
+      timeout: 5s
+      start_period: 10s
     restart: unless-stopped
   caddy:
     image: caddy:2

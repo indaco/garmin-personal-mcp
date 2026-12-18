@@ -1,6 +1,11 @@
 # Problems and solutions
 
-First, look at the log of the server. It tells why a sign-in failed. It contains no password and no token.
+First, run `doctor`. It tests the login, the public address, the answer at that address, the Garmin key, the folders and the access of the apps, shows the day of the server, and says how to correct each failure. It prints no password and no key, and changes nothing. It also names each app whose access ends in 14 days or less.
+
+- With Docker: `docker compose exec garmin node dist/main.js doctor`, or `docker compose run --rm garmin doctor` when the server does not run
+- Without Docker: `node dist/main.js doctor`
+
+Then look at the log of the server. It tells why a sign-in failed. It contains no password and no token.
 
 - With Docker: `docker compose logs --tail 20`
 - Without Docker: look at the terminal of the server.
@@ -15,6 +20,7 @@ First, look at the log of the server. It tells why a sign-in failed. It contains
 | "New sign-ins are closed"                            | If you started the connection yourself, run the command of the page on your server, and load the page again. If not, close the page.                                                                                                                                                                                                                                                                                      |
 | "Give the code that the sign-in page shows"          | The `allow` command needs the code of 8 characters from the sign-in page. Copy the command from the page.                                                                                                                                                                                                                                                                                                                 |
 | "The password is not correct"                        | The Docker server and the native server have different passwords. Use the correct one, or make a new one with `setup --force`.                                                                                                                                                                                                                                                                                            |
+| An app that had access asks you to connect again     | Its access ended: after 180 days, after 30 days without use, or with `revoke` or `setup --force`. Connect it again, and run the command that the sign-in page shows. `clients` shows when each access ends.                                                                                                                                                                                                               |
 | "This did not work"                                  | The sign-in is older than 10 minutes, or it started in a different browser. Start again from the assistant.                                                                                                                                                                                                                                                                                                               |
 | The log shows "refused an unknown client"            | The server accepts only Claude and ChatGPT. To accept a different app, add the address of its client document to `GARMIN_REMOTE_CLIENTS`.                                                                                                                                                                                                                                                                                 |
 | "API key file is empty"                              | The server uses the empty key file. Do step 5 of the [Docker](docker.md) or [native](native.md) page.                                                                                                                                                                                                                                                                                                                     |
@@ -26,17 +32,13 @@ First, look at the log of the server. It tells why a sign-in failed. It contains
 
 Before each change, the server copies the dashboard to `garmin-dashboard.html.<time>.bak`. The time is in UTC. The copies of the last 10 changes stay, and the first copy of each of the last 7 days with a change. The assistant cannot restore a copy: do it on the machine of the server.
 
-With Docker, list the copies, then put one back. Use its name in place of `<time>`:
+With Docker, list the copies, then put one back. Use a time from the list in place of `<time>`:
 
 ```bash
-docker compose exec garmin node -p 'fs.readdirSync("/state/data").join("\n")'
-docker compose exec garmin node -e 'fs.copyFileSync("/state/data/garmin-dashboard.html.<time>.bak", "/state/data/garmin-dashboard.html")'
+docker compose exec garmin node dist/main.js restore
+docker compose exec garmin node dist/main.js restore <time>
 ```
 
-Without Docker, the files are in `~/.config/garmin-mcp-remote/data`:
+Without Docker, run the same commands as `node dist/main.js restore` and `node dist/main.js restore <time>`.
 
-```bash
-cd ~/.config/garmin-mcp-remote/data
-ls
-cp garmin-dashboard.html.<time>.bak garmin-dashboard.html
-```
+The page from before stays as a new copy, so you can undo the command: run `restore` again and use the time of that copy. A new copy counts in the limit above, so the next change by the assistant can delete the oldest one.
