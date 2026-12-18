@@ -117,8 +117,15 @@ describe("release workflow", () => {
     const remote = job(ci, "remote").join("\n");
     const scan = remote.indexOf("test/scan.sh docker-archive");
     expect(scan).toBeGreaterThan(remote.indexOf("docker compose build"));
-    expect(remote).toContain("if: matrix.node == 26 && needs.changes.outputs.scan == 'true'\n");
+    const when = "        if: matrix.node == 26 && needs.changes.outputs.scan == 'true'";
+    expect(job(ci, "remote").filter((l) => l === when)).toHaveLength(2);
     expect(job(ci, "changes")).toContain("      scan: ${{ steps.jobs.outputs.scan }}");
+  });
+
+  it("audits the bundled libraries, which the scan cannot see, with the same rule", () => {
+    const audit = "        run: pnpm audit --audit-level high --ignore-unfixable";
+    expect(job(ci, "remote")).toContain(audit);
+    expect(job(release, "image")).toContain(audit);
   });
 
   it("scans with a pinned scanner", () => {

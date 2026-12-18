@@ -290,6 +290,10 @@ jobs:
       - name: End-to-end test
         run: pnpm -C remote test:e2e
 
+      # the scan of the image cannot see the libraries inside the bundled files
+      - name: Audit the libraries
+        run: pnpm audit --audit-level high --ignore-unfixable
+
       - name: Build the image
         id: image
         env:

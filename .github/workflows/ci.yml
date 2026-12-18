@@ -277,6 +277,11 @@ jobs:
       - name: End-to-end test
         run: pnpm test:e2e
 
+      # the scan of the image cannot see the libraries inside the bundled files
+      - name: Audit the libraries
+        if: matrix.node == 26 && needs.changes.outputs.scan == 'true'
+        run: pnpm audit --audit-level high --ignore-unfixable
+
       - name: Docker image
         if: matrix.node == 26
         run: docker compose build --quiet && test/image.sh

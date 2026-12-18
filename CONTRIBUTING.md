@@ -331,8 +331,12 @@ If a new flaw stops the image after the tag, release the next patch version with
 when npm has the current version: a re-run builds the old commit of the tag again.
 
 The scan sees Node.js and the system libraries. It does not see the libraries inside the bundled JavaScript
-files. No tool updates the version of the scanner in `remote/test/scan.sh`: update it by hand. The scanner
-downloads the newest list of flaws at each run.
+files, such as the login library. For these, the step "Audit the libraries" runs `pnpm audit` at the same
+moments and with the same rule. It also checks the build and test tools, so a flaw in a tool can stop the
+image too. Correct it with an update of the library.
+
+No tool updates the version of the scanner in `remote/test/scan.sh`: update it by hand. The scanner downloads
+the newest list of flaws at each run.
 
 After a publish, a version cannot be replaced. Fix forward with a new patch version, and use
 `npm deprecate` for a bad one.
