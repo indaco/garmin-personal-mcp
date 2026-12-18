@@ -632,6 +632,23 @@ it("limits the public pages, but not an app that has access", async () => {
   expect((await send(port, "GET", "/health")).body).toBe("ok");
 });
 
+// behind a proxy a limit is for everyone together: one for refused calls would let a stranger stop the apps
+it.each([
+  ["calls without a token", () => call(), 401],
+  ["calls with a bad token", () => call("guess"), 401],
+  ["renewals with a bad token", () => claude.refresh("guess"), 400],
+])("does not stop an app that has access during a flood of %s", async (_, bad, status) => {
+  const { access_token, refresh_token } = await claude.connect(password);
+  const seen = new Set<number>();
+  for (let i = 0; i < 301; i++) seen.add((await bad()).status);
+  // never 429: an app with an old token needs the 401 to know that it must renew
+  expect([...seen]).toEqual([status]);
+  expect((await call(access_token)).status).toBe(200);
+  const next = await claude.refresh(refresh_token);
+  expect(next.status).toBe(200);
+  expect((await call(next.access_token)).status).toBe(200);
+});
+
 it("refuses a large form", async () => {
   const { browser, path } = await claude.openPage();
   const r = await browser.go("POST", path, { password: "x".repeat(20_000) });
