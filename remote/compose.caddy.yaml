@@ -31,7 +31,7 @@ services:
       start_period: 10s
     restart: unless-stopped
   caddy:
-    image: caddy:2
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     command: caddy reverse-proxy --from ${GARMIN_REMOTE_HOST} --to garmin:8788
     ports: ["80:80", "443:443"]
     volumes: [caddy:/data]
