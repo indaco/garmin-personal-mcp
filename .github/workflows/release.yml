@@ -395,7 +395,13 @@ jobs:
             echo "::error::cannot tell if $version is published: $error"
             exit 1
           else
-            skopeo copy --all --preserve-digests oci-archive:out/image.tar "docker://$IMAGE:latest"
+            # a late re-run of an old tag must not move latest back. All the releases: the one that
+            # GitHub calls Latest can be that old tag, when the release-notes job made it just now
+            tags="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+              --limit 1000 --json tagName --jq '.[].tagName')"
+            if [ "$(printf '%s\n' "$tags" "$TAG_NAME" | sort -V | tail -n 1)" = "$TAG_NAME" ]; then
+              skopeo copy --all --preserve-digests oci-archive:out/image.tar "docker://$IMAGE:latest"
+            fi
             skopeo copy --all --preserve-digests oci-archive:out/image.tar "docker://$IMAGE:$version"
           fi
           # a published version is never replaced, and this run signs only what it built
