@@ -29,12 +29,13 @@ const exclude = (j: string[]) => j.filter((l) => /^\s+(exclude:|- \{ os:)/.test(
 
 const release = read("release.yml");
 const ci = read("ci.yml");
+const scanner = readFileSync(new URL("../remote/test/scan.sh", import.meta.url), "utf8");
 const releaseOs = job(release, "os");
 const ciOs = job(ci, "os");
 
 describe("release workflow", () => {
   it("publishes only after every check, and npm does not wait for the image of the preview", () => {
-    const checks = "    needs: [build, check, os, image, image-arm64]";
+    const checks = "    needs: [build, check, os, image, image-arm64, image-scan]";
     expect(job(release, "publish-image")).toContain(checks);
     expect(job(release, "publish")).toContain("    needs: [build, check, os]");
     expect(job(release, "release-notes")).toContain("    needs: publish");
@@ -43,7 +44,7 @@ describe("release workflow", () => {
   it("runs each command of the remote job of ci.yml before it builds the image", () => {
     const image = job(release, "image").join("\n");
     const names = job(ci, "remote").flatMap((l) => /^ {6}- name: (.+)$/.exec(l)?.[1] ?? []);
-    const only = new Set(["Upload coverage to Codecov", "Docker image"]);
+    const only = new Set(["Upload coverage to Codecov", "Docker image", "Scan the Docker image"]);
     for (const name of names.filter((n) => !only.has(n))) {
       expect(image).toContain(`- name: ${name}\n`);
     }
@@ -100,6 +101,67 @@ describe("release workflow", () => {
       /: write|environment:|secrets\.|github\.token|docker.* build/,
     );
   });
+
+  it("scans the image file of the release for both processors, without the right to publish", () => {
+    const lines = job(release, "image-scan");
+    expect(lines).toContain("    needs: image");
+    expect(lines).toContain("          name: image");
+    expect(lines).toContain("      contents: read");
+    expect(lines).toContain(
+      "        run: remote/test/scan.sh oci-archive out/image.tar amd64 arm64",
+    );
+    expect(lines.join("\n")).not.toMatch(/: write|environment:|secrets\.|github\.token/);
+  });
+
+  it("scans the image in the CI of a release, after its build", () => {
+    const remote = job(ci, "remote").join("\n");
+    const scan = remote.indexOf("test/scan.sh docker-archive");
+    expect(scan).toBeGreaterThan(remote.indexOf("docker compose build"));
+    const when = "        if: matrix.node == 26 && needs.changes.outputs.scan == 'true'";
+    expect(job(ci, "remote").filter((l) => l === when)).toHaveLength(2);
+    expect(job(ci, "changes")).toContain("      scan: ${{ steps.jobs.outputs.scan }}");
+  });
+
+  it("audits the bundled libraries, which the scan cannot see, with the same rule", () => {
+    const audit = "        run: pnpm audit --audit-level high --ignore-unfixable";
+    expect(job(ci, "remote")).toContain(audit);
+    expect(job(release, "image")).toContain(audit);
+  });
+
+  it("scans with a pinned scanner", () => {
+    expect(scanner).toMatch(/^grype=anchore\/grype:v[\d.]+@sha256:[\da-f]{64}$/m);
+  });
+
+  // the real script, with a stand-in for the scanner that fails for the calls in FAIL
+  it.skipIf(process.platform === "win32").each([
+    ["finds nothing to fix", "none", 0, 4],
+    ["finds a flaw with a fix for x64", "amd64 --only-fixed --fail-on high", 1, 4],
+    ["finds a flaw with a fix for ARM", "arm64 --only-fixed --fail-on high", 1, 4],
+    ["cannot read the image", "amd64", 1, 1],
+  ])(
+    "gives the right result when the scan %s",
+    (_, fail, exit, scans) => {
+      const dir = mkdtempSync(join(tmpdir(), "scan-"));
+      const image = join(dir, "image.tar");
+      writeFileSync(image, "");
+      writeFileSync(
+        join(dir, "docker"),
+        `#!/bin/bash\necho "$*" >> "${dir}/calls"\n[[ "$*" != *"linux/$FAIL" ]]\n`,
+        { mode: 0o755 },
+      );
+      const r = spawnSync("bash", ["-c", scanner, "scan", "oci-archive", image, "amd64", "arm64"], {
+        encoding: "utf8",
+        env: { PATH: `${dir}:${process.env.PATH}`, FAIL: fail },
+      });
+      expect(r.status, r.stdout + r.stderr).toBe(exit);
+      const calls = readFileSync(join(dir, "calls"), "utf8").trimEnd().split("\n");
+      expect(calls).toHaveLength(scans);
+      expect(calls.every((c) => c.includes(" oci-archive:/image.tar -q --platform"))).toBe(true);
+      expect(calls.every((c) => c.includes("image.tar:/image.tar:ro"))).toBe(true);
+      // a real shell: slow on a busy computer
+    },
+    30_000,
+  );
 
   // the real script of the step, with stand-ins for the registry, GitHub and the checksum
   const both = ["latest", "1.2.3"];
@@ -226,12 +288,16 @@ exit 0`,
 });
 
 describe("the CI of a pull request", () => {
-  it.each(Object.keys(jobsFor([])))("runs the %s job when the changed files ask for it", (name) => {
-    const lines = job(ci, name);
-    expect(lines).toContain("    needs: changes");
-    expect(lines).toContain(`    if: needs.changes.outputs.${name} == 'true'`);
-    expect(job(ci, "changes")).toContain(`      ${name}: \${{ steps.jobs.outputs.${name} }}`);
-  });
+  // the scan is a step of the remote job
+  it.each(Object.keys(jobsFor([])).filter((name) => name !== "scan"))(
+    "runs the %s job when the changed files ask for it",
+    (name) => {
+      const lines = job(ci, name);
+      expect(lines).toContain("    needs: changes");
+      expect(lines).toContain(`    if: needs.changes.outputs.${name} == 'true'`);
+      expect(job(ci, "changes")).toContain(`      ${name}: \${{ steps.jobs.outputs.${name} }}`);
+    },
+  );
 
   it("always runs the check job", () => {
     expect(job(ci, "check").join("\n")).not.toContain("changes");

@@ -139,19 +139,19 @@ Where each part of the server and the page is.
 `remote/` is a second package, `@indaco/garmin-personal-mcp-remote`: an HTTPS server with a login around
 the MCP server. It is a preview and is not published. It needs Node.js 24 or later.
 
-| File                   | Content                                                                                                          |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `src/remote.ts`        | the MCP server as one function, with the allowed tools and prompts. No login                                     |
-| `remote/src/app.ts`    | the HTTP server, the login (`oidc-provider`), the sign-in page and the token gate                                |
-| `remote/src/body.ts`   | reads the answer of another site, up to a limit                                                                  |
-| `remote/src/page.ts`   | the look of the sign-in page, with the colours and the logo of the website                                       |
-| `remote/src/store.ts`  | who has access: one SQLite file, with hashes in place of tokens                                                  |
-| `remote/src/state.ts`  | the password and the keys, made by `setup`, and the sign-in that can go on                                       |
-| `remote/src/main.ts`   | the commands: `setup`, `serve`, `allow`, `clients`, `activity`, `revoke`, `doctor`, `restore`, `version`, `help` |
-| `remote/src/doctor.ts` | the checks of `doctor`, which change nothing                                                                     |
-| `remote/src/copies.ts` | the copies of the dashboard, and `restore`                                                                       |
-| `remote/test/`         | the unit tests, with the attacks on the login; `e2e/` runs the real commands, and `image.sh` the Docker image    |
-| `remote/guide/`        | the guide for the people who run the server                                                                      |
+| File                   | Content                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/remote.ts`        | the MCP server as one function, with the allowed tools and prompts. No login                                                                       |
+| `remote/src/app.ts`    | the HTTP server, the login (`oidc-provider`), the sign-in page and the token gate                                                                  |
+| `remote/src/body.ts`   | reads the answer of another site, up to a limit                                                                                                    |
+| `remote/src/page.ts`   | the look of the sign-in page, with the colours and the logo of the website                                                                         |
+| `remote/src/store.ts`  | who has access: one SQLite file, with hashes in place of tokens                                                                                    |
+| `remote/src/state.ts`  | the password and the keys, made by `setup`, and the sign-in that can go on                                                                         |
+| `remote/src/main.ts`   | the commands: `setup`, `serve`, `allow`, `clients`, `activity`, `revoke`, `doctor`, `restore`, `version`, `help`                                   |
+| `remote/src/doctor.ts` | the checks of `doctor`, which change nothing                                                                                                       |
+| `remote/src/copies.ts` | the copies of the dashboard, and `restore`                                                                                                         |
+| `remote/test/`         | the unit tests, with the attacks on the login; `e2e/` runs the real commands, `image.sh` the Docker image, and `scan.sh` looks for its known flaws |
+| `remote/guide/`        | the guide for the people who run the server                                                                                                        |
 
 Build in the root first, then run these commands in `remote/`:
 
@@ -316,11 +316,27 @@ If `tag-validate`, `build`, `check` or `os` fails, nothing was published. Delete
 (`git push --delete origin <TAG>`, `git tag -d <TAG>`), fix the problem and tag again. If the cause is not
 in the code, for example a network error, re-run the failed jobs instead.
 
-If only a job of the image fails (`image`, `image-arm64` or `publish-image`), the npm package is
+If only a job of the image fails (`image`, `image-arm64`, `image-scan` or `publish-image`), the npm package is
 published without the image. Re-run the failed jobs, or fix the problem in the next patch version. The
 error "cannot tell if ... is published" comes from `publish-image`: it accepts only a clear answer that
 the version is not there. The answer of ghcr.io for a package that does not exist yet is not tested: look
 at it at the first release.
+
+The job `image-scan` looks for known flaws in the image with Grype (`remote/test/scan.sh`). It stops the
+image only for a High or Critical flaw that has a fix. Its log shows all the others. CI runs the same scan
+for a PR that changes `.version` or `remote/Dockerfile`, so a release PR shows the flaw before the tag.
+Correct it there: update the pinned base image in `remote/Dockerfile`.
+
+If a new flaw stops the image after the tag, release the next patch version with the update. Do this also
+when npm has the current version: a re-run builds the old commit of the tag again.
+
+The scan sees Node.js and the system libraries. It does not see the libraries inside the bundled JavaScript
+files, such as the login library. For these, the step "Audit the libraries" runs `pnpm audit` at the same
+moments and with the same rule. It also checks the build and test tools, so a flaw in a tool can stop the
+image too. Correct it with an update of the library.
+
+No tool updates the version of the scanner in `remote/test/scan.sh`: update it by hand. The scanner downloads
+the newest list of flaws at each run.
 
 After a publish, a version cannot be replaced. Fix forward with a new patch version, and use
 `npm deprecate` for a bad one.
