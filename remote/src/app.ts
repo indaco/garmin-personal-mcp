@@ -89,8 +89,8 @@ export function createApp(options: Options): Server {
   const noiseAllowed = limiter(60);
   /** For the lines that a stranger can cause: they must not fill the disk. */
   const logNoise = (line: string) => void noiseAllowed().then((ok) => ok && log(line));
-  const base = new URL(options.publicUrl);
-  if (base.protocol !== "https:" || base.pathname !== "/" || base.search || base.hash) {
+  const base = URL.parse(options.publicUrl); // null when it is not a URL
+  if (base?.protocol !== "https:" || base.pathname !== "/" || base.search || base.hash) {
     throw new Error("GARMIN_REMOTE_URL must be https://<host>, without a path");
   }
   const issuer = base.origin;

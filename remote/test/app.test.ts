@@ -587,14 +587,27 @@ it("shows no detail of an inner error, and logs it", async () => {
   expect(log).toHaveBeenCalledWith("request failed: inner detail");
 });
 
-it.each(["http://garmin.example", "https://garmin.example/x", "https://garmin.example/?a=1"])(
-  "does not start with the address %s",
-  (publicUrl) => {
-    const secrets = readSecrets(dir);
-    const options = { secrets: () => secrets, ...realWindow, store, mcp };
-    expect(() => createApp({ publicUrl, ...options })).toThrow(/must be https/);
-  },
-);
+it.each([
+  "",
+  "garmin.example",
+  "garmin.example:8788",
+  "https://",
+  "http://garmin.example",
+  "https://garmin.example/x",
+  "https://garmin.example/?a=1",
+  "https://garmin.example/#a",
+])("does not start with the address '%s'", (publicUrl) => {
+  const secrets = readSecrets(dir);
+  const options = { secrets: () => secrets, ...realWindow, store, mcp };
+  expect(() => createApp({ publicUrl, ...options })).toThrow(/must be https/);
+});
+
+it("starts with an address that ends in a slash", async () => {
+  await stop();
+  await start({ publicUrl: `${ISSUER}/` });
+  const { body } = await send(port, "GET", "/.well-known/oauth-protected-resource");
+  expect(JSON.parse(body)).toMatchObject({ resource: RESOURCE, authorization_servers: [ISSUER] });
+});
 
 it("names only one owner to an app that asks who signed in", async () => {
   const { browser, path } = await claude.openPage({ scope: "openid garmin:read offline_access" });
