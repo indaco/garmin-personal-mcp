@@ -447,6 +447,9 @@ it("lists the access and ends it from another terminal, while the server runs", 
   expect(cli("revoke", "nonsense")).toMatchObject({ status: 1 });
   expect(cli("revoke", "--all").stdout).toMatch(/Ended the access of \d+ app/);
   expect(cli("clients").stdout).toBe("No app has access.\n");
+  const activity = cli("activity").stdout;
+  expect(activity).toContain("access given");
+  expect(activity).toContain("access ended by the owner");
   const headers = { authorization: `Bearer ${access_token}` };
   expect((await send(port, "POST", "/mcp", "{}", headers)).status).toBe(401);
   expect((await chatgpt.refresh(refresh_token)).error).toBe("invalid_grant");
@@ -587,9 +590,42 @@ it("leaves no secret in the output or in a file, and changes nothing in Garmin",
   expect(writes).toEqual([]);
 });
 
+it("says that there is no activity, and needs a setup", () => {
+  const empty = mkdtempSync(join(tmpdir(), "activity-"));
+  const before = env;
+  env = { ...env, GARMIN_REMOTE_STATE_DIR: empty };
+  expect(cli("activity")).toMatchObject({ status: 1, stderr: expect.stringContaining("setup") });
+  cli("setup");
+  expect(cli("activity")).toMatchObject({ status: 0, stdout: "No activity yet.\n" });
+  env = before;
+});
+
+it("shows the version of the main package, as a preview", () => {
+  const { version } = JSON.parse(readFileSync("../package.json", "utf8")) as { version: string };
+  for (const name of ["version", "-v", "--version"]) {
+    expect(cli(name)).toMatchObject({ status: 0, stdout: `${version}-preview\n`, stderr: "" });
+  }
+});
+
 it("explains itself", () => {
   expect(cli()).toMatchObject({ status: 0, stdout: expect.stringContaining("GARMIN_REMOTE_URL") });
-  expect(cli("nonsense").status).toBe(2);
+  for (const help of ["help", "-h", "--help"]) {
+    expect(cli(help)).toMatchObject({ status: 0, stdout: cli().stdout });
+  }
+  for (const wrong of ["nonsense", "-H", ""]) expect(cli(wrong).status).toBe(2);
+  // help after a command must not run the command: "setup" makes a password
+  const before = env;
+  const empty = join(home, "help");
+  env = { ...env, GARMIN_REMOTE_STATE_DIR: empty };
+  for (const args of [
+    ["setup", "--help"],
+    ["setup", "--force", "-h"],
+    ["serve", "-h"],
+  ]) {
+    expect(cli(...args)).toMatchObject({ status: 0, stdout: cli().stdout, stderr: "" });
+  }
+  expect(existsSync(empty)).toBe(false);
+  env = before;
   env = { ...env, GARMIN_REMOTE_URL: "" };
   expect(cli("serve").stderr).toContain("Set GARMIN_REMOTE_URL");
 });

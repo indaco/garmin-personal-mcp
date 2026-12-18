@@ -18,6 +18,24 @@ export interface Access {
   ends: string;
 }
 
+/** What `activity` shows. Each text is a kind with its own limit. */
+export type What =
+  | "access given"
+  | "wrong password"
+  | "sign-in not allowed yet"
+  | "access ended by the owner"
+  | "access ended by the app"
+  | "access ended: a code or token came twice";
+
+export interface Event {
+  when: string;
+  what: string;
+  app: string;
+}
+
+/** The events to keep of each kind: a stranger who causes many of one kind must not remove the others. */
+const EVENTS = 50;
+
 /** A stored item that has not expired. `id` is the plain id, which the file does not have. */
 function read(row: Record<string, unknown> | undefined, id?: string): AdapterPayload | undefined {
   if (!row || (row.expires !== null && Number(row.expires) <= now())) return undefined;
@@ -29,6 +47,14 @@ function read(row: Record<string, unknown> | undefined, id?: string): AdapterPay
 
 const day = (s: unknown) => (s ? new Date(Number(s) * 1000).toISOString() : "n/a");
 
+function clientOf(payload: unknown): string | undefined {
+  try {
+    return (JSON.parse(String(payload)) as AdapterPayload).clientId;
+  } catch {
+    return undefined;
+  }
+}
+
 function open(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA busy_timeout = 5000;
@@ -36,18 +62,20 @@ function open(path: string): DatabaseSync {
       model TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL,
       grantId TEXT, uid TEXT, expires INTEGER, consumed INTEGER,
       PRIMARY KEY (model, id)) STRICT;
-    CREATE INDEX IF NOT EXISTS item_grant ON item (grantId);`);
+    CREATE INDEX IF NOT EXISTS item_grant ON item (grantId);
+    CREATE TABLE IF NOT EXISTS event (at INTEGER NOT NULL, what TEXT NOT NULL, app TEXT NOT NULL) STRICT;`);
   return db;
 }
 
 // An access ends with its sign-in or with its last token that the app did not use yet, the first of the two.
+// A sign-in without such a token gives no access: the app stopped for 30 days, or it has no token yet.
 function accessIn(db: DatabaseSync): Access[] {
   const rows = db
     .prepare(
       `SELECT g.id, g.payload, max(json_extract(t.payload, '$.iat')) AS used,
          min(ifnull(g.expires, 9e9), max(t.expires) FILTER (WHERE t.consumed IS NULL)) AS ends
        FROM item g LEFT JOIN item t ON t.grantId = g.id AND t.model <> 'Grant'
-       WHERE g.model = 'Grant' AND (g.expires IS NULL OR g.expires > ?) GROUP BY g.id`,
+       WHERE g.model = 'Grant' GROUP BY g.id HAVING ends > ?`,
     )
     .all(now());
   return rows.map((r) => {
@@ -137,17 +165,46 @@ export class Store {
   /** Who has access now: one line for each sign-in. */
   access = (): Access[] => accessIn(this.#file);
 
-  /** Ends one sign-in (the id that `access` shows) or all. Returns how many it ended. */
+  /**
+   * Ends one sign-in (the id that `access` shows) or all. Returns how many it ended, also those that `access`
+   * does not list: an app that has no token yet could still get one.
+   */
   revoke(id: string): number {
     const all = id === "--all";
     if (!all && !/^[0-9a-f]{8}$/.test(id)) throw new Error("Give an id from `clients`, or --all");
     const like = all ? "%" : `${id}%`;
-    const { n } = this.#file
-      .prepare("SELECT count(*) AS n FROM item WHERE model = 'Grant' AND grantId LIKE ?")
-      .get(like) as { n: number };
-    this.#file.prepare("DELETE FROM item WHERE grantId LIKE ?").run(like);
-    return n;
+    // first the delete, and then the payloads: a damaged row must not keep an access alive
+    const ended = this.#file
+      .prepare("DELETE FROM item WHERE grantId LIKE ? RETURNING model, payload, expires")
+      .all(like)
+      .filter((r) => r.model === "Grant" && (r.expires === null || Number(r.expires) > now()));
+    for (const { payload } of ended) this.record("access ended by the owner", clientOf(payload));
+    return ended.length;
   }
+
+  /** Keeps an event for `activity`. It never fails: a full disk must not stop a sign-in or a revoke. */
+  record(what: What, app = "n/a"): void {
+    try {
+      this.#file
+        .prepare("INSERT INTO event (at, what, app) VALUES (?, ?, ?)")
+        .run(now(), what, app);
+      this.#file
+        .prepare(
+          `DELETE FROM event WHERE what = ?1 AND rowid NOT IN
+             (SELECT rowid FROM event WHERE what = ?1 ORDER BY rowid DESC LIMIT ${EVENTS})`,
+        )
+        .run(what);
+    } catch {
+      // the log has the same event
+    }
+  }
+
+  /** The last events of each kind, the newest at the end. */
+  activity = (): Event[] =>
+    this.#file
+      .prepare("SELECT at, what, app FROM event ORDER BY rowid")
+      .all()
+      .map((e) => ({ when: day(e.at), what: String(e.what), app: String(e.app) }));
 
   close(): void {
     this.#file.close();

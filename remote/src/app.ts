@@ -156,6 +156,8 @@ export function createApp(options: Options): Server {
     findAccount: async (_, id) => ({ accountId: id, claims: async () => ({ sub: id }) }),
     issueRefreshToken: async (_, client) => client.grantTypeAllowed("refresh_token"),
     rotateRefreshToken: true,
+    // the default keeps the grant when an app gives back its access token, but without any token
+    revokeGrantPolicy: () => true,
     expiresWithSession: async () => false,
     // no silent yes: each sign-in shows the page and asks for the password
     loadExistingGrant: async (ctx) => {
@@ -187,8 +189,18 @@ export function createApp(options: Options): Server {
     logNoise(`${what}: ${e.message} ${e.error_description ?? ""}`);
   provider.on("authorization.error", failed("sign-in refused"));
   provider.on("grant.error", failed("token refused"));
+  provider.on("grant.revoked", (ctx) => {
+    const { client, route } = ctx.oidc;
+    const what =
+      route === "revocation"
+        ? "access ended by the app"
+        : "access ended: a code or token came twice";
+    log(`${what}: ${client?.clientId}`);
+    store.record(what, client?.clientId);
+  });
   const oauth = provider.callback();
   const guessAllowed = limiter(10);
+  const refusalAllowed = limiter(60);
   const publicAllowed = limiter(300);
   const callAllowed = limiter(240);
 
@@ -333,6 +345,8 @@ export function createApp(options: Options): Server {
     const code = signInCode(uid);
     const closed = () => {
       logNoise("sign-in refused: new sign-ins are closed");
+      // each one writes to the disk, and a stranger can cause it
+      void refusalAllowed().then((ok) => ok && store.record("sign-in not allowed yet", clientId));
       c.header("Cache-Control", "no-store");
       return page(
         c,
@@ -370,6 +384,7 @@ export function createApp(options: Options): Server {
     if (typeof password !== "string" || !isPassword(password, options.secrets())) {
       if (!(await guessAllowed())) return show(429, "Too many attempts. Wait a minute.");
       log("wrong password");
+      store.record("wrong password", clientId);
       return show(401, "The password is not correct.");
     }
     // before the first await: of two sign-ins at the same time, only one passes
@@ -385,6 +400,7 @@ export function createApp(options: Options): Server {
     }
     const result = { login: { accountId: "owner", remember: false }, consent: { grantId } };
     log(`access given to ${clientId}`);
+    store.record("access given", clientId);
     await provider.interactionFinished(incoming, outgoing, result, {
       mergeWithLastSubmission: false,
     });

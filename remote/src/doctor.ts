@@ -1,5 +1,6 @@
 import { accessSync, constants, lstatSync, statSync } from "node:fs";
 import { dirname } from "node:path";
+import { styleText } from "node:util";
 import { publicOrigin } from "./app.ts";
 import { readAtMost } from "./body.ts";
 import { clock } from "./clock.ts";
@@ -16,12 +17,16 @@ export interface DoctorInput {
   testKey: () => Promise<void>;
   fetch: typeof fetch;
   tz: string | undefined;
+  /** The output is a terminal that shows colors. */
+  colors?: boolean;
 }
 
 interface Check {
   ok: boolean;
   name: string;
   text: string;
+  /** What the owner must do soon: it follows the text. */
+  notice?: string;
 }
 
 const HINT =
@@ -148,7 +153,7 @@ function access(dir: string): Check {
         const date = new Date(end).toISOString().slice(0, 10);
         return `${client} ends on ${date}: after that, connect it again`;
       });
-    return { ok: true, name, text: [`${count} access`, ...soon].join("; ") };
+    return { ok: true, name, text: `${count} access`, notice: soon.map((s) => `; ${s}`).join("") };
   } catch {
     const text =
       "access.db cannot be read: correct its rights, or put a copy of the state folder back";
@@ -169,10 +174,18 @@ export async function doctor(input: DoctorInput): Promise<{ lines: string[]; cod
     { ok: true, name: "time zone", text: clock(input.tz) },
     access(input.dir),
   ];
-  const lines = checks.map((c) => `${c.ok ? "ok    " : "failed"}  ${c.name}: ${c.text}`);
+  // dim text for what is right, so that a problem or a notice is easy to see; the caller examined the terminal
+  const style = (as: Parameters<typeof styleText>[0], text: string) =>
+    input.colors ? styleText(as, text, { validateStream: false }) : text;
+  const lines = checks.map(({ ok, name, text, notice = "" }) => {
+    const result = ok ? style("green", "ok    ") : style("red", "failed");
+    return `${result}  ${style("bold", `${name}:`)} ${ok ? style("dim", text) : text}${notice}`;
+  });
   const failed = checks.filter((c) => !c.ok).length;
   lines.push(
-    failed === 0 ? "All checks passed." : `${failed} check${failed === 1 ? "" : "s"} failed.`,
+    failed === 0
+      ? style("green", "All checks passed.")
+      : style("red", `${failed} check${failed === 1 ? "" : "s"} failed.`),
   );
   return { lines, code: failed === 0 ? 0 : 1 };
 }

@@ -1,5 +1,5 @@
 // The login and the gate on a local port, with the real login library. Nothing leaves the machine.
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, statSync } from "node:fs";
 import type { Server } from "node:http";
 import { type AddressInfo, connect as connectTcp } from "node:net";
 import { tmpdir } from "node:os";
@@ -69,6 +69,16 @@ afterEach(async () => {
   vi.useRealTimers();
   await stop();
 });
+
+/** The apps of the saved sign-ins, also of one without a token yet: `access` does not list that one. */
+function grants(): unknown[] {
+  const file = new DatabaseSync(join(dir, "access.db"), { readOnly: true });
+  const rows = file
+    .prepare("SELECT json_extract(payload, '$.clientId') AS app FROM item WHERE model = 'Grant'")
+    .all();
+  file.close();
+  return rows.map((r) => r.app);
+}
 
 const call = (token?: string, headers: Record<string, string> = {}) =>
   send(port, "POST", "/mcp", "{}", {
@@ -286,7 +296,7 @@ it("gives nothing for a wrong password; the right one then works", async () => {
     expect(r.body).toContain('aria-invalid="true"');
     expect(r.headers.location).toBeUndefined();
   }
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
   const { at } = await browser.follow(await browser.go("POST", path, { password }));
   expect(new URL(at).searchParams.get("code")).toBeTruthy();
 });
@@ -337,7 +347,7 @@ it("gives nothing while new sign-ins are closed, also for the right password", a
   expect([right.status, right.headers.location]).toEqual([403, undefined]);
   // the answer must not tell that a stolen password is correct
   expect([wrong.status, wrong.body.length]).toEqual([403, right.body.length]);
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
   expect(log).toHaveBeenCalledWith("sign-in refused: new sign-ins are closed");
   // the owner runs the command: the same page then works
   allowSignIn(dir, codeOn(answer.body));
@@ -361,7 +371,7 @@ it("lets in only the sign-in that the owner allowed, not a thief who waits with 
   const r = await owner.browser.go("POST", owner.path, { password });
   expect(r.status).toBe(303);
   expect((await thief.browser.go("POST", thief.path, { password })).status).toBe(403);
-  expect(store.access().map((a) => a.client)).toEqual([CLAUDE]);
+  expect(grants()).toEqual([CLAUDE]);
 });
 
 it("lets only one app in after setup, also when two send the password at the same time", async () => {
@@ -371,7 +381,7 @@ it("lets only one app in after setup, also when two send the password at the sam
   const sent = pages.map((p) => p.browser.go("POST", p.path, { password }));
   const statuses = (await Promise.all(sent)).map((r) => r.status);
   expect(statuses.toSorted()).toEqual([303, 403]);
-  expect(store.access()).toHaveLength(1);
+  expect(grants()).toHaveLength(1);
 });
 
 it.each([
@@ -384,7 +394,7 @@ it.each([
   allowFirst(dir);
   const { browser, path } = await claude.openPage();
   expect((await browser.go("POST", path, { password })).status).toBe(403);
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
 });
 
 it("gives one access for a form that comes two times", async () => {
@@ -394,7 +404,7 @@ it("gives one access for a form that comes two times", async () => {
   const { at } = await browser.follow(await browser.go("POST", path, { password }));
   const code = new URL(at).searchParams.get("code") ?? "";
   expect((await claude.exchange(code)).status).toBe(200);
-  expect(store.access()).toHaveLength(1);
+  expect(grants()).toHaveLength(1);
 });
 
 it("gives one access when the second form starts before the first one ends", async () => {
@@ -421,7 +431,7 @@ it("gives one access when the second form starts before the first one ends", asy
   slow.write(body);
   await new Promise((done) => slow.once("close", done));
   expect(got).toMatch(/^HTTP\/1\.1 303/);
-  expect(store.access()).toHaveLength(1);
+  expect(grants()).toHaveLength(1);
 });
 
 it("takes a HEAD for a look at the page, not for a wrong password", async () => {
@@ -443,7 +453,7 @@ it("refuses the password when the sign-in closed after the page opened", async (
   expect(answer.status).toBe(200);
   closeSignIn(dir);
   expect((await browser.go("POST", path, { password })).status).toBe(403);
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
 });
 
 it("lets an app that has access continue while new sign-ins are closed", async () => {
@@ -487,7 +497,7 @@ it("shows the page only to the browser that started the sign-in", async () => {
   expect((await stranger.go("GET", one.path)).status).toBe(400);
   expect((await stranger.go("POST", one.path, { password })).status).toBe(400);
   expect((await one.browser.go("GET", "/sign-in/another")).status).toBe(400);
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
 });
 
 it("refuses the form from another site, also with the cookies and the password", async () => {
@@ -495,7 +505,7 @@ it("refuses the form from another site, also with the cookies and the password",
   for (const origin of ["https://evil.example", "null"]) {
     expect((await browser.go("POST", path, { password }, { origin })).status).toBe(403);
   }
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
 });
 
 it("asks for the password again in a browser that signed in before", async () => {
@@ -901,3 +911,78 @@ it.each(["http", "https"])(
     expect(await line(metadata)).toContain(`"token_endpoint":"${ISSUER}/token"`);
   },
 );
+
+const activity = () => store.activity().map((e) => [e.what, e.app]);
+
+it("keeps the steps of a sign-in for the owner, without a secret", async () => {
+  await startWithWindow();
+  closeSignIn(dir);
+  const { browser, path, answer } = await chatgpt.openPage();
+  allowSignIn(dir, codeOn(answer.body));
+  await browser.go("POST", path, { password: "my other password" });
+  await browser.follow(await browser.go("POST", path, { password }));
+  expect(activity()).toEqual([
+    ["sign-in not allowed yet", CHATGPT],
+    ["wrong password", CHATGPT],
+    ["access given", CHATGPT],
+  ]);
+  const text = JSON.stringify(store.activity());
+  expect(text).not.toContain(password);
+  expect(text).not.toContain("my other password");
+});
+
+it("keeps that a token came twice", async () => {
+  const { refresh_token } = await claude.connect(password);
+  await claude.refresh(refresh_token);
+  await claude.refresh(refresh_token);
+  const what = "access ended: a code or token came twice";
+  expect(activity()).toEqual([
+    ["access given", CLAUDE],
+    [what, CLAUDE],
+  ]);
+  expect(log).toHaveBeenCalledWith(`${what}: ${CLAUDE}`);
+});
+
+it.each(["refresh_token", "access_token"] as const)(
+  "keeps that the app ended its access with its %s, and lists the app no longer",
+  async (kind) => {
+    const tokens = await claude.connect(password);
+    const form = { token: tokens[kind], client_id: CLAUDE };
+    const r = await send(port, "POST", "/token/revocation", new URLSearchParams(form).toString(), {
+      "content-type": "application/x-www-form-urlencoded",
+    });
+    expect(r.status).toBe(200);
+    expect(activity().at(-1)).toEqual(["access ended by the app", CLAUDE]);
+    expect(store.access()).toEqual([]);
+    expect(grants()).toEqual([]);
+    expect((await call(tokens.access_token)).status).toBe(401);
+    expect((await claude.refresh(tokens.refresh_token)).error).toBe("invalid_grant");
+  },
+);
+
+it("keeps nothing about an unknown app: a stranger writes that text", async () => {
+  await send(port, "GET", "/auth?client_id=https://evil.example/app");
+  expect(store.activity()).toEqual([]);
+});
+
+it("keeps the sign-ins through a flood of refused ones, in a small file", async () => {
+  await claude.connect(password);
+  await stop();
+  await start(realWindow);
+  const { browser, path } = await chatgpt.openPage();
+  const record = vi.spyOn(store, "record");
+  for (let i = 0; i < 120; i++) await browser.go("GET", path);
+  expect(record).toHaveBeenCalledTimes(59); // at most 60 writes a minute, with the one of openPage
+  expect(activity()[0]).toEqual(["access given", CLAUDE]);
+  expect(activity()).toHaveLength(51);
+  expect(statSync(join(dir, "access.db")).size).toBeLessThan(100_000);
+});
+
+it("signs in, and refuses a wrong password, when the activity cannot be written", async () => {
+  const file = new DatabaseSync(join(dir, "access.db"));
+  file.exec("DROP TABLE event");
+  file.close();
+  const { browser, path } = await claude.openPage();
+  expect((await browser.go("POST", path, { password: "wrong" })).status).toBe(401);
+  expect((await claude.connect(password)).status).toBe(200);
+});
