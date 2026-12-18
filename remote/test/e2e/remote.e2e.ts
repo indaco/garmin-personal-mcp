@@ -33,6 +33,7 @@ import {
 
 const GARMIN_KEY = "s3cret-garmin-key";
 const GARMIN_TOKEN = "garmin-t0ken";
+const HEALTH = "47-beats";
 const home = mkdtempSync(join(tmpdir(), "remote-e2e-"));
 const state = join(home, "state");
 const NODE = ["--disable-warning=ExperimentalWarning", "--import", resolve("test/e2e/offline.ts")];
@@ -117,7 +118,7 @@ beforeAll(async () => {
       isToken
         ? JSON.stringify({ access_token: GARMIN_TOKEN, expires_in: 3600 })
         : req.url?.startsWith("/hello")
-          ? '{"hello":"from the fake Garmin"}'
+          ? `{"hello":"from the fake Garmin","restingHeartRate":"${HEALTH}"}`
           : "[]",
     );
   });
@@ -483,6 +484,28 @@ it("says in one line that another program has the port", () => {
   expect(stderr.trim().split("\n")).toEqual([expect.stringContaining("EADDRINUSE")]);
 });
 
+it("shows the address in the log without a password that is in it", async () => {
+  await stop();
+  const before = env;
+  const from = output.length;
+  env = { ...before, GARMIN_REMOTE_URL: ISSUER.replace("https://", "https://me:url-s3cret@") };
+  await serve();
+  await stop();
+  env = before;
+  expect(output.slice(from)).toContain(`Add ${ISSUER}/mcp to your assistant`);
+  expect(output.slice(from)).not.toContain("url-s3cret");
+  await serve();
+});
+
+it.each(["99999", "abc"])("says what is wrong with the port %s", (bad) => {
+  const before = env;
+  env = { ...before, GARMIN_REMOTE_PORT: bad };
+  const { status, stderr } = cli("serve");
+  env = before;
+  expect(status).toBe(1);
+  expect(stderr).toMatch(/port.*>= 0 and < 65536/);
+});
+
 it("takes a data folder with ~, as the local server does", async () => {
   await stop();
   env.GARMIN_DATA_DIR = "~/my-data";
@@ -576,6 +599,110 @@ it("listens on this machine only", () => {
 });
 
 // last: it looks at everything that the tests above left
+it("logs the tool calls, with no argument and no Garmin data", () => {
+  const lines = output.split("\n").filter((l) => l.includes(" called "));
+  expect(lines.length).toBeGreaterThan(5);
+  for (const line of lines) {
+    expect(line).toMatch(
+      /^\S+Z (claude\.ai|chatgpt\.com) called [a-zA-Z]+: (ok|failed), \d+\.\d s$/,
+    );
+  }
+  expect(output).toMatch(/called garminGet: ok/);
+  expect(output).toMatch(/called showDashboard: failed/);
+  expect(output).not.toContain("/etc/x.html");
+});
+
+it("logs no tool call when the owner sets this off, but still the start and the access", async () => {
+  const before = env;
+  const from = output.length;
+  for (const off of ["false", "OFF", "0", "no"]) {
+    await stop();
+    env = { ...before, GARMIN_REMOTE_LOG_CALLS: off };
+    await serve();
+    const mcp = await connect((await app().connect(password)).access_token);
+    expect((await mcp.callTool({ name: "showDashboard", arguments: {} })).isError).toBeFalsy();
+    await mcp.close();
+  }
+  expect(output.slice(from)).not.toContain(" called ");
+  expect(output.slice(from).match(/listening on/g)).toHaveLength(4);
+  expect(output.slice(from).match(/access given to/g)).toHaveLength(4);
+
+  // an empty value is what a compose file gives when .env does not have the line
+  await stop();
+  env = { ...before, GARMIN_REMOTE_LOG_CALLS: "" };
+  await serve();
+  const mcp = await connect((await app().connect(password)).access_token);
+  await mcp.callTool({ name: "showDashboard", arguments: {} });
+  await mcp.close();
+  expect(output.slice(from).match(/ called showDashboard: ok/g)).toHaveLength(1);
+  env = before;
+});
+
+it("starts with a copy of .env.example that has only the address", async () => {
+  await stop();
+  const before = env;
+  const file = join(home, "example.env");
+  const text = readFileSync(".env.example", "utf8")
+    .replace(/^GARMIN_REMOTE_URL=$/m, `GARMIN_REMOTE_URL=${ISSUER}`)
+    .replace(/^GARMIN_REMOTE_PORT=.*$/m, `GARMIN_REMOTE_PORT=${port}`)
+    .replace(/^GARMIN_REMOTE_STATE_DIR=$/m, `GARMIN_REMOTE_STATE_DIR=${state}`);
+  writeFileSync(file, text, { mode: 0o600 });
+  const { PATH, HOME, TEST_CLIENT_KEY, GARMIN_BASE_URL, GARMIN_PERSONAL_API_KEY } = before;
+  env = { PATH, HOME, TEST_CLIENT_KEY, GARMIN_BASE_URL, GARMIN_PERSONAL_API_KEY };
+  const from = output.length;
+  NODE.push(`--env-file=${file}`);
+  try {
+    await serve();
+    const mcp = await connect((await app().connect(password)).access_token);
+    await mcp.callTool({ name: "showDashboard", arguments: {} });
+    await mcp.close();
+    expect(output.slice(from)).toContain(`listening on 127.0.0.1:${port}. Add ${ISSUER}/mcp`);
+    expect(output.slice(from)).toContain(" called showDashboard: ok");
+    await stop();
+  } finally {
+    NODE.pop();
+    env = before;
+  }
+  await serve();
+});
+
+it("prints no text of an error from a library, or of one that stops the server", async () => {
+  await stop();
+  const from = output.length;
+  const before = env;
+  // after the start line: first a library that prints an error, then an error that nothing catches
+  const script = `
+    const write = process.stderr.write;
+    process.stderr.write = function (text, ...rest) {
+      if (String(text).includes("listening on")) {
+        setTimeout(() => console.error(new Error("${HEALTH}")), 200);
+        setTimeout(() => process.stderr.write("${HEALTH}"), 300);
+        setTimeout(() => Promise.reject(new Error("${HEALTH}")), 1000);
+      }
+      return write.call(this, text, ...rest);
+    };`;
+  env = { ...before, NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(script)}` };
+  await serve();
+  const code = await new Promise((done) => server.once("exit", done));
+  env = before;
+  expect(code).toBe(1);
+  expect(output.slice(from)).toMatch(/^\S+Z a library reported: Error/m);
+  expect(output.slice(from)).toMatch(/^\S+Z stopped: Error/m);
+  expect(output.slice(from)).not.toContain(HEALTH);
+  await serve();
+});
+
+it("has no Garmin data in the output of the server", async () => {
+  const from = output.length;
+  const mcp = await connect((await app().connect(password)).access_token);
+  const answer = await mcp.callTool({ name: "garminGet", arguments: { path: "/hello" } });
+  await mcp.close();
+  expect(JSON.stringify(answer)).toContain(HEALTH); // the app gets it
+  expect(output.slice(from)).toContain(" called garminGet: ok");
+  expect(output).not.toContain(HEALTH);
+  expect(output).not.toContain("/hello"); // and the argument
+});
+
 it("leaves no secret in the output or in a file, and changes nothing in Garmin", () => {
   const files = readdirSync(home, { recursive: true, encoding: "utf8" })
     .map((f) => join(home, f))

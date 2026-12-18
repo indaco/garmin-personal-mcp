@@ -158,7 +158,9 @@ it.each([
     await send(port, "GET", "/health");
     expect(printed).not.toHaveBeenCalled();
     expect(log.mock.calls.length).toBe(lines);
-    expect(log.mock.calls.flat()).toContainEqual(expect.stringMatching(/^login request failed: ./));
+    expect(log.mock.calls.flat()).toContainEqual(
+      expect.stringMatching(/^login request failed: \w*Error\b/),
+    );
     expect(log.mock.calls.flat().join("")).not.toContain("    at ");
   } finally {
     printed.mockRestore();
@@ -665,13 +667,15 @@ it("refuses a large form", async () => {
   expect(r.status).toBe(413);
 });
 
-it("shows no detail of an inner error, and logs it", async () => {
+it("shows no detail of an inner error, and logs only its type and place", async () => {
   const { access_token } = await claude.connect(password);
   mcp.mockRejectedValueOnce(new Error("inner detail"));
   const r = await call(access_token);
   expect(r.status).toBe(400);
   expect(r.body).not.toContain("inner detail");
-  expect(log).toHaveBeenCalledWith("request failed: inner detail");
+  const lines = log.mock.calls.flat().join("\n");
+  expect(lines).toMatch(/^request failed: Error app\.test\.ts:\d+:\d+/m);
+  expect(lines).not.toContain("inner detail");
 });
 
 it.each([
@@ -706,7 +710,7 @@ it("names only one owner to an app that asks who signed in", async () => {
   expect((await call(tokens.access_token)).status).toBe(200);
 });
 
-it("shows no detail when the storage of the login fails, and logs it", async () => {
+it("shows no detail when the storage of the login fails, and logs only the type and place", async () => {
   const { browser, path } = await claude.openPage();
   const { at } = await browser.follow(await browser.go("POST", path, { password }));
   const code = new URL(at).searchParams.get("code") ?? "";
@@ -717,7 +721,9 @@ it("shows no detail when the storage of the login fails, and logs it", async () 
   vi.restoreAllMocks();
   expect(r).toMatchObject({ status: 500, error: "server_error" });
   expect(JSON.stringify(r)).not.toContain("disk detail");
-  expect(log).toHaveBeenCalledWith("login error: disk detail");
+  const lines = log.mock.calls.flat().join("\n");
+  expect(lines).toMatch(/^login error: Error app\.test\.ts:\d+:\d+/m);
+  expect(lines).not.toContain("disk detail");
 });
 
 it("works without a log", async () => {
@@ -986,3 +992,23 @@ it("signs in, and refuses a wrong password, when the activity cannot be written"
   expect((await browser.go("POST", path, { password: "wrong" })).status).toBe(401);
   expect((await claude.connect(password)).status).toBe(200);
 });
+
+it.each([
+  [CLAUDE, true, 1249, "claude.ai called getSleep: ok, 1.2 s"],
+  [CHATGPT, false, 40, "chatgpt.com called getSleep: failed, 0.0 s"],
+])(
+  "logs a tool call of %s in one line, without the question or the data",
+  async (id, ok, ms, text) => {
+    await stop();
+    await start({
+      mcp: async (_, onCall) => {
+        onCall({ tool: "getSleep", ok, ms });
+        return Response.json({ weight: 71.5 });
+      },
+    });
+    const { access_token } = await new Assistant(port, id).connect(password);
+    log.mockClear();
+    expect((await call(access_token)).body).toContain("71.5");
+    expect(log.mock.calls).toEqual([[text]]);
+  },
+);

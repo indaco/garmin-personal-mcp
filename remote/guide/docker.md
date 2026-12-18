@@ -36,7 +36,7 @@ echo 'TZ=Europe/Rome' >> .env
 docker compose run --rm garmin setup
 ```
 
-Use your own time zone in place of `Europe/Rome`, because the server counts the days in it. The file `.env` keeps the address and the time zone for each later `docker compose` command, also in a new terminal. The empty key is only for this terminal. Without `TZ`, the server uses UTC, and "today" can be the wrong day. The log shows the day that the server has when it starts.
+Use your own time zone in place of `Europe/Rome`, because the server counts the days in it. The file `.env` keeps the address and the time zone for each later `docker compose` command, also in a new terminal. The empty key is only for this terminal. Without `TZ`, the server uses UTC, and "today" can be the wrong day. The log shows the day that the server has when it starts. The file [`.env.example`](../.env.example) lists all the settings.
 
 The command shows the password one time only. Save it in your password manager.
 
@@ -105,6 +105,8 @@ Delete this copy when you do not use the server any more.
 A new password operates immediately, and ends the access of all apps. Then start the server again with `docker compose restart`: `setup --force` also makes new keys for the sign-in, and the server reads them only at its start.
 
 Docker calls the server each minute, and `docker compose ps` shows `healthy` or `unhealthy`. Docker does not restart an unhealthy server: do it with `docker compose restart`.
+
+The log has one line for each tool that the assistant calls, for example `claude.ai called getSleep: ok, 1.2 s`. It has the app, the tool, the result and the time. It never has your question, the arguments, your Garmin data or the reason of a failure: the assistant shows the reason in the chat. To stop these lines, set `GARMIN_REMOTE_LOG_CALLS=false` in `.env`, and run `docker compose up -d`. The lines about the start and the sign-ins stay.
 
 `activity` keeps the last 50 events of each kind, also after an update. The times are in UTC. A new connection usually shows "sign-in not allowed yet" first: that is normal when you started it yourself. If you did not, do not run the `allow` command. "A code or token came twice" can be a network error, or a copy in wrong hands: connect the app again. An access that ends by its time limit is not in the list.
 

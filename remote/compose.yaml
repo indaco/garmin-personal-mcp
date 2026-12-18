@@ -8,6 +8,7 @@ services:
     environment:
       GARMIN_REMOTE_URL: ${GARMIN_REMOTE_URL:-}
       GARMIN_REMOTE_CLIENTS: ${GARMIN_REMOTE_CLIENTS:-}
+      GARMIN_REMOTE_LOG_CALLS: ${GARMIN_REMOTE_LOG_CALLS:-}
       # the server counts the days in this zone, for example Europe/Rome
       TZ: ${TZ:-UTC}
       GARMIN_API_KEY_FILE: /run/secrets/garmin_api_key

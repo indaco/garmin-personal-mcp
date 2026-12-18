@@ -5,7 +5,7 @@ First, run `doctor`. It tests the login, the public address, the answer at that 
 - With Docker: `docker compose exec garmin remote doctor`, or `docker compose run --rm garmin doctor` when the server does not run
 - Without Docker: `node dist/main.js doctor`
 
-Then look at the log of the server. It tells why a sign-in failed. It contains no password and no token.
+Then look at the log of the server. It tells why a sign-in failed. It also has one line for each tool call. No line means that the assistant did not use the server for the answer, or that the server refused the request before the tool started. It contains no password, no key, no token and no Garmin data. For an error that the server does not expect, it has only the type of the error and its place in the code, such as `request failed: TypeError main.js:120:7`.
 
 - With Docker: `docker compose logs --tail 20`
 - Without Docker: look at the terminal of the server.

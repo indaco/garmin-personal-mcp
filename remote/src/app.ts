@@ -1,5 +1,6 @@
 import type { EventEmitter } from "node:events";
 import type { Server } from "node:http";
+import type { ToolCall } from "@indaco/garmin-personal-mcp/remote";
 import { createAdaptorServer, type HttpBindings } from "@hono/node-server";
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
 import { type Context, Hono } from "hono";
@@ -8,8 +9,8 @@ import { csrf } from "hono/csrf";
 import { html } from "hono/html";
 import { NONCE, secureHeaders } from "hono/secure-headers";
 import { errors, Provider } from "oidc-provider";
-import { RateLimiterMemory } from "rate-limiter-flexible";
 import { readAtMost } from "./body.ts";
+import { limiter, reason } from "./log.ts";
 import { signInPage, warning } from "./page.ts";
 import { isPassword, type Secrets, signInCode } from "./state.ts";
 import type { Store } from "./store.ts";
@@ -34,7 +35,7 @@ export interface Options {
   closeOthers: (code: string) => void;
   store: Store;
   /** The MCP server. It gets only requests with a valid access token. */
-  mcp: (request: Request) => Promise<Response>;
+  mcp: (request: Request, onCall: (call: ToolCall) => void) => Promise<Response>;
   /** More client documents to accept. */
   clients?: string[];
   log?: (line: string) => void;
@@ -43,16 +44,6 @@ export interface Options {
 }
 
 type Env = { Bindings: HttpBindings; Variables: { secureHeadersNonce?: string } };
-
-/** At most `points` calls in a minute, for everyone together: behind a proxy there is no address to trust. */
-function limiter(points: number): () => Promise<boolean> {
-  const limit = new RateLimiterMemory({ points, duration: 60 });
-  return () =>
-    limit.consume("all").then(
-      () => true,
-      () => false,
-    );
-}
 
 /**
  * `get`, but it asks for the same address one time in 30 seconds, also after a failure: a stranger must
@@ -181,10 +172,10 @@ export function createApp(options: Options): Server {
     },
   });
   provider.proxy = true;
-  provider.on("server_error", (_, e) => logNoise(`login error: ${e.message}`));
+  provider.on("server_error", (_, e) => logNoise(`login error: ${reason(e)}`));
   // without a listener, Koa prints the stack of each request that a stranger breaks off
   const koa: EventEmitter = provider; // the types of the provider leave this event out
-  koa.on("error", (e: Error) => logNoise(`login request failed: ${e.message}`));
+  koa.on("error", (e: Error) => logNoise(`login request failed: ${reason(e)}`));
   const failed = (what: string) => (_: unknown, e: Error & { error_description?: string }) =>
     logNoise(`${what}: ${e.message} ${e.error_description ?? ""}`);
   provider.on("authorization.error", failed("sign-in refused"));
@@ -207,7 +198,7 @@ export function createApp(options: Options): Server {
   const app = new Hono<Env>();
   app.onError((e, c) => {
     if ("getResponse" in e) return e.getResponse();
-    logNoise(`request failed: ${e.message}`);
+    logNoise(`request failed: ${reason(e)}`);
     return page(
       c,
       400,
@@ -230,11 +221,12 @@ export function createApp(options: Options): Server {
     if (origin !== undefined && origin !== issuer) return c.body(null, 403);
     const value = /^Bearer (\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
     const token = value ? await provider.AccessToken.find(value) : undefined;
+    const clientId = token?.clientId ?? "";
     const ok =
       token?.isValid &&
       token.aud === resource &&
       token.scopes.has(SCOPE) &&
-      clients.has(token.clientId ?? "") &&
+      clients.has(clientId) &&
       // a revoke in another process can end the grant while the login makes this token
       (await provider.Grant.find(token.grantId ?? "")) !== undefined;
     if (!ok) {
@@ -249,6 +241,10 @@ export function createApp(options: Options): Server {
     const { method, body, signal } = c.req.raw;
     return mcp(
       new Request(resource, { method, headers, body, signal, duplex: "half" } as RequestInit),
+      ({ tool, ok: done, ms }) => {
+        const caller = new URL(clientId).host;
+        log(`${caller} called ${tool}: ${done ? "ok" : "failed"}, ${(ms / 1000).toFixed(1)} s`);
+      },
     );
   });
 
