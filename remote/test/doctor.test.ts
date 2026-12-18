@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { publicOrigin } from "../src/app.ts";
 import { doctor, type DoctorInput } from "../src/doctor.ts";
@@ -460,4 +461,41 @@ it("has the check of the address that the server has", () => {
   expect(publicOrigin("https://garmin.example")).toBe("https://garmin.example");
   expect(() => publicOrigin("https://garmin.example/?a=1")).toThrow("without a path");
   expect(() => publicOrigin("https://garmin.example/#a")).toThrow("without a path");
+});
+
+const green = (t: string) => `\u001B[32m${t}\u001B[39m`;
+const red = (t: string) => `\u001B[31m${t}\u001B[39m`;
+const bold = (t: string) => `\u001B[1m${t}\u001B[22m`;
+const dim = (t: string) => `\u001B[2m${t}\u001B[22m`;
+
+describe("the styles for a terminal with colors", () => {
+  it("makes what is right quiet", async () => {
+    const { lines } = await run({ colors: true });
+    expect(lines[0]).toBe(`${green("ok    ")}  ${bold("login:")} ${dim("setup was run")}`);
+    expect(lines.at(-1)).toBe(green("All checks passed."));
+  });
+
+  it("makes what is wrong easy to see", async () => {
+    const { lines } = await run({ colors: true, url: undefined });
+    expect(lines[1]).toBe(
+      `${red("failed")}  ${bold("address:")} GARMIN_REMOTE_URL is not set: use https://<host>`,
+    );
+    expect(lines.at(-1)).toBe(red("2 checks failed."));
+  });
+
+  it("does not make the notice of an access that ends soon quiet", async () => {
+    await signIns(["soon", DAY], ["later", 30 * DAY]);
+    const { lines } = await run({ colors: true });
+    expect(lines.at(-2)).toContain(`${dim("2 apps have access")}; soon ends on `);
+  });
+
+  it("changes no text", async () => {
+    await signIns(["soon", DAY]);
+    const more = { testKey, url: undefined };
+    const { lines, code } = await run({ ...more, colors: true });
+    const plain = await run(more);
+    expect(lines.map(stripVTControlCharacters)).toEqual(plain.lines);
+    expect(lines).not.toEqual(plain.lines);
+    expect(code).toBe(plain.code);
+  });
 });

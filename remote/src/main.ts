@@ -156,6 +156,8 @@ try {
         testKey: garmin.testKey,
         fetch,
         tz: env.TZ,
+        // a pipe and a file have no hasColors; in a terminal it is false with NO_COLOR
+        colors: process.stdout.hasColors?.(),
       });
       console.log(lines.join("\n"));
       process.exitCode = code;
