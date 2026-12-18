@@ -18,31 +18,24 @@ You must have:
 - A VPS with Linux, Docker and Docker Compose. Connect to it with an SSH key, not with a password.
 - A domain name, for example `garmin.example.com`. Its DNS record (A or AAAA) must point to the VPS.
 - A firewall that opens only the ports 80 and 443, and your SSH port.
-- Node.js 24 or later, pnpm and Docker on your computer.
+- Git on your computer.
 
 If you have no domain, refer to [A VPS without a domain](#a-vps-without-a-domain).
 
-## 1. Build the image on your computer
-
-There is no public image yet. Build it, and copy it to the VPS. Run these commands from the root of the repository:
+## 1. Get the files on your computer
 
 ```bash
-pnpm install
-pnpm build
-(cd remote && pnpm build)
-docker build --platform linux/amd64 -f remote/Dockerfile -t garmin-personal-mcp-remote .
+git clone https://github.com/indaco/garmin-personal-mcp.git
+cd garmin-personal-mcp
 ```
 
-If the VPS has an ARM processor, use `linux/arm64`.
-
-## 2. Copy the files to the VPS
+## 2. Copy the compose file to the VPS
 
 Replace `user@vps` with your SSH address. For Traefik, copy `remote/compose.traefik.yaml` in place of `remote/compose.caddy.yaml`.
 
 ```bash
 ssh user@vps mkdir -m 700 garmin-remote
 scp remote/compose.caddy.yaml user@vps:garmin-remote/compose.yaml
-docker save garmin-personal-mcp-remote | gzip | ssh user@vps 'gunzip | docker load'
 ```
 
 Only your user can open the folder `garmin-remote`. Do not change this: your key goes there.
@@ -61,6 +54,8 @@ touch api-key
 Use your own time zone in place of `Europe/Rome`, because the server counts the days in it. Without `TZ`, the server uses UTC, and "today" can be the wrong day. The file [`.env.example`](../.env.example) lists all the settings.
 
 ## 4. Start the server
+
+Docker downloads the image of the server at the first command. The image is for Intel, AMD and ARM processors.
 
 ```bash
 docker compose run --rm garmin setup
@@ -99,12 +94,13 @@ Connect [Claude](connect-claude.md) or [ChatGPT](connect-chatgpt.md) with the ad
 
 ## Update the server
 
-1. On your computer, run `git pull`. Then do step 1 again.
-2. Send the compose file and the image again, with the `scp` and `docker save` commands of step 2. The compose file names the version of the proxy.
+1. On your computer, run `git pull` in the folder of the repository.
+2. Send the compose file again, with the `scp` command of step 2. The compose file names the version of the proxy.
 3. On the VPS, start the new versions:
 
    ```bash
    cd garmin-remote
+   docker compose pull
    docker compose up -d
    ```
 
@@ -140,3 +136,5 @@ If you think that a person got your key, make a new key on the Garmin site.
    ```
 
 The firewall then opens only your SSH port.
+
+To update the server, do the steps of [Update the server](#update-the-server), but send `remote/compose.yaml` in place of the file for Caddy or Traefik.

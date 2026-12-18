@@ -5,6 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export GARMIN_REMOTE_URL=https://image.test GARMIN_API_KEY_FILE=/dev/null
+# the image of this build, not the published one
+export GARMIN_REMOTE_IMAGE=garmin-personal-mcp-remote
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-garmin-image-test}"
 address="localhost:${PORT:-8788}"
 fail() { echo "FAIL  $*"; docker compose logs; exit 1; }

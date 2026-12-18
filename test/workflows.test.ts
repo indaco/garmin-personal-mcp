@@ -116,7 +116,11 @@ describe("release workflow", () => {
   it("scans the image in the CI of a release, after its build", () => {
     const remote = job(ci, "remote").join("\n");
     const scan = remote.indexOf("test/scan.sh docker-archive");
-    expect(scan).toBeGreaterThan(remote.indexOf("docker compose build"));
+    const build = remote.indexOf(
+      "docker build --quiet -f Dockerfile -t garmin-personal-mcp-remote ..",
+    );
+    expect(build).toBeGreaterThan(-1);
+    expect(scan).toBeGreaterThan(build);
     const when = "        if: matrix.node == 26 && needs.changes.outputs.scan == 'true'";
     expect(job(ci, "remote").filter((l) => l === when)).toHaveLength(2);
     expect(job(ci, "changes")).toContain("      scan: ${{ steps.jobs.outputs.scan }}");

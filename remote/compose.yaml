@@ -1,10 +1,7 @@
 # Put GARMIN_REMOTE_URL=https://<host> in a .env file next to this file: each docker compose command reads it
 services:
   garmin:
-    image: garmin-personal-mcp-remote
-    build:
-      context: ..
-      dockerfile: remote/Dockerfile
+    image: ${GARMIN_REMOTE_IMAGE:-ghcr.io/indaco/garmin-personal-mcp-remote:latest}
     environment:
       GARMIN_REMOTE_URL: ${GARMIN_REMOTE_URL:-}
       GARMIN_REMOTE_CLIENTS: ${GARMIN_REMOTE_CLIENTS:-}

@@ -137,7 +137,18 @@ Where each part of the server and the page is.
 ## The remote server
 
 `remote/` is a second package, `@indaco/garmin-personal-mcp-remote`: an HTTPS server with a login around
-the MCP server. It is a preview and is not published. It needs Node.js 24 or later.
+the MCP server. It is a preview. A release publishes its Docker image, and no npm package. It
+needs Node.js 24 or later.
+
+The compose files use the published image. To run your own build, from the root of the repository:
+
+```bash
+pnpm build
+(cd remote && pnpm build)
+docker build -f remote/Dockerfile -t garmin-personal-mcp-remote .
+cd remote
+GARMIN_REMOTE_IMAGE=garmin-personal-mcp-remote docker compose up -d
+```
 
 | File                   | Content                                                                                                                                            |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -294,13 +305,6 @@ Release from an up-to-date `main` with a clean tree.
 7. After the Release run is green, deploy the website. No workflow does this, and the What's new
    page shows only the releases of the last deploy.
 
-After the first release with a Docker image:
-
-1. Open the settings of the package on GitHub and make it public. GitHub makes a new image private.
-2. Correct the texts that say that there is no release: the warning in `remote/README.md`, step 1 and
-   the update section of `remote/guide/vps.md` and `remote/guide/docker.md`, and the version field in
-   `.github/ISSUE_TEMPLATE/bug_report.yml`.
-
 The first version, 0.1.0, was published by hand. Its notes in `.changes/v0.1.0.md` are written by
 hand, because `sley bump` writes the notes file and 0.1.0 needs no bump.
 
@@ -320,8 +324,7 @@ in the code, for example a network error, re-run the failed jobs instead.
 If only a job of the image fails (`image`, `image-arm64`, `image-scan` or `publish-image`), the npm package is
 published without the image. Re-run the failed jobs, or fix the problem in the next patch version. The
 error "cannot tell if ... is published" comes from `publish-image`: it accepts only a clear answer that
-the version is not there. The answer of ghcr.io for a package that does not exist yet is not tested: look
-at it at the first release.
+the version is not there.
 
 The job `image-scan` looks for known flaws in the image with Grype (`remote/test/scan.sh`). It stops the
 image only for a High or Critical flaw that has a fix. Its log shows all the others. CI runs the same scan
