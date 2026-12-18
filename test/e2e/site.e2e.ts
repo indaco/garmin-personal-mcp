@@ -162,15 +162,29 @@ describe("what's new page", () => {
 
   it("keeps the header links on one line where the menu button is not shown", async () => {
     const { page } = await site();
-    for (const width of [721, 800, 900, 901, 1000, 1100, 1101]) {
+    for (const width of [1201, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      if (await page.isVisible("#menu")) continue;
-      const tops = await page.$$eval("#site-nav a", (as) =>
-        as.map((a) => Math.round(a.getBoundingClientRect().top)),
-      );
-      expect([width, new Set(tops).size]).toEqual([width, 1]);
+      expect([width, await page.isVisible("#menu")]).toEqual([width, false]);
+      // a link can also wrap its own text: then all tops are equal, and the link has two lines
+      const lines = await page.$$eval("#site-nav a", (as) => {
+        const range = document.createRange();
+        return as.map((a) => {
+          range.selectNodeContents(a.firstChild!);
+          return [Math.round(a.getBoundingClientRect().top), range.getClientRects().length];
+        });
+      });
+      expect([width, new Set(lines.map(([top]) => top)).size]).toEqual([width, 1]);
+      expect([width, Math.max(...lines.map(([, count]) => count!))]).toEqual([width, 1]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
+  });
+
+  it.each([320, 721, 1000, 1200])("shows the menu button at %i px", async (width) => {
+    const { page } = await site({ viewport: { width, height: 900 } });
+    expect(await page.isVisible("#site-nav")).toBe(false);
+    await page.click("#menu");
+    expect(await page.isVisible('#site-nav a[href="#remote"]')).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 
   it("opens a section of the home page from the header, and comes back from the home page", async () => {
@@ -275,7 +289,7 @@ describe("site header", () => {
     const { page } = await site({ viewport: { width: 390, height: 844 } });
     await page.click("#menu");
     expect(await page.getAttribute("#menu", "aria-expanded")).toBe("true");
-    expect(await page.$$eval("#site-nav a", (links) => links.length)).toBe(9);
+    expect(await page.$$eval("#site-nav a", (links) => links.length)).toBe(10);
     await page.keyboard.press("Escape");
     expect(await page.isVisible("#site-nav")).toBe(false);
     expect(await focused(page)).toBe("menu");

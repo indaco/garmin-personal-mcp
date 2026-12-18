@@ -33,6 +33,7 @@ Claude Desktop.
 - **Tested with Claude Desktop and Claude Code.** Other MCP clients that use stdio, such as Codex, can connect.
 - **On the web and your phone (preview)**: to use it there, run the
   [remote server](remote/README.md) yourself. It has its own login, and there is no shared server.
+  Begin with its [quick start](remote/README.md#quick-start).
 
 <p align="center">
   <img src="assets/dashboard.gif" alt="The training dashboard: the All board, load against recovery, the Run board, strength trends, the Year tab, edit mode (drag a widget to a new place, hide a widget, add widgets from the catalogue to an empty board), and the light and high-contrast themes" width="800">

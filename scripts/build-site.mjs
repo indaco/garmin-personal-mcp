@@ -29,6 +29,7 @@ const STYLES = [
   "dashboard",
   "yearcard",
   "start",
+  "remote",
   "tools",
   "whats-new",
   "promise",
