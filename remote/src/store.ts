@@ -47,6 +47,14 @@ function read(row: Record<string, unknown> | undefined, id?: string): AdapterPay
 
 const day = (s: unknown) => (s ? new Date(Number(s) * 1000).toISOString() : "n/a");
 
+function clientOf(payload: unknown): string | undefined {
+  try {
+    return (JSON.parse(String(payload)) as AdapterPayload).clientId;
+  } catch {
+    return undefined;
+  }
+}
+
 function open(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA busy_timeout = 5000;
@@ -60,13 +68,14 @@ function open(path: string): DatabaseSync {
 }
 
 // An access ends with its sign-in or with its last token that the app did not use yet, the first of the two.
+// A sign-in without such a token gives no access: the app stopped for 30 days, or it has no token yet.
 function accessIn(db: DatabaseSync): Access[] {
   const rows = db
     .prepare(
       `SELECT g.id, g.payload, max(json_extract(t.payload, '$.iat')) AS used,
          min(ifnull(g.expires, 9e9), max(t.expires) FILTER (WHERE t.consumed IS NULL)) AS ends
        FROM item g LEFT JOIN item t ON t.grantId = g.id AND t.model <> 'Grant'
-       WHERE g.model = 'Grant' AND (g.expires IS NULL OR g.expires > ?) GROUP BY g.id`,
+       WHERE g.model = 'Grant' GROUP BY g.id HAVING ends > ?`,
     )
     .all(now());
   return rows.map((r) => {
@@ -156,18 +165,20 @@ export class Store {
   /** Who has access now: one line for each sign-in. */
   access = (): Access[] => accessIn(this.#file);
 
-  /** Ends one sign-in (the id that `access` shows) or all. Returns how many it ended. */
+  /**
+   * Ends one sign-in (the id that `access` shows) or all. Returns how many it ended, also those that `access`
+   * does not list: an app that has no token yet could still get one.
+   */
   revoke(id: string): number {
     const all = id === "--all";
     if (!all && !/^[0-9a-f]{8}$/.test(id)) throw new Error("Give an id from `clients`, or --all");
     const like = all ? "%" : `${id}%`;
+    // first the delete, and then the payloads: a damaged row must not keep an access alive
     const ended = this.#file
-      .prepare("DELETE FROM item WHERE grantId LIKE ? RETURNING *")
+      .prepare("DELETE FROM item WHERE grantId LIKE ? RETURNING model, payload, expires")
       .all(like)
-      .filter((row) => row.model === "Grant")
-      .map((row) => read(row))
-      .filter((grant) => grant !== undefined);
-    for (const grant of ended) this.record("access ended by the owner", grant.clientId);
+      .filter((r) => r.model === "Grant" && (r.expires === null || Number(r.expires) > now()));
+    for (const { payload } of ended) this.record("access ended by the owner", clientOf(payload));
     return ended.length;
   }
 

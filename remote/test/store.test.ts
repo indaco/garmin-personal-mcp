@@ -130,12 +130,8 @@ it("lists who has access, when it began and when it was last renewed", async () 
 
 it("shows n/a for what a sign-in does not say", async () => {
   await store.adapter("Grant").upsert("g", {}, 60);
-  expect(store.access()[0]).toMatchObject({
-    client: "n/a",
-    since: "n/a",
-    lastUsed: "n/a",
-    ends: "n/a",
-  });
+  await store.adapter("RefreshToken").upsert("r", { grantId: "g" }, 60);
+  expect(store.access()[0]).toMatchObject({ client: "n/a", since: "n/a", lastUsed: "n/a" });
 });
 
 const add = async (model: string, id: string, seconds?: number) =>
@@ -171,6 +167,43 @@ describe("the end of an access", () => {
   });
 });
 
+describe("an app that can do nothing more", () => {
+  const DAY = 86_400;
+
+  it("is in the list until the last second of its token, and not after it", async () => {
+    await add("Grant", "g", 180 * DAY);
+    await add("RefreshToken", "r", 30 * DAY);
+    vi.advanceTimersByTime((30 * DAY - 1) * 1000);
+    expect(store.access()).toHaveLength(1);
+    vi.advanceTimersByTime(1000);
+    expect(store.access()).toEqual([]);
+    expect(readAccess(dir)).toEqual([]);
+  });
+
+  it("does not come back to the list when the server deletes the old tokens", async () => {
+    await add("Grant", "g", 180 * DAY);
+    await add("RefreshToken", "r", 30 * DAY);
+    vi.advanceTimersByTime(31 * DAY * 1000);
+    await signIn("other");
+    expect(store.access().map((a) => a.client)).toEqual([CLIENT]);
+  });
+
+  it("is not in the list when its only token was used", async () => {
+    await add("Grant", "g", 180 * DAY);
+    await add("RefreshToken", "r", 30 * DAY);
+    await store.adapter("RefreshToken").consume("r");
+    expect(store.access()).toEqual([]);
+  });
+
+  it("is not in the list before it gets its first token, but a revoke ends that sign-in too", async () => {
+    await add("Grant", "g", 180 * DAY);
+    expect(store.access()).toEqual([]);
+    expect(store.revoke("--all")).toBe(1);
+    expect(await store.adapter("Grant").find("g")).toBeUndefined();
+    expect(lines()).toEqual(["access ended by the owner n/a"]);
+  });
+});
+
 describe("the access for a reader that changes nothing", () => {
   it("is the same as that of the server, also while the server runs", async () => {
     await signIn("one");
@@ -201,6 +234,7 @@ it("revokes one sign-in with its tokens, or all", async () => {
   const [{ id }] = store.access();
   await signIn("two");
   expect(store.revoke(id)).toBe(1);
+  expect(store.activity()).toHaveLength(1);
   expect(await store.adapter("AccessToken").find("one-access")).toBeUndefined();
   expect(await store.adapter("AccessToken").find("two-access")).toBeDefined();
   expect(store.revoke(id)).toBe(0);
@@ -210,6 +244,43 @@ it("revokes one sign-in with its tokens, or all", async () => {
   for (const wrong of ["", "%", "________"]) {
     expect(() => store.revoke(wrong)).toThrow("Give an id");
   }
+});
+
+it("counts a sign-in that has no end when it ends it", async () => {
+  await add("Grant", "g");
+  expect(store.revoke("--all")).toBe(1);
+});
+
+const items = () => {
+  const file = new DatabaseSync(join(dir, "access.db"), { readOnly: true });
+  const rows = file.prepare("SELECT model FROM item").all();
+  file.close();
+  return rows;
+};
+
+describe("a damaged row does not stop a revoke", () => {
+  it.each([
+    ["a token that is not JSON", "AccessToken", "{", CLIENT],
+    ["a token with a time out of range", "AccessToken", '{"iat":1e300}', CLIENT],
+    ["a sign-in that is not JSON", "Grant", "{", "n/a"],
+    ["a sign-in that is null", "Grant", "null", "n/a"],
+    ["a sign-in with a time out of range", "Grant", `{"iat":1e300,"clientId":"${CLIENT}"}`, CLIENT],
+  ])("%s", async (_, model, payload, app) => {
+    await signIn("one");
+    const [{ id }] = store.access();
+    await signIn("two");
+    const file = new DatabaseSync(join(dir, "access.db"));
+    file
+      .prepare("UPDATE item SET payload = ? WHERE model = ? AND grantId LIKE ?")
+      .run(payload, model, `${id}%`);
+    file.close();
+    expect(() => store.access()).toThrow();
+    expect(store.revoke(id)).toBe(1);
+    expect(lines()).toEqual([`access ended by the owner ${app}`]);
+    expect(items()).toHaveLength(3); // the other sign-in with its two tokens
+    expect(store.revoke("--all")).toBe(1);
+    expect(items()).toEqual([]);
+  });
 });
 
 const lines = () => store.activity().map((e) => `${e.what} ${e.app}`);
@@ -252,6 +323,7 @@ describe("the activity", () => {
   it("names each app whose access the owner ends, one time", async () => {
     await signIn("one");
     await store.adapter("Grant").upsert("two", { clientId: "other" }, 1000);
+    await store.adapter("RefreshToken").upsert("t", { grantId: "two" }, 1000);
     expect(store.revoke("--all")).toBe(2);
     expect(store.revoke("--all")).toBe(0);
     expect(lines().toSorted()).toEqual([

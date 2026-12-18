@@ -70,6 +70,16 @@ afterEach(async () => {
   await stop();
 });
 
+/** The apps of the saved sign-ins, also of one without a token yet: `access` does not list that one. */
+function grants(): unknown[] {
+  const file = new DatabaseSync(join(dir, "access.db"), { readOnly: true });
+  const rows = file
+    .prepare("SELECT json_extract(payload, '$.clientId') AS app FROM item WHERE model = 'Grant'")
+    .all();
+  file.close();
+  return rows.map((r) => r.app);
+}
+
 const call = (token?: string, headers: Record<string, string> = {}) =>
   send(port, "POST", "/mcp", "{}", {
     ...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -286,7 +296,7 @@ it("gives nothing for a wrong password; the right one then works", async () => {
     expect(r.body).toContain('aria-invalid="true"');
     expect(r.headers.location).toBeUndefined();
   }
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
   const { at } = await browser.follow(await browser.go("POST", path, { password }));
   expect(new URL(at).searchParams.get("code")).toBeTruthy();
 });
@@ -337,7 +347,7 @@ it("gives nothing while new sign-ins are closed, also for the right password", a
   expect([right.status, right.headers.location]).toEqual([403, undefined]);
   // the answer must not tell that a stolen password is correct
   expect([wrong.status, wrong.body.length]).toEqual([403, right.body.length]);
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
   expect(log).toHaveBeenCalledWith("sign-in refused: new sign-ins are closed");
   // the owner runs the command: the same page then works
   allowSignIn(dir, codeOn(answer.body));
@@ -361,7 +371,7 @@ it("lets in only the sign-in that the owner allowed, not a thief who waits with 
   const r = await owner.browser.go("POST", owner.path, { password });
   expect(r.status).toBe(303);
   expect((await thief.browser.go("POST", thief.path, { password })).status).toBe(403);
-  expect(store.access().map((a) => a.client)).toEqual([CLAUDE]);
+  expect(grants()).toEqual([CLAUDE]);
 });
 
 it("lets only one app in after setup, also when two send the password at the same time", async () => {
@@ -371,7 +381,7 @@ it("lets only one app in after setup, also when two send the password at the sam
   const sent = pages.map((p) => p.browser.go("POST", p.path, { password }));
   const statuses = (await Promise.all(sent)).map((r) => r.status);
   expect(statuses.toSorted()).toEqual([303, 403]);
-  expect(store.access()).toHaveLength(1);
+  expect(grants()).toHaveLength(1);
 });
 
 it.each([
@@ -384,7 +394,7 @@ it.each([
   allowFirst(dir);
   const { browser, path } = await claude.openPage();
   expect((await browser.go("POST", path, { password })).status).toBe(403);
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
 });
 
 it("gives one access for a form that comes two times", async () => {
@@ -394,7 +404,7 @@ it("gives one access for a form that comes two times", async () => {
   const { at } = await browser.follow(await browser.go("POST", path, { password }));
   const code = new URL(at).searchParams.get("code") ?? "";
   expect((await claude.exchange(code)).status).toBe(200);
-  expect(store.access()).toHaveLength(1);
+  expect(grants()).toHaveLength(1);
 });
 
 it("gives one access when the second form starts before the first one ends", async () => {
@@ -421,7 +431,7 @@ it("gives one access when the second form starts before the first one ends", asy
   slow.write(body);
   await new Promise((done) => slow.once("close", done));
   expect(got).toMatch(/^HTTP\/1\.1 303/);
-  expect(store.access()).toHaveLength(1);
+  expect(grants()).toHaveLength(1);
 });
 
 it("takes a HEAD for a look at the page, not for a wrong password", async () => {
@@ -443,7 +453,7 @@ it("refuses the password when the sign-in closed after the page opened", async (
   expect(answer.status).toBe(200);
   closeSignIn(dir);
   expect((await browser.go("POST", path, { password })).status).toBe(403);
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
 });
 
 it("lets an app that has access continue while new sign-ins are closed", async () => {
@@ -487,7 +497,7 @@ it("shows the page only to the browser that started the sign-in", async () => {
   expect((await stranger.go("GET", one.path)).status).toBe(400);
   expect((await stranger.go("POST", one.path, { password })).status).toBe(400);
   expect((await one.browser.go("GET", "/sign-in/another")).status).toBe(400);
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
 });
 
 it("refuses the form from another site, also with the cookies and the password", async () => {
@@ -495,7 +505,7 @@ it("refuses the form from another site, also with the cookies and the password",
   for (const origin of ["https://evil.example", "null"]) {
     expect((await browser.go("POST", path, { password }, { origin })).status).toBe(403);
   }
-  expect(store.access()).toEqual([]);
+  expect(grants()).toEqual([]);
 });
 
 it("asks for the password again in a browser that signed in before", async () => {
@@ -944,6 +954,7 @@ it.each(["refresh_token", "access_token"] as const)(
     expect(r.status).toBe(200);
     expect(activity().at(-1)).toEqual(["access ended by the app", CLAUDE]);
     expect(store.access()).toEqual([]);
+    expect(grants()).toEqual([]);
     expect((await call(tokens.access_token)).status).toBe(401);
     expect((await claude.refresh(tokens.refresh_token)).error).toBe("invalid_grant");
   },
