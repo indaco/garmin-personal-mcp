@@ -1,6 +1,6 @@
 // The login and the gate on a local port, with the real login library. Nothing leaves the machine.
 import { mkdtempSync, statSync } from "node:fs";
-import type { Server } from "node:http";
+import { request, type Server } from "node:http";
 import { type AddressInfo, connect as connectTcp } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -839,12 +839,139 @@ it("warns before the password field about a link from somebody else", async () =
   expect(warning).toBeLessThan(answer.body.indexOf('type="password"'));
 });
 
+const connections = () => new Promise((done) => server.getConnections((_, n) => done(n)));
+
+it("runs 8 calls at a time, lets 24 wait, and refuses more", async () => {
+  const answers = new Map<string, (r: Response) => void>();
+  let hold = true;
+  await stop();
+  await start({
+    mcp: async (r) =>
+      hold
+        ? new Promise((done) => answers.set(String(r.headers.get("x-n")), done))
+        : new Response("ok"),
+  });
+  const { access_token } = await claude.connect(password);
+  // the connection of the sign-in is still open, and the test counts connections
+  await vi.waitFor(async () => {
+    server.closeIdleConnections();
+    expect(await connections()).toBe(0);
+  });
+  const seen: unknown[] = [];
+  const open = (n: number) => {
+    const headers = {
+      authorization: `Bearer ${access_token}`,
+      host: new URL(ISSUER).host,
+      "x-n": n,
+    };
+    const req = request({ port, method: "POST", path: "/mcp", headers, agent: false }, (res) => {
+      seen.push([res.statusCode, res.headers["retry-after"]]);
+      res.resume();
+    });
+    req.on("error", () => {}).end("{}");
+    return req;
+  };
+  const calls = Array.from({ length: 33 }, (_, n) => open(n));
+  await vi.waitFor(() => expect(seen).toEqual([[429, "5"]]));
+  expect(answers.size).toBe(8);
+
+  // an answer that the app still reads keeps its place
+  let body!: ReadableStreamDefaultController;
+  const slow = new ReadableStream({
+    start(c) {
+      c.enqueue(new TextEncoder().encode("{"));
+      body = c;
+    },
+  });
+  const [[first, answer]] = answers;
+  answer(new Response(slow));
+  await vi.waitFor(() => expect(seen).toHaveLength(2));
+  expect(answers.size).toBe(8);
+  body.close();
+  await vi.waitFor(() => expect(answers.size).toBe(9));
+
+  calls[Number(first)].destroy(); // it has its answer, but its connection is still open
+  // a call that breaks off while it waits does not start later
+  for (const [n, c] of calls.entries()) if (!answers.has(String(n))) c.destroy();
+  await vi.waitFor(async () => expect(await connections()).toBe(8));
+  // one that breaks off while it runs gives its place to the next
+  const last = open(99);
+  for (const c of calls) c.destroy();
+  await vi.waitFor(() => expect(answers.has("99")).toBe(true));
+  expect(answers.size).toBe(10);
+  last.destroy();
+  await vi.waitFor(async () => expect(await connections()).toBe(0));
+
+  // all the places are free again
+  hold = false;
+  const after = await Promise.all(Array.from({ length: 32 }, () => call(access_token)));
+  expect(new Set(after.map((r) => r.status))).toEqual(new Set([200]));
+});
+
+it("refuses the calls that waited while their access was revoked", async () => {
+  const running: ((r: Response) => void)[] = [];
+  await stop();
+  await start({ mcp: () => new Promise((done) => running.push(done)) });
+  const { access_token } = await claude.connect(password);
+  const calls = Array.from({ length: 33 }, () => call(access_token));
+  // the one without a place answers first: now 8 run and 24 wait
+  expect((await Promise.race(calls)).status).toBe(429);
+  store.revoke("--all");
+  for (const done of running) done(new Response("ok"));
+  const statuses = (await Promise.all(calls)).map((r) => r.status);
+  expect(statuses.filter((s) => s === 200)).toHaveLength(8);
+  expect(statuses.filter((s) => s === 401)).toHaveLength(24);
+  expect(running).toHaveLength(8);
+});
+
+it("gives no place to a call that broke off before its check ended", async () => {
+  const { access_token } = await claude.connect(password);
+  await stop();
+  const slow = new Store(dir);
+  const { adapter } = slow;
+  let checked: (() => void) | undefined;
+  slow.adapter = (model) => {
+    const real = adapter(model);
+    if (model !== "AccessToken") return real;
+    const find = async (id: string) => {
+      if (!checked) await new Promise<void>((done) => (checked = done));
+      return real.find(id);
+    };
+    return { ...real, find };
+  };
+  await start({ store: slow });
+  const headers = { authorization: `Bearer ${access_token}`, host: new URL(ISSUER).host };
+  const req = request({ port, method: "POST", path: "/mcp", headers, agent: false });
+  req.on("error", () => {}).end("{}");
+  await vi.waitFor(() => expect(checked).toBeDefined());
+  req.destroy();
+  await vi.waitFor(async () => expect(await connections()).toBe(0));
+  checked?.();
+  expect((await call(access_token)).status).toBe(200);
+  expect(mcp).toHaveBeenCalledTimes(1);
+  slow.close();
+});
+
+it("has a limit on the open connections", () => {
+  expect(server.maxConnections).toBe(1000);
+});
+
 it("limits the calls of an app, and the size of one", async () => {
   const { access_token } = await claude.connect(password);
   const headers = { authorization: `Bearer ${access_token}` };
-  expect((await send(port, "POST", "/mcp", "x".repeat(200_000), headers)).status).toBe(413);
+  expect((await send(port, "POST", "/mcp", "x".repeat(100_000), headers)).status).toBe(200);
+  // only the head: the server answers before the body, and a body on its way can reset the connection
+  const status = await new Promise<number | undefined>((done, fail) => {
+    const head = { ...headers, host: new URL(ISSUER).host, "content-length": 100_001 };
+    const req = request({ port, method: "POST", path: "/mcp", headers: head }, (res) => {
+      done(res.statusCode);
+      req.destroy();
+    }).on("error", fail);
+    req.flushHeaders();
+  });
+  expect(status).toBe(413);
   let last = 0;
-  for (let i = 0; i < 241; i++) last = (await call(access_token)).status;
+  for (let i = 0; i < 240; i++) last = (await call(access_token)).status;
   expect(last).toBe(429);
 });
 

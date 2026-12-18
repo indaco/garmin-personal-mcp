@@ -1,5 +1,5 @@
 import type { EventEmitter } from "node:events";
-import type { Server } from "node:http";
+import type { Server, ServerResponse } from "node:http";
 import type { ToolCall } from "@indaco/garmin-personal-mcp/remote";
 import { createAdaptorServer, type HttpBindings } from "@hono/node-server";
 import { RESPONSE_ALREADY_SENT } from "@hono/node-server/utils/response";
@@ -73,6 +73,34 @@ function sparing(get: typeof fetch): typeof fetch {
 /** A page of the sign-in, with the nonce that its style needs. */
 const page = (c: Context<Env>, status: 200 | 400 | 401 | 403 | 429, body: unknown) =>
   c.html(signInPage(body, c.get("secureHeadersNonce")), status);
+
+/**
+ * Places for `running` calls at a time: each call can hold many MB until the app has its answer. `waiting`
+ * more calls wait for a place. The next one gets false.
+ */
+function places(running: number, waiting: number) {
+  let open = 0;
+  const queue: (() => void)[] = [];
+  return async (answer: ServerResponse): Promise<boolean> => {
+    if (open >= running + waiting) return false;
+    // a call that broke off before this line has no "close" any more
+    if (answer.destroyed) return false;
+    open++;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    answer.once("close", () => {
+      open--;
+      const at = queue.indexOf(resolve);
+      // one that breaks off while it waits never starts
+      if (at >= 0) queue.splice(at, 1);
+      else queue.shift()?.();
+    });
+    if (open > running) {
+      queue.push(resolve);
+      await promise;
+    }
+    return true;
+  };
+}
 
 /** The origin of the public address, or an error that says what is wrong with it. */
 export function publicOrigin(publicUrl: string): string {
@@ -194,6 +222,7 @@ export function createApp(options: Options): Server {
   const refusalAllowed = limiter(60);
   const publicAllowed = limiter(300);
   const callAllowed = limiter(240);
+  const place = places(8, 24);
 
   const app = new Hono<Env>();
   app.onError((e, c) => {
@@ -215,12 +244,9 @@ export function createApp(options: Options): Server {
   });
 
   // --- the gate in front of the MCP server; only calls with a valid token count for its limit
-  app.all("/mcp", bodyLimit({ maxSize: 100_000 }), async (c) => {
-    // the assistants call from their servers, without an Origin; a web page must not
-    const origin = c.req.header("origin");
-    if (origin !== undefined && origin !== issuer) return c.body(null, 403);
-    const value = /^Bearer (\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
-    const token = value ? await provider.AccessToken.find(value) : undefined;
+  /** The app that the token is for, or undefined when it gives no access now. */
+  const appOf = async (value: string): Promise<string | undefined> => {
+    const token = await provider.AccessToken.find(value);
     const clientId = token?.clientId ?? "";
     const ok =
       token?.isValid &&
@@ -229,12 +255,23 @@ export function createApp(options: Options): Server {
       clients.has(clientId) &&
       // a revoke in another process can end the grant while the login makes this token
       (await provider.Grant.find(token.grantId ?? "")) !== undefined;
-    if (!ok) {
-      return c.body(null, 401, {
+    return ok ? clientId : undefined;
+  };
+  app.all("/mcp", bodyLimit({ maxSize: 100_000 }), async (c) => {
+    // the assistants call from their servers, without an Origin; a web page must not
+    const origin = c.req.header("origin");
+    if (origin !== undefined && origin !== issuer) return c.body(null, 403);
+    const value = /^Bearer (\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
+    const refuse = () =>
+      c.body(null, 401, {
         "WWW-Authenticate": `Bearer ${value ? 'error="invalid_token", ' : ""}resource_metadata="${issuer}${metadataPath}", scope="${SCOPE}"`,
       });
-    }
+    const clientId = value && (await appOf(value));
+    if (!clientId) return refuse();
     if (!(await callAllowed())) return c.body(null, 429, { "Retry-After": "60" });
+    if (!(await place(c.env.outgoing))) return c.body(null, 429, { "Retry-After": "5" });
+    // a revoke can end the access while the call waits for its place
+    if (!(await appOf(value))) return refuse();
     // the token is for this gate: the MCP server has no use for it
     const headers = new Headers(c.req.raw.headers);
     headers.delete("authorization");
@@ -410,5 +447,6 @@ export function createApp(options: Options): Server {
   const server = createAdaptorServer({ fetch: app.fetch }) as Server;
   server.headersTimeout = 10_000;
   server.requestTimeout = 30_000;
+  server.maxConnections = 1000;
   return server;
 }
