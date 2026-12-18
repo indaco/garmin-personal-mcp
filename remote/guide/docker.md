@@ -5,24 +5,19 @@ requests to this port.
 
 ## Before you start
 
-- Install Node.js 24 or later, pnpm, and Docker with Docker Compose.
+- Install Git, and Docker with Docker Compose.
 - Start Docker.
 - Open a public address with [Tailscale Funnel](tailscale-funnel.md) or
   [Cloudflare Tunnel](cloudflare-tunnel.md), and copy it. This page shows a Tailscale address.
 
-## 1. Build the image
-
-Run these commands from the root of the repository:
+## 1. Get the files
 
 ```bash
-pnpm install
-pnpm build
-cd remote
-pnpm build
-docker compose build
+git clone https://github.com/indaco/garmin-personal-mcp.git
+cd garmin-personal-mcp/remote
 ```
 
-Run all the subsequent commands in the `remote` folder.
+Run all the subsequent commands in this `remote` folder. Docker downloads the image of the server in step 2.
 
 ## 2. Make the login password
 
@@ -114,19 +109,21 @@ New sign-ins are closed by default. An app that has access continues to operate.
 
 ## Update the server
 
-Run these commands from the root of the repository:
+Run these commands in the `remote` folder:
 
 ```bash
 git pull
-pnpm install
-pnpm build
-cd remote
-pnpm build
-docker compose build
+docker compose pull
 docker compose up -d
 ```
 
 The server stops only for the last command. The password, the access of the apps and the Garmin data do not change.
+
+To stay on one version, write its image to `.env`. To get a later version, change this line first:
+
+```bash
+echo 'GARMIN_REMOTE_IMAGE=ghcr.io/indaco/garmin-personal-mcp-remote:0.19.0' >> .env
+```
 
 ## Keep a copy of the server data
 
@@ -164,7 +161,7 @@ Do not use `docker compose cp` for this: the files then have the wrong owner, an
 ## Move the server to a different machine
 
 1. [Make a copy](#keep-a-copy-of-the-server-data) on the old machine. Then [stop the server](#stop-the-server) there.
-2. On the new machine, open a public address, and do [step 1](#1-build-the-image) of this page.
+2. On the new machine, open a public address, and do [step 1](#1-get-the-files) of this page.
 3. Copy the file `.env` to the `remote` folder of the new machine. Copy your Garmin key and the copy of the data too.
 4. In `.env`, write the public address of the new machine as `GARMIN_REMOTE_URL`. If `GARMIN_API_KEY_FILE` is there, make sure that its path is correct on the new machine.
 5. Put the copy back with the command above.

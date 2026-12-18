@@ -6,8 +6,12 @@ Use this page for a NAS, a home server or a container platform. We did not test 
 
 If the machine has Docker Compose, do the [Docker page](docker.md) on that machine. Open the public address with [Tailscale Funnel](tailscale-funnel.md) or [Cloudflare Tunnel](cloudflare-tunnel.md), also on that machine.
 
-If you cannot build the image there, build it on your computer. Steps 1 and 2 of the
-[VPS page](vps.md#1-build-the-image-on-your-computer) tell you how to copy it. Copy `compose.yaml` in place of the file for Caddy or Traefik.
+If the machine has no Git, do step 1 of the Docker page on your computer. Copy `remote/compose.yaml` to a new folder on the machine, and continue there from step 2. To update the server, run `git pull` on your computer, copy the file again, and run these commands in that folder:
+
+```bash
+docker compose pull
+docker compose up -d
+```
 
 ## A container platform
 
@@ -28,6 +32,7 @@ Use these settings:
 
 | Setting                   | Value                                                |
 | ------------------------- | ---------------------------------------------------- |
+| Image                     | `ghcr.io/indaco/garmin-personal-mcp-remote:latest`   |
 | Port of the container     | `8788`                                               |
 | Health check              | `/health`                                            |
 | `GARMIN_REMOTE_URL`       | The public address, without a path                   |

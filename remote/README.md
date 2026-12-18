@@ -38,8 +38,7 @@ key is yours only. This needs some technical skill, and the guide shows each ste
 - **Your key stays on your server**: the assistant never gets your Garmin API key.
 
 > [!WARNING]
-> This is a preview, and there is no release yet. Its security was reviewed, but it has had no
-> independent audit. Keep the public address open only while you test.
+> This is a preview. Its security was reviewed, but it has had no independent audit. Keep the public address open only while you test.
 
 ## What you can ask
 
@@ -57,8 +56,8 @@ your computer.
 
 ## Quick start
 
-You need Node.js 24 or later, pnpm, Docker, and a
-[Garmin API key](../README.md#1-create-a-personal-api-key). The full test takes these steps:
+You need Docker, Git, and a [Garmin API key](../README.md#1-create-a-personal-api-key). Without Docker, you
+need Node.js 24 or later and pnpm in its place. The full test takes these steps:
 
 1. [Open a public address](guide/tailscale-funnel.md) with Tailscale Funnel. You do not need a domain.
 2. [Start the server](guide/docker.md) with Docker, or [without Docker](guide/native.md) on Linux or macOS.

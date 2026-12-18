@@ -284,7 +284,7 @@ jobs:
 
       - name: Docker image
         if: matrix.node == 26
-        run: docker compose build --quiet && test/image.sh
+        run: docker build --quiet -f Dockerfile -t garmin-personal-mcp-remote .. && test/image.sh
 
       # before the tag: after it, npm has the version and the scan of the release stops only the image
       - name: Scan the Docker image

@@ -56,8 +56,8 @@ describe("the images of other people", () => {
   // a tag can move to a changed image, and these images can read the login and the health data
   it.each([
     ["Dockerfile", /^FROM (?:--\S+ )?(\S+)/gm, 2],
-    ["compose.caddy.yaml", /^ +image: (?!garmin-personal-mcp-remote$)(\S+)/gm, 1],
-    ["compose.traefik.yaml", /^ +image: (?!garmin-personal-mcp-remote$)(\S+)/gm, 1],
+    ["compose.caddy.yaml", /^ +image: (?!\$\{GARMIN_REMOTE_IMAGE)(\S+)/gm, 1],
+    ["compose.traefik.yaml", /^ +image: (?!\$\{GARMIN_REMOTE_IMAGE)(\S+)/gm, 1],
     ["guide/docker.md", /(\S+) tar -/g, 2],
     ["test/image.sh", /(\S+) tar -/g, 2],
   ])("%s names each one by its content", (name, pattern, count) => {
@@ -69,6 +69,25 @@ describe("the images of other people", () => {
   it("are the same in the guide and in the test of the copy", () => {
     const image = / (\S+) tar -/;
     expect(text("guide/docker.md").match(image)?.[1]).toBe(text("test/image.sh").match(image)?.[1]);
+  });
+});
+
+describe("the image of the server", () => {
+  const published = text("../.github/workflows/release.yml").match(/^ +IMAGE: (\S+)$/m)?.[1];
+
+  it.each(["compose.yaml", "compose.caddy.yaml", "compose.traefik.yaml"])(
+    "%s takes the published image, so that the owner builds nothing",
+    (name) => {
+      expect(published).toBe("ghcr.io/indaco/garmin-personal-mcp-remote");
+      const lines = service(text(name), "garmin").split("\n");
+      expect(lines).toContain(`    image: \${GARMIN_REMOTE_IMAGE:-${published}:latest}`);
+      expect(lines).not.toContain("    build:");
+    },
+  );
+
+  it("is the one of this build in the test of the image, not the published one", () => {
+    const lines = text("test/image.sh").split("\n");
+    expect(lines).toContain("export GARMIN_REMOTE_IMAGE=garmin-personal-mcp-remote");
   });
 });
 

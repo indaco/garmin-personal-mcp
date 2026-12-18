@@ -2,7 +2,7 @@
 # compose.caddy.yaml does the same with Caddy.
 services:
   garmin:
-    image: garmin-personal-mcp-remote
+    image: ${GARMIN_REMOTE_IMAGE:-ghcr.io/indaco/garmin-personal-mcp-remote:latest}
     environment:
       GARMIN_REMOTE_URL: https://${GARMIN_REMOTE_HOST:?Set GARMIN_REMOTE_HOST in .env}
       GARMIN_REMOTE_CLIENTS: ${GARMIN_REMOTE_CLIENTS:-}
