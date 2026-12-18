@@ -3,10 +3,11 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import main from "@indaco/garmin-personal-mcp/package.json" with { type: "json" };
 import { createRemoteHandler } from "@indaco/garmin-personal-mcp/remote";
-import { createApp } from "./app.ts";
+import { createApp, publicOrigin } from "./app.ts";
 import { clock } from "./clock.ts";
 import { copies, restore } from "./copies.ts";
 import { doctor } from "./doctor.ts";
+import { guardOutput } from "./log.ts";
 import {
   allowFirst,
   allowSignIn,
@@ -40,6 +41,7 @@ Environment:
   GARMIN_REMOTE_LISTEN      the local address, default 127.0.0.1 (0.0.0.0 only in a container)
   GARMIN_REMOTE_STATE_DIR   passwords and access, default ~/.config/garmin-mcp-remote
   GARMIN_REMOTE_CLIENTS     more client documents to accept, separated by commas
+  GARMIN_REMOTE_LOG_CALLS   false: no log line for each tool call
   TZ                        the time zone of the days, such as Europe/Rome
   GARMIN_PERSONAL_API_KEY, GARMIN_API_KEY_FILE, GARMIN_DATA_DIR   as for garmin-personal-mcp`;
 
@@ -49,7 +51,8 @@ const dir = stateDir(env);
 const dataDir = env.GARMIN_DATA_DIR
   ? resolve(env.GARMIN_DATA_DIR.replace(/^~(?=$|[\\/])/, homedir()))
   : join(dir, "data");
-const log = (line: string) => console.error(`${new Date().toISOString()} ${line}`);
+const print = process.stderr.write.bind(process.stderr); // "serve" replaces `write`
+const log = (line: string) => print(`${new Date().toISOString()} ${line}\n`);
 
 function withStore<T>(use: (store: Store) => T): T {
   readSecrets(dir); // a clear message before "setup"
@@ -67,13 +70,14 @@ function serve(): void {
   secrets(); // stops here when there is no login yet
   const store = new Store(dir);
   const garmin = createRemoteHandler({ dataDir });
+  const logCalls = !/^(false|off|no|0)$/i.test(env.GARMIN_REMOTE_LOG_CALLS ?? "");
   const server = createApp({
     publicUrl: env.GARMIN_REMOTE_URL,
     secrets,
     signInOpen: (code) => isSignInOpen(dir, code),
     closeOthers: (code) => closeOthers(dir, code),
     store,
-    mcp: garmin.fetch,
+    mcp: logCalls ? garmin.fetch : (request) => garmin.fetch(request),
     clients: (env.GARMIN_REMOTE_CLIENTS ?? "")
       .split(",")
       .map((s) => s.trim())
@@ -86,10 +90,12 @@ function serve(): void {
     log(e.message); // such as a port that another program uses
     process.exit(1);
   });
+  const address = publicOrigin(env.GARMIN_REMOTE_URL);
   server.listen(port, listen, () => {
-    log(`listening on ${listen}:${port}. Add ${env.GARMIN_REMOTE_URL}/mcp to your assistant`);
+    log(`listening on ${listen}:${port}. Add ${address}/mcp to your assistant`);
     log(clock(env.TZ));
   });
+  guardOutput(log); // after "listen", which throws when the port is not valid
   const stop = () => {
     void garmin.close();
     server.close(() => store.close());

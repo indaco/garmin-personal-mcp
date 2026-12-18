@@ -72,6 +72,29 @@ describe("the images of other people", () => {
   });
 });
 
+describe("the settings", () => {
+  const composeFiles = ["compose.yaml", "compose.caddy.yaml", "compose.traefik.yaml"];
+  const example = text(".env.example");
+  const names = [...example.matchAll(/^([A-Z_]+)=/gm)].map((m) => m[1]);
+
+  it("are all in .env.example: those of the help, and those that a compose file reads", () => {
+    const help = text("src/main.ts").match(/^Environment:$[^`]+/m)?.[0] ?? "";
+    const used = [
+      ...help.matchAll(/\b(GARMIN_[A-Z_]+|TZ)\b/g),
+      ...composeFiles.flatMap((f) => [...text(f).matchAll(/\$\{([A-Z_]+)/g)]),
+    ].map((m) => m[1]);
+    // the key itself stays out: a file with only the key is safer than a line among the settings
+    const wanted = new Set(used.filter((name) => name !== "GARMIN_PERSONAL_API_KEY"));
+    expect(names.toSorted()).toEqual([...wanted].toSorted());
+  });
+
+  it.each(composeFiles)("%s gives the switch of the call log to the server", (file) => {
+    expect(service(text(file), "garmin")).toContain(
+      "GARMIN_REMOTE_LOG_CALLS: ${GARMIN_REMOTE_LOG_CALLS:-}",
+    );
+  });
+});
+
 describe("the compose files with a proxy", () => {
   it("run the server in the same way, so that a fix in one file is also in the other", () => {
     expect(service(read("traefik"), "garmin")).toBe(service(read("caddy"), "garmin"));

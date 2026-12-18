@@ -58,7 +58,7 @@ echo 'TZ=Europe/Rome' >> .env
 touch api-key
 ```
 
-Use your own time zone in place of `Europe/Rome`, because the server counts the days in it. Without `TZ`, the server uses UTC, and "today" can be the wrong day.
+Use your own time zone in place of `Europe/Rome`, because the server counts the days in it. Without `TZ`, the server uses UTC, and "today" can be the wrong day. The file [`.env.example`](../.env.example) lists all the settings.
 
 ## 4. Start the server
 

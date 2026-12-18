@@ -76,7 +76,7 @@ The server now reads the key of your local server, `~/.config/garmin-mcp/api-key
 
 A new password operates immediately, and ends the access of all apps. Then stop the server and start it again: `setup --force` also makes new keys for the sign-in, and the server reads them only at its start.
 
-The log has one line for each tool that the assistant calls, for example `claude.ai called getSleep: ok, 1.2 s`. It has the app, the tool, the result and the time. It never has your question, the arguments, your Garmin data or the reason of a failure: the assistant shows the reason in the chat.
+The log has one line for each tool that the assistant calls, for example `claude.ai called getSleep: ok, 1.2 s`. It has the app, the tool, the result and the time. It never has your question, the arguments, your Garmin data or the reason of a failure: the assistant shows the reason in the chat. To stop these lines, set `GARMIN_REMOTE_LOG_CALLS=false`, and start the server again. The lines about the start and the sign-ins stay.
 
 `activity` keeps the last 50 events of each kind, also after an update. The times are in UTC. A new connection usually shows "sign-in not allowed yet" first: that is normal when you started it yourself. If you did not, do not run the `allow` command. "A code or token came twice" can be a network error, or a copy in wrong hands: connect the app again. An access that ends by its time limit is not in the list.
 
@@ -93,7 +93,14 @@ Set these environment variables before you start the server. `doctor` and `resto
 | `GARMIN_REMOTE_LISTEN`    | The local address. The default is `127.0.0.1`. Use `0.0.0.0` only in a container.   |
 | `GARMIN_REMOTE_STATE_DIR` | The folder of the login and the data. The default is `~/.config/garmin-mcp-remote`. |
 | `GARMIN_REMOTE_CLIENTS`   | The client documents of more apps, with a comma between them.                       |
+| `GARMIN_REMOTE_LOG_CALLS` | `false` stops the log line of each tool call.                                       |
 | `TZ`                      | The time zone of the days, such as `Europe/Rome`. The default is the system zone.   |
+
+You can also keep the settings in a file. Copy [`.env.example`](../.env.example) to `.env`, and write your values in it. Then give the file to each command:
+
+```bash
+node --env-file=.env dist/main.js serve
+```
 
 ## Update the server
 
