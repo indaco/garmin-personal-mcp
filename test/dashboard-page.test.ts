@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardFile } from "./card-file";
 import {
   DashboardWriter,
@@ -361,6 +361,154 @@ describe("writeDashboard", () => {
       // the page already has 12 weeks
       expect(asked).toEqual([12]);
     });
+
+    describe("and the calls that only look", () => {
+      const MIN = 60_000;
+      let start: number;
+      beforeEach(() => {
+        start = Date.now();
+        vi.useFakeTimers({ now: start, toFake: ["Date"] });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+      /** Sets the clock to `ms` after the start of the test. */
+      const at = (ms: number) => vi.setSystemTime(start + ms);
+      const look = {
+        preview: () => gappy.preview({}),
+        view: () => gappy.view({}),
+      };
+
+      it.each([
+        ["preview", "preview"],
+        ["preview", "view"],
+        ["view", "view"],
+        ["view", "preview"],
+      ] as const)("reuses the gappy data of a %s for a %s", async (first, second) => {
+        await look[first]();
+        await look[second]();
+        expect(asked).toHaveLength(1);
+      });
+
+      it.each(["preview", "view"] as const)("fetches again 2 minutes after a %s", async (name) => {
+        await look[name]();
+        at(2 * MIN - 1);
+        await look[name]();
+        expect(asked).toHaveLength(1);
+        at(2 * MIN);
+        await look[name]();
+        expect(asked).toHaveLength(2);
+      });
+
+      it("does not move the time of the data that it reuses", async () => {
+        await gappy.preview({});
+        at(1.5 * MIN);
+        await gappy.preview({});
+        expect(asked).toHaveLength(1);
+        at(2 * MIN);
+        await gappy.preview({});
+        expect(asked).toHaveLength(2);
+      });
+
+      // the clock stands still: the data is 0 ms old, and an update still does not take it
+      it.each(["preview", "view"] as const)("fetches again for an update after a %s", async (n) => {
+        await look[n]();
+        await gappy.write({});
+        expect(asked).toHaveLength(2);
+      });
+
+      // the data is "-1 minute old": younger than any limit that is a time
+      it.each(["preview", "view"] as const)(
+        "fetches again for an update after a %s, also when the clock stepped back",
+        async (name) => {
+          await look[name]();
+          at(-MIN);
+          await gappy.write({});
+          expect(asked).toHaveLength(2);
+        },
+      );
+
+      it.each(["preview", "view"] as const)(
+        "fetches again for a %s when the clock stepped back",
+        async (name) => {
+          await look[name]();
+          at(-1);
+          await look[name]();
+          expect(asked).toHaveLength(2);
+        },
+      );
+
+      it("fetches again for the write that adds the notes when the clock stepped back", async () => {
+        await gappy.preview({});
+        at(-1);
+        await gappy.write({ notes: ["n"] });
+        expect(asked).toHaveLength(2);
+      });
+
+      it("serves the write that adds the notes for 15 minutes", async () => {
+        await gappy.preview({});
+        at(15 * MIN - 1);
+        await gappy.write({ notes: ["n"] });
+        expect(asked).toHaveLength(1);
+        at(15 * MIN);
+        await gappy.write({ notes: ["m"] });
+        expect(asked).toHaveLength(2);
+      });
+
+      it.each([
+        ["other weeks", { weeks: 6 }],
+        ["the planned workouts", { settings: { workouts: true } }],
+        ["the recovery history", { settings: { recoveryHistory: true } }],
+      ])("fetches again for %s", async (_, options) => {
+        await gappy.preview({});
+        await gappy.preview(options);
+        expect(asked).toHaveLength(2);
+      });
+    });
+  });
+
+  it("still reuses clean data for a preview after the clock stepped back", async () => {
+    const start = Date.now();
+    vi.useFakeTimers({ now: start, toFake: ["Date"] });
+    try {
+      await writer.preview({});
+      vi.setSystemTime(start - 60_000);
+      await writer.preview({});
+      expect(asked).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reuses clean data for a preview for 15 minutes", async () => {
+    const start = Date.now();
+    vi.useFakeTimers({ now: start, toFake: ["Date"] });
+    try {
+      await writer.preview({});
+      vi.setSystemTime(start + 15 * 60_000 - 1);
+      await writer.preview({});
+      expect(asked).toHaveLength(1);
+      vi.setSystemTime(start + 15 * 60_000);
+      await writer.preview({});
+      expect(asked).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps nothing of a fetch that fails: the next call fetches", async () => {
+    let calls = 0;
+    const failing = new DashboardWriter(
+      async () => {
+        if (++calls === 1) throw new Error("Garmin is away");
+        return JSON.stringify(data);
+      },
+      dir,
+      async () => templateText,
+    );
+    await expect(failing.preview({})).rejects.toThrow("Garmin is away");
+    await failing.preview({});
+    expect(calls).toBe(2);
   });
 
   it("reuses the snapshot when the first call has no weeks and the page is new", async () => {

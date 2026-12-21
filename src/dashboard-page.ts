@@ -49,6 +49,7 @@ const VIEW_URI = "ui://garmin-personal/dashboard.html";
 const VIEW_MIME = "text/html;profile=mcp-app";
 const MAX_NOTES = 5;
 const REUSE_MS = 15 * 60_000;
+const FAILED_REUSE_MS = 2 * 60_000;
 
 export type Block = "data" | "layout" | "widgets" | "i18n" | "settings" | "languages" | "refresh";
 const marker = (b: Block) =>
@@ -977,7 +978,8 @@ export class DashboardWriter {
         weeksFor(weeks, own, old),
         own.workouts === true,
         wantsHistory(own),
-        again || notes.length > 0,
+        // a new update never takes data with gaps: the user is told to try again
+        again || notes.length > 0 ? REUSE_MS : -Infinity,
       ),
     ) as Json;
     let addedWidgets: Record<string, string[]> = {};
@@ -1377,13 +1379,15 @@ export class DashboardWriter {
 
   /**
    * The data for `weeks`; the same snapshot for 15 minutes, so the notes match the digest they come
-   * from. A snapshot with gaps serves only the second write of the same update.
+   * from. A snapshot with gaps serves less: 2 minutes for a preview or a view (a preview, then a
+   * show), 15 minutes for the second write of the same update, and never a new update.
+   * `failedFor` is how long a snapshot with gaps may serve: after the clock stepped back, not at all.
    */
   async #data(
     weeks: number | undefined,
     workouts: boolean,
     history: boolean,
-    reuseFailed = false,
+    failedFor = FAILED_REUSE_MS,
   ): Promise<string> {
     const covered = weeksCovered(weeks);
     const last = this.#last;
@@ -1392,8 +1396,9 @@ export class DashboardWriter {
       last.weeks === covered &&
       last.workouts === workouts &&
       last.history === history &&
-      (!last.failed || reuseFailed) &&
-      Date.now() - last.at < REUSE_MS
+      // a clock that stepped back makes the data look young for ever
+      (!last.failed || Date.now() >= last.at) &&
+      Date.now() - last.at < (last.failed ? failedFor : REUSE_MS)
     )
       return last.json;
     const json = await this.getData(weeks, workouts, history);
