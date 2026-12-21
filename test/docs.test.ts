@@ -839,6 +839,20 @@ describe("CONTRIBUTING.md", () => {
     });
   });
 
+  it("says which push also checks the remote package, and the Node it needs", () => {
+    const paths = ["remote/", "src/", "prompts/", "package.json", "pnpm-lock.yaml"];
+    expect(flat("CONTRIBUTING.md")).toContain(
+      "A push that changes `remote/`, `src/`, `prompts/`, `package.json` or `pnpm-lock.yaml` also builds the root package, and then builds, typechecks and tests `remote/`. This needs Node.js 24 or later.",
+    );
+    expect(flat("CONTRIBUTING.md")).toContain(
+      "A push that only deletes files does not run these checks, but CI does.",
+    );
+    // the same paths as the `files` pattern of the hook
+    expect(readFileSync("prek.toml", "utf8")).toContain(
+      `files = '^(${paths.map((f) => f.replace(".", "\\.") + (f.endsWith("/") ? "" : "$")).join("|")})'`,
+    );
+  });
+
   it("names the schedule test that waits in real time", () => {
     expect(readFileSync("test/schedule.test.ts", "utf8")).toContain(
       'it("waits for a command that closes its input and goes on"',

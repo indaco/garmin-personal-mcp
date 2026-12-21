@@ -365,3 +365,53 @@ describe("the CI of a pull request", () => {
     expect(job(ci, "changes")).toContain("          fetch-depth: 2");
   });
 });
+
+describe("the pre-push hook of remote/", () => {
+  const prek = readFileSync(new URL("../prek.toml", import.meta.url), "utf8").split(/\r?\n/);
+  const start = prek.indexOf('id = "remote"');
+  const end = prek.indexOf("", start);
+  const hook = prek.slice(start, end === -1 ? undefined : end);
+  const value = (key: string) => hook.find((l) => l.startsWith(`${key} = `))?.slice(key.length + 3);
+  const files = () => new RegExp(value("files")?.slice(1, -1) ?? "(?!)");
+
+  it("builds the root, then builds, typechecks and tests remote/, before a push", () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(prek[start - 1]).toBe("[[repos.hooks]]");
+    expect(value("name")).toBe('"remote package: build, typecheck, test"');
+    expect(value("language")).toBe('"system"');
+    expect(value("entry")).toBe(
+      "\"sh -c 'pnpm build && cd remote && pnpm build && pnpm typecheck && pnpm test'\"",
+    );
+    expect(value("pass_filenames")).toBe("false");
+    expect(value("stages")).toBe('["pre-push"]');
+    // always_run would make `files` useless
+    expect(value("always_run")).toBeUndefined();
+  });
+
+  it.each([
+    "remote/src/app.ts",
+    "remote/package.json",
+    "src/remote.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "prompts/week-review.md",
+  ])("runs for %s", (file) => {
+    expect(value("files")).toMatch(/^'.*'$/);
+    expect(file).toMatch(files());
+  });
+
+  it.each([
+    "guide/prompts.md",
+    "site/index.html",
+    "site/src/main.ts",
+    "test/remote.test.ts",
+    "scripts/prompts/x.mjs",
+    "site/package.json",
+    "package.json.bak",
+    "pnpm-lock.yaml.orig",
+    "remote-notes.md",
+  ])("does not run for %s", (file) => {
+    expect(value("files")).toBeDefined();
+    expect(file).not.toMatch(files());
+  });
+});

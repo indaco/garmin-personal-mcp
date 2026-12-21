@@ -63,6 +63,10 @@ pnpm build               # writes dist/index.js, dist/dashboard.html, dist/year-
 prek install             # the git hooks: format and lint on commit, typecheck and tests on push
 ```
 
+A push that changes `remote/`, `src/`, `prompts/`, `package.json` or `pnpm-lock.yaml` also builds the
+root package, and then builds, typechecks and tests `remote/`. This needs Node.js 24 or later. A push
+that only deletes files does not run these checks, but CI does.
+
 ### Run your build in a client
 
 To try a change before a release, use your build in place of the npm package. In the client
