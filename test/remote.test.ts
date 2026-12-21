@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
+import { SkillCatalog } from "@modelcontextprotocol/server/ext/skills";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GarminDashboard } from "../src/dashboard";
 import { DashboardWriter } from "../src/dashboard-page";
@@ -637,5 +638,90 @@ describe("the report of each call", () => {
       handler.fetch(previewCall(2), two).then((r) => r.text()),
     ]);
     expect([one.mock.calls.length, two.mock.calls.length]).toEqual([1, 1]);
+  });
+});
+
+/** The SKILL.md files that a client of the server reads, by name. */
+async function read(c: Client): Promise<Record<string, string>> {
+  const names = ["train-today", "week-review", "run-review"];
+  const texts = names.map(async (name) => {
+    const { contents } = await c.readResource({ uri: `skill://${name}/SKILL.md` });
+    return [name, (contents[0] as { text: string }).text] as const;
+  });
+  return Object.fromEntries(await Promise.all(texts));
+}
+
+describe("the coaching skills", () => {
+  it("serves them with the preview tool of this server, and names no local-only tool", async () => {
+    expect(client.getServerCapabilities()?.extensions).toHaveProperty([
+      "io.modelcontextprotocol/skills",
+    ]);
+    const skills = await read(client);
+    for (const name of ["train-today", "week-review"]) {
+      expect(skills[name]).toContain("Call `previewDashboard`. Do not give `weeks`");
+      expect(skills[name]).not.toContain("`writeDashboard`");
+    }
+    for (const text of Object.values(skills))
+      for (const tool of LOCAL_TOOLS) expect(text).not.toContain(tool);
+  });
+
+  it("does not report a skill read as a tool call", async () => {
+    expect(await reports(read)).toEqual([]);
+  });
+
+  it("loads them one time for all requests, also when the first ones come together", async () => {
+    const load = vi.spyOn(SkillCatalog, "load");
+    const other = createRemoteHandler({
+      baseUrl: "https://api.test",
+      apiKeyFile: "/none",
+      dataDir,
+    });
+    expect(load).not.toHaveBeenCalled();
+    const clients = await Promise.all([clientOf(other), clientOf(other)]);
+    await Promise.all(clients.map(read));
+    expect(load).toHaveBeenCalledOnce();
+    await Promise.all(clients.map((c) => c.close()));
+    await other.close();
+  });
+
+  it("answers with an error when they cannot load, and loads them at the next request", async () => {
+    vi.spyOn(SkillCatalog, "load").mockRejectedValueOnce(new Error("inner detail"));
+    const other = createRemoteHandler({
+      baseUrl: "https://api.test",
+      apiKeyFile: "/none",
+      dataDir,
+    });
+    const failed = await other.fetch(previewCall());
+    expect(failed.status).toBe(500);
+    expect(await failed.text()).not.toContain("inner detail");
+    expect(log).toHaveBeenCalledWith("WARN", "remote: inner detail");
+    const c = await clientOf(other);
+    expect(Object.keys(await read(c))).toHaveLength(3);
+    await c.close();
+    await other.close();
+  });
+
+  it("serves them to a client on the 2026-07-28 protocol", async () => {
+    const modern = new Client(
+      { name: "t", version: "1" },
+      { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    );
+    await modern.connect(
+      new StreamableHTTPClientTransport(new URL("http://remote.test/mcp"), {
+        fetch: (url, init) => handler.fetch(new Request(url, init)),
+      }),
+    );
+    expect(modern.getNegotiatedProtocolVersion()).toBe("2026-07-28");
+    expect(modern.getServerCapabilities()?.extensions).toHaveProperty([
+      "io.modelcontextprotocol/skills",
+    ]);
+    expect((await read(modern))["week-review"]).toContain("`previewDashboard`");
+    await modern.close();
+  });
+
+  it("refuses a skill that it does not have", async () => {
+    await expect(client.readResource({ uri: "skill://block-review/SKILL.md" })).rejects.toThrow(
+      /not found/i,
+    );
   });
 });
