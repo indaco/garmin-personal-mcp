@@ -140,6 +140,11 @@ so the suggestions start after your first dashboard update. The MCP Inspector sh
 (tested with 2.16.0 on the `distance` argument of `race-readiness`). Claude Code (tested with
 2.1.329) and Claude Desktop (tested with 6.6395.1 on `distance`) do not show them.
 
+`train-today`, `week-review` and `run-review` are also MCP skills: a client that loads MCP skills can
+use them when you ask in your own words, without the prompt. The skill has no date and no argument.
+Your assistant uses today's date, and `run-review` covers the run that you name, by its words or its
+day, else your latest run.
+
 ### run-review
 
 The assistant compares the planned workout that your watch ran with the laps of the run: the target,

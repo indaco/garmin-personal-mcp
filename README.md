@@ -343,6 +343,13 @@ A missing value shows as "n/a": the assistant does not estimate it.
 [Prompts](guide/prompts.md#coach-prompts) has the arguments of each prompt and what each one
 compares.
 
+### Coaching skills
+
+The server also gives three skills (the MCP extension `io.modelcontextprotocol/skills`):
+`train-today`, `week-review` and `run-review`. In a client that loads MCP skills, you ask in your own
+words, for example "Should I train hard today?", and your assistant loads the coaching rules of the
+prompt with the same name.
+
 ## Configuration
 
 All the settings are environment variables, and all of them are optional.

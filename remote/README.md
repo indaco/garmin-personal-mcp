@@ -48,7 +48,9 @@ key is yours only. This needs some technical skill, and the guide shows each ste
 - "Show my training dashboard in the chat."
 
 There are also prompts for a check of today (`train-today`), a review of the week (`week-review`), one
-activity or a training block, and a readiness check before a race.
+activity or a training block, and a readiness check before a race. The server also gives
+`train-today`, `week-review` and `run-review` as MCP skills, which a client that loads MCP skills can
+use when you ask in your own words.
 
 The server keeps one dashboard. Custom widgets, a page that the assistant designs, a page for another
 person and the automatic update are only in the [local server](../README.md): they need code or files on
