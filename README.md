@@ -315,8 +315,8 @@ weekday. Tap or use the arrow keys to move between the slides.
 - **Honest about gaps**: when the cache does not have every day of the year, the card says which
   days it covers. A day without data is never a rest day.
 - **A file, and the chat**: every client gets the file `garmin-year-<year>.html` in the data
-  folder, and the `year-card` command writes it from a terminal. Clients that show MCP Apps, such
-  as Claude Desktop, can also show the card in the reply (not tested yet).
+  folder, and the `year-card` command writes it from a terminal. Clients that show MCP Apps can
+  also show the card in the reply: tested in Claude Desktop, other clients not tested.
 
 [Year card](guide/year-card.md) tells what each slide shows, how to save and share the card, and
 its limits.

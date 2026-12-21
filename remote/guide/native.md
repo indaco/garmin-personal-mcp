@@ -86,15 +86,17 @@ New sign-ins are closed by default. An app that has access continues to operate.
 
 Set these environment variables before you start the server. `doctor` and `restore` need the same variables as the server. The other commands need only `GARMIN_REMOTE_STATE_DIR`.
 
-| Variable                  | Value                                                                               |
-| ------------------------- | ----------------------------------------------------------------------------------- |
-| `GARMIN_REMOTE_URL`       | The public address, `https://<host>`. It is necessary.                              |
-| `GARMIN_REMOTE_PORT`      | The local port. The default is 8788. Use the same port for the tunnel.              |
-| `GARMIN_REMOTE_LISTEN`    | The local address. The default is `127.0.0.1`. Use `0.0.0.0` only in a container.   |
-| `GARMIN_REMOTE_STATE_DIR` | The folder of the login and the data. The default is `~/.config/garmin-mcp-remote`. |
-| `GARMIN_REMOTE_CLIENTS`   | The client documents of more apps, with a comma between them.                       |
-| `GARMIN_REMOTE_LOG_CALLS` | `false` stops the log line of each tool call.                                       |
-| `TZ`                      | The time zone of the days, such as `Europe/Rome`. The default is the system zone.   |
+| Variable                  | Value                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GARMIN_REMOTE_URL`       | The public address, `https://<host>`. It is necessary.                                                                                                       |
+| `GARMIN_REMOTE_PORT`      | The local port. The default is 8788. Use the same port for the tunnel.                                                                                       |
+| `GARMIN_REMOTE_LISTEN`    | The local address. The default is `127.0.0.1`. Use `0.0.0.0` only in a container.                                                                            |
+| `GARMIN_REMOTE_STATE_DIR` | The folder of the login and the data. The default is `~/.config/garmin-mcp-remote`.                                                                          |
+| `GARMIN_REMOTE_CLIENTS`   | The client documents of more apps, with a comma between them.                                                                                                |
+| `GARMIN_REMOTE_LOG_CALLS` | `false` stops the log line of each tool call.                                                                                                                |
+| `TZ`                      | The time zone of the days, such as `Europe/Rome`. The default is the system zone.                                                                            |
+| `GARMIN_DATA_DIR`         | The folder of the Garmin data and the dashboard. The default is `data` in the folder of `GARMIN_REMOTE_STATE_DIR`. It is not the folder of the local server. |
+| `GARMIN_API_KEY_FILE`     | A file with your Garmin API key. The default is `~/.config/garmin-mcp/api-key`.                                                                              |
 
 You can also keep the settings in a file. Copy [`.env.example`](../.env.example) to `.env`, and write your values in it. Then give the file to each command:
 

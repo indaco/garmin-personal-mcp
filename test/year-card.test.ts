@@ -434,6 +434,22 @@ describe("YearCards", () => {
     expect(r.blocks.settings).toEqual({ theme: "paper" });
   });
 
+  it.each([
+    ["no language when it is the only chosen one", ["nl"], []],
+    ["the built-in one chosen with it", ["nl", "it"], ["it"]],
+  ])("leaves a language added to the page off the card: %s", async (_, languages, kept) => {
+    saveCache();
+    writeFileSync(
+      join(dir, "garmin-dashboard.html"),
+      "<script>window.D = /* garmin-data:start */{}/* garmin-data:end */;" +
+        `window.S = /* garmin-settings:start */${JSON.stringify({ language: "nl", languages })}/* garmin-settings:end */;` +
+        'window.I = /* garmin-i18n:start */{"nl":{"tabs.all":"Alles"}}/* garmin-i18n:end */;</script>',
+    );
+    const r = await parts().cards.write({ year: 2026 });
+    expect(Object.keys(r.blocks.languages as object)).toEqual(kept);
+    expect(readFileSync(r.path, "utf8")).not.toContain("Alles");
+  });
+
   it("writes the style into the file and the blocks, and none when it is not given", async () => {
     saveCache();
     const r = await parts().cards.write({ year: 2026, style: "topo" });

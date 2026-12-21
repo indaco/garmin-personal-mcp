@@ -136,6 +136,9 @@ The card is made to be shared, so it keeps only what its slides show:
 - no HRV, resting heart rate, sleep, training load or the load estimates;
 - no title, headline or coach notes of the dashboard page: only its theme and languages.
 
+The card has only the built-in languages: a language that you added to the dashboard page does not
+show on it.
+
 The units of your Garmin profile apply. A dashboard page that leaves out a sport or data (its
 `sports` and `exclude` [settings](dashboard.md#page-settings)) leaves it out of the card too.
 
@@ -155,7 +158,8 @@ before it fetches them. Then make the card again.
 | Client                                                | What you get                                                |
 | ----------------------------------------------------- | ----------------------------------------------------------- |
 | Every client                                          | the card file in the data folder, and its path in the reply |
-| Claude Desktop and other clients that show MCP Apps   | also the card in the chat (not tested yet)                  |
+| Claude Desktop                                        | also the card in the chat (tested)                          |
+| Other clients that show MCP Apps                      | also the card in the chat (not tested)                      |
 | Claude Code, the Codex CLI and other terminal clients | the path of the file: open it in a browser                  |
 
 In the chat, the save buttons ask the client to download the image or the video when the client
