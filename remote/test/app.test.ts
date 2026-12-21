@@ -1,6 +1,6 @@
 // The login and the gate on a local port, with the real login library. Nothing leaves the machine.
 import { mkdtempSync, statSync } from "node:fs";
-import { request, type Server } from "node:http";
+import { type IncomingMessage, request, type Server } from "node:http";
 import { type AddressInfo, connect as connectTcp } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -413,6 +413,8 @@ it("gives one access when the second form starts before the first one ends", asy
   await startWithWindow();
   const { browser, path } = await claude.openPage();
   const body = `password=${password}`;
+  const requests: IncomingMessage[] = [];
+  server.on("request", (req) => requests.push(req));
   const cookie = browser.cookie();
   const head = `POST ${path} HTTP/1.1\r\nHost: garmin.example\r\nOrigin: ${ISSUER}\r\nCookie: ${cookie}\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n`;
   const slow = connectTcp(port, "127.0.0.1");
@@ -422,12 +424,11 @@ it("gives one access when the second form starts before the first one ends", asy
   const other = connectTcp(port, "127.0.0.1");
   other.write(head);
   other.resume();
-  // both requests are in the server, without a body
-  await vi.waitFor(async () => {
-    const open = await new Promise<number>((done) => server.getConnections((_, n) => done(n)));
-    expect(open).toBeGreaterThanOrEqual(2);
-  });
-  await new Promise((done) => setTimeout(done, 50));
+  // both requests are in the handler, which waits for the body: @hono/node-server reads it with a
+  // "data" listener, and nothing listens before that
+  await vi.waitFor(() =>
+    expect(requests.map((r) => r.listenerCount("data") > 0)).toEqual([true, true]),
+  );
   other.write(body);
   await new Promise((done) => other.once("close", done));
   slow.write(body);

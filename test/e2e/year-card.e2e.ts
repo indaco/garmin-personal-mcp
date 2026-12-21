@@ -96,15 +96,37 @@ function cardFile(
 }
 
 /** Opens a card file; reduced motion by default, so the slides do not move on their own. */
-const openCard = (
+const openCard = async (
   file: string,
   options: Parameters<typeof open>[2] = { reducedMotion: "reduce" },
-) => open(browser, file, options);
+  { fakeClock = false } = {},
+) => {
+  const opened = await open(browser, file, options);
+  if (fakeClock) {
+    // the page loads again with the fake timers; then they move only with `runFor`
+    await opened.page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await opened.page.reload();
+    await opened.page.clock.pauseAt(new Date("2026-01-01T01:00:00Z"));
+  }
+  return opened;
+};
 
 const slides = (page: Page | Frame) =>
   page.$$eval("[data-slide]", (els) => els.map((e) => (e as HTMLElement).dataset.slide));
 const shown = (page: Page | Frame) =>
   page.$eval("[data-slide].on", (e) => (e as HTMLElement).dataset.slide);
+
+/** A card with fake timers, after one quick tap, with the mouse still on the next slide part. */
+async function tapped() {
+  const { page } = await openCard(cardFile(), undefined, { fakeClock: true });
+  const b = (await (await page.$(".card"))!.boundingBox())!;
+  await page.mouse.move(b.x + b.width * 0.8, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.clock.runFor(150);
+  return page;
+}
+const paused = (page: Page) => page.$eval(".card", (e) => e.classList.contains("paused"));
 
 /** Opens a menu of the controls and picks an entry. */
 async function pick(page: Page | Frame, button: string, entry: string): Promise<void> {
@@ -490,18 +512,26 @@ describe("moving between the slides", () => {
   });
 
   it("takes two quick taps as two taps, not as a hold", async () => {
-    const { page } = await openCard(cardFile());
-    const b = (await (await page.$(".card"))!.boundingBox())!;
-    await page.mouse.move(b.x + b.width * 0.8, b.y + b.height / 2);
-    await page.mouse.down();
-    await page.mouse.up();
-    await page.waitForTimeout(150);
+    const page = await tapped();
     // the second press is short, but lasts past 300 ms from the first one
     await page.mouse.down();
-    await page.waitForTimeout(200);
+    await page.clock.runFor(200);
     await page.mouse.up();
     expect(await shown(page)).toBe("month");
-    expect(await page.$eval(".card", (e) => e.classList.contains("paused"))).toBe(false);
+    expect(await paused(page)).toBe(false);
+  });
+
+  it.each([
+    [299, false, "month"],
+    [301, true, "sports"],
+  ])("takes a second press of %d ms as a hold: %s", async (ms, hold, slide) => {
+    const page = await tapped();
+    await page.mouse.down();
+    await page.clock.runFor(ms);
+    expect(await paused(page)).toBe(hold);
+    await page.mouse.up();
+    expect(await paused(page)).toBe(false);
+    expect(await shown(page)).toBe(slide);
   });
 });
 
