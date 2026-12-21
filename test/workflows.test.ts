@@ -33,6 +33,60 @@ const scanner = readFileSync(new URL("../remote/test/scan.sh", import.meta.url),
 const releaseOs = job(release, "os");
 const ciOs = job(ci, "os");
 
+/** Each job under `jobs:`, with its `timeout-minutes` lines at the level of the job. */
+const limits = (lines: string[]) =>
+  lines
+    .slice(lines.indexOf("jobs:") + 1)
+    .flatMap((l) => /^ {2}([\w-]+):\s*$/.exec(l)?.[1] ?? [])
+    .map((name) => ({
+      name,
+      set: job(lines, name).filter((l) => /^ {4}timeout-minutes:/.test(l)),
+    }));
+
+// a hang must not hold a runner for the 6 hours of GitHub's default
+describe("job time limits", () => {
+  it.each([
+    ["ci.yml", ci, 5],
+    ["release.yml", release, 11],
+  ])("gives each job of %s one limit of at most 90 minutes", (_, lines, atLeast) => {
+    const jobs = limits(lines);
+    expect(jobs.length).toBeGreaterThanOrEqual(atLeast);
+    const bad = jobs.filter(({ set }) => {
+      const n = Number(/^ {4}timeout-minutes: (\d+)$/.exec(set[0] ?? "")?.[1]);
+      return !(set.length === 1 && n > 0 && n <= 90);
+    });
+    expect(bad.map((j) => j.name)).toEqual([]);
+  });
+
+  // at least 3 times the slowest run seen; the CI values stay under the 90 minutes of rerun-lost-job.yml
+  it.each([
+    ["ci.yml", ci, { changes: 5, check: 20, os: 30, page: 30, remote: 20 }],
+    [
+      "release.yml",
+      release,
+      {
+        "tag-validate": 10,
+        build: 30,
+        check: 20,
+        os: 30,
+        image: 45,
+        "image-arm64": 45,
+        "image-scan": 20,
+        "publish-image": 20,
+        publish: 15,
+        "release-notes": 10,
+        "install-smoke": 25,
+      },
+    ],
+  ])("has the chosen limits in %s", (_, lines, minutes) => {
+    expect(
+      Object.fromEntries(
+        limits(lines).map(({ name, set }) => [name, Number(set[0]?.split(": ")[1])]),
+      ),
+    ).toEqual(minutes);
+  });
+});
+
 describe("release workflow", () => {
   it("publishes only after every check, and npm does not wait for the image of the preview", () => {
     const checks = "    needs: [build, check, os, image, image-arm64, image-scan]";

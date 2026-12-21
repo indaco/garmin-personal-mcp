@@ -16,6 +16,7 @@ jobs:
   tag-validate:
     name: Validate tag
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -67,6 +68,7 @@ jobs:
     name: Build package
     needs: tag-validate
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     outputs:
       sha256: ${{ steps.pack.outputs.sha256 }}
     permissions:
@@ -139,6 +141,7 @@ jobs:
     name: Check (Node ${{ matrix.node }})
     needs: tag-validate
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -193,6 +196,7 @@ jobs:
     name: ${{ matrix.os }} (Node ${{ matrix.node }})
     needs: tag-validate
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     permissions:
       contents: read
     strategy:
@@ -252,6 +256,7 @@ jobs:
     name: Build the Docker image
     needs: tag-validate
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     outputs:
       sha256: ${{ steps.image.outputs.sha256 }}
     permissions:
@@ -338,6 +343,7 @@ jobs:
     name: Test the Docker image on ARM
     needs: image
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -361,6 +367,7 @@ jobs:
     name: Scan the Docker image
     needs: image
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -383,6 +390,7 @@ jobs:
     name: Publish the Docker image
     needs: [build, check, os, image, image-arm64, image-scan]
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     environment:
       name: Release
     permissions:
@@ -447,6 +455,7 @@ jobs:
     name: Publish to npm
     needs: [build, check, os]
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment:
       name: Release
     permissions:
@@ -500,6 +509,7 @@ jobs:
     name: GitHub Release
     needs: publish
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     environment:
       name: Release
     permissions:
@@ -532,7 +542,7 @@ jobs:
     name: Install smoke test
     needs: release-notes
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
