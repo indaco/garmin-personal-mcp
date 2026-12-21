@@ -799,6 +799,46 @@ describe("CONTRIBUTING.md", () => {
       expect(flat("CONTRIBUTING.md")).toContain(command);
   });
 
+  describe("code map", () => {
+    const text = readFileSync("CONTRIBUTING.md", "utf8");
+    // the two tables: "Code map" and the one of "The remote server"
+    const map = text.slice(text.indexOf("## Code map"), text.indexOf("## Before you submit"));
+    const named = [...map.matchAll(/^\|([^|]*)\|/gm)].flatMap(([, first]) =>
+      [...first.matchAll(/`([^`]+)`/g)].map((m) => m[1]),
+    );
+    const sources = execFileSync("git", ["ls-files", "src/*.ts", "remote/src/*.ts"], {
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter(Boolean);
+
+    it("has a row for every source file, or for its folder", () => {
+      const folders = named.filter((n) => n.endsWith("/") && /^(remote\/)?src\/./.test(n));
+      expect(
+        sources.filter((f) => !named.includes(f) && !folders.some((d) => f.startsWith(d))),
+      ).toEqual([]);
+    });
+
+    it("has no row for a source file that is gone", () => {
+      const files = [...map.matchAll(/`((?:remote\/)?src\/[\w./-]+\.ts)`/g)].map((m) => m[1]);
+      expect(files).toContain("remote/src/app.ts");
+      expect(files.filter((f) => !sources.includes(f))).toEqual([]);
+    });
+
+    it("says what the files that had no row hold", () => {
+      for (const row of [
+        "| `src/skills.ts` | the coaching skills over MCP, built from the files in `prompts/` |",
+        "| `src/confirm.ts` | asks the user in a form, for example before a write that has no undo |",
+        "| `src/dates.ts` | the days: today, a day plus some days, and the default year of a review |",
+        "| `src/key-file.ts` | the check of who can read a file, and a path written for a shell |",
+        "| `src/private-fields.ts` | takes the user's ids and profile details out of tool results |",
+        "| `remote/src/log.ts` | the limit of calls in a minute, and the guard that keeps the text of errors and libraries out of the log |",
+        "| `remote/src/clock.ts` | the time zone of the days, and the check of `TZ` |",
+      ])
+        expect(map.replace(/ +/g, " ")).toContain(row);
+    });
+  });
+
   it("names the schedule test that waits in real time", () => {
     expect(readFileSync("test/schedule.test.ts", "utf8")).toContain(
       'it("waits for a command that closes its input and goes on"',
