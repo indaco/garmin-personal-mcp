@@ -134,6 +134,22 @@ async function pick(page: Page | Frame, button: string, entry: string): Promise<
   await page.click(`.menu:popover-open ${entry}`);
 }
 
+/** The hours that the card shows: the year, the summary, the sports and the biggest month. */
+const hoursShown = async (page: Page) => ({
+  year: await page.textContent("[data-slide=year] .grid2 > div:first-child .n"),
+  summary: await page.textContent("[data-slide=summary] .grid2 > div:first-child .n"),
+  sports: await page.$$eval("[data-slide=sports] .split em", (els) =>
+    els.map((e) => e.textContent),
+  ),
+  month: await page.textContent("[data-slide=month] .sub"),
+});
+const withHours = (total: number | null, month: number, sports: number[]): YearCard => ({
+  ...full,
+  totals: { ...full.totals, hours: total },
+  sports: sports.map((hours, i) => ({ sport: `s${i}`, sessions: 1, km: null, hours })),
+  biggestMonth: { month: "2025-03", hours: month },
+});
+
 describe("the card page", () => {
   it.each([
     // the reader's saved language counts only when the card offers it
@@ -182,6 +198,65 @@ describe("the card page", () => {
     expect(await slides(page)).toEqual(["year", "summary"]);
     expect(await page.getAttribute("[data-slide=summary]", "aria-label")).toBe("Slide 2 of 2");
     expect(errors).toEqual([]);
+  });
+
+  it.each([
+    [
+      "under half an hour with one decimal",
+      "en",
+      withHours(0.4, 0.3, [2.4, 0.5, 0.4, 0.1, 0]),
+      {
+        year: "0.4",
+        summary: "0.4",
+        sports: ["2 h", "1 h", "0.4 h", "0.1 h"],
+        month: "0.3 hours",
+      },
+    ],
+    [
+      "from half an hour on without a decimal",
+      "en",
+      withHours(0.5, 0.5, [0.5]),
+      { year: "1", summary: "1", sports: ["1 h"], month: "1 hours" },
+    ],
+    [
+      "of zero without a decimal",
+      "en",
+      withHours(0, 0, [0.2]),
+      { year: "0", summary: "0", sports: ["0.2 h"], month: "0 hours" },
+    ],
+    [
+      "that are unknown as n/a",
+      "en",
+      withHours(null, 0.2, [0.2]),
+      { year: "n/a", summary: "n/a", sports: ["0.2 h"], month: "0.2 hours" },
+    ],
+    [
+      "with the decimal comma of the language",
+      "it",
+      withHours(0.4, 0.3, [0.4]),
+      { year: "0,4", summary: "0,4", sports: ["0,4 h"], month: "0,3 ore" },
+    ],
+  ])("shows hours %s", async (_, lang, card, expected) => {
+    const { page, errors } = await openCard(cardFile(card, { languages: [lang] }));
+    expect(await hoursShown(page)).toEqual(expected);
+    expect(errors).toEqual([]);
+  });
+
+  it("counts hours under half an hour up to their decimal", async () => {
+    const card = withHours(0.4, 0.3, [0.4]);
+    const { page } = await openCard(
+      cardFile(card, { languages: ["en"] }),
+      { reducedMotion: "no-preference" },
+      { fakeClock: true },
+    );
+    const year = "[data-slide=year] .grid2 > div:first-child .count";
+    // the first count ran while the clock moved to its pause: the slide shows again
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowLeft");
+    await page.clock.runFor(100);
+    expect(await page.textContent(year)).toMatch(/^0\.[0-3]$/);
+    await page.clock.runFor(900);
+    expect(await page.textContent(year)).toBe("0.4");
   });
 
   it("leaves out the weekday slide when the weekdays are not 7", async () => {
