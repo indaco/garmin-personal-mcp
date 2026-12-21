@@ -1,7 +1,9 @@
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as z from "zod/v4";
 import { registerPrompts } from "../src/prompts";
+import { createServer } from "../src/server";
 import { coachingSkills } from "../src/skills";
 
 const NAMES = ["train-today", "week-review", "run-review"];
@@ -105,5 +107,46 @@ describe("coachingSkills", () => {
     expect(all["run-review"]).toContain("name: run-review");
     expect(body(all["run-review"])).not.toContain("run");
     expect(body(all["run-review"])).toContain("RUN");
+  });
+});
+
+describe("the local server", () => {
+  const config = { baseUrl: "https://api.test", apiKeyFile: "/none", dataDir: "/none" };
+
+  it("declares the extension, lists the three skills and reads each SKILL.md", async () => {
+    const skills = await coachingSkills();
+    const server = createServer(config, skills);
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await server.connect(b);
+    const client = new Client({ name: "t", version: "1" });
+    await client.connect(a);
+
+    expect(client.getServerCapabilities()?.extensions).toHaveProperty([
+      "io.modelcontextprotocol/skills",
+    ]);
+    const list = await client.request(
+      { method: "skills/list", params: {} },
+      z.looseObject({ skills: z.array(z.looseObject({ uri: z.string() })) }),
+    );
+    expect(list.skills.map((s) => s.uri).toSorted()).toEqual(
+      NAMES.map((n) => `skill://${n}/SKILL.md`).toSorted(),
+    );
+    for (const { uri } of list.skills) {
+      const { contents } = await client.readResource({ uri });
+      expect((contents[0] as { text: string }).text).toContain("garmin-personal");
+    }
+    // a client on the 2025 protocol keeps all tools and prompts
+    expect(client.getNegotiatedProtocolVersion()).toBe("2025-11-25");
+    expect((await client.listTools()).tools.length).toBeGreaterThan(10);
+    expect((await client.listPrompts()).prompts.map((p) => p.name)).toContain("train-today");
+  });
+
+  it("declares no extension without skills", async () => {
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createServer(config).connect(b);
+    const client = new Client({ name: "t", version: "1" });
+    await client.connect(a);
+    expect(client.getServerCapabilities()?.extensions).toBeUndefined();
+    await expect(client.readResource({ uri: "skill://train-today/SKILL.md" })).rejects.toThrow();
   });
 });
