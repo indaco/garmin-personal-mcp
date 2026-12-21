@@ -146,9 +146,35 @@ function watchStickyBar(bar: HTMLElement): void {
       "--sticky-h",
       sticks ? `${bar.offsetHeight + 8}px` : "0px",
     );
+    // the header's tab row stays when the rest scrolls away; the edit bar has none
+    const row = bar.querySelector<HTMLElement>(".tabs");
+    if (row) bar.style.setProperty("--tabs-h", `${row.offsetHeight}px`);
   });
   stickyObserver.observe(bar);
 }
+
+let lastScrollY = 0;
+
+/** Where the page is, without the rubber band past the end: that is not a scroll up. */
+const scrollTop = () =>
+  Math.min(window.scrollY, document.documentElement.scrollHeight - window.innerHeight);
+
+/** The scroll position that the last draw left is not a move of the reader. */
+function resumeScroll(top: HTMLElement): void {
+  lastScrollY = scrollTop();
+  if (lastScrollY <= top.offsetHeight) top.classList.remove("scrolled-away");
+}
+
+/** On a phone the header leaves, all but its tabs, while the page scrolls down; the style sheet decides when it may. */
+function followScroll(): void {
+  const top = document.querySelector<HTMLElement>(".page > .top");
+  // above the top of the page the height test keeps the header
+  const y = scrollTop();
+  if (!top || Math.abs(y - lastScrollY) <= 4) return;
+  top.classList.toggle("scrolled-away", y > lastScrollY && y > top.offsetHeight);
+  lastScrollY = y;
+}
+
 let tabs: string[] = [];
 let weeks: string[] = [];
 /** The days on the x axis of the 14-day charts. */
@@ -229,6 +255,7 @@ export function start(): void {
       discard();
     }
   });
+  window.addEventListener("scroll", followScroll, { passive: true });
   window.addEventListener("beforeunload", (e) => {
     if (dirty()) e.preventDefault();
   });
@@ -278,9 +305,15 @@ function render(): void {
   // a theme or language change renders again; the account menu stays as it was
   accountOpen = document.querySelector(".account[open]") !== null;
   const data = G.data;
+  const away = !editing && document.querySelector<HTMLElement>(".page > .top.scrolled-away");
   // the board first: the zoom line of the header shows only when the board has a weekly chart
   const board = boardView(data);
   const top = header(data);
+  // born as the old one left: a measure that comes later would show the whole header for a moment
+  if (away) {
+    top.classList.add("scrolled-away");
+    top.style.setProperty("--tabs-h", away.style.getPropertyValue("--tabs-h"));
+  }
   const edit = editing && editBar();
   keepFocus(() =>
     app.replaceChildren(
@@ -307,6 +340,7 @@ function render(): void {
       ),
     ),
   );
+  resumeScroll(top);
   watchStickyBar(edit || top);
 }
 

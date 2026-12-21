@@ -298,7 +298,8 @@ in the order of their keys. Other is always the last tab.
 Above the boards is **the week window**: the last 4, 8 or 12 weeks, all the weeks, or a first and a
 last week. The page has whole weeks: its data starts on the Monday of its first week. Every widget about training follows the window. The widgets about today do not follow it:
 readiness, fitness age and the 14-day recovery widgets. On a phone the window folds into one control,
-for example **Last 12 weeks**, and the header stays at the top while you scroll.
+for example **Last 12 weeks**. While you scroll down there, only the tabs stay at the top; scroll up to
+bring the whole header back.
 
 To look closer at some weeks, drag the mouse across a weekly chart. All the weekly charts then show
 only those weeks, and a line under the window gives the zoomed weeks. **Reset**, a double-click on a

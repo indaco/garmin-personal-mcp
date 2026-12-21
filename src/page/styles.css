@@ -667,6 +667,18 @@
       margin: -20px -16px 12px;
       padding: 10px 16px 0;
       background: var(--bg);
+      /* only the tabs stay while the page scrolls down, but never with a control in use. In edit
+         mode the header has no --tabs-h, so it does not move */
+      &.scrolled-away:not(:has(:focus-visible, details[open], .window-bar.open)) {
+        translate: 0 calc(var(--tabs-h) + 6px - 100%);
+      }
+      /* a control of the header is in view: focus on it must not move the page for --sticky-h */
+      & * {
+        scroll-margin-block-start: calc(-1 * var(--sticky-h));
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        transition: translate 0.2s ease;
+      }
     }
     .page:has(> .edit-bar) .top {
       position: static;
@@ -1313,7 +1325,7 @@
     box-shadow: var(--lift, 0 6px 20px rgb(0 0 0 / 30%));
     pointer-events: none;
   }
-  .more {
+  .btn.more {
     margin-top: 10px;
   }
   .more-details {
