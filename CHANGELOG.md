@@ -4,6 +4,60 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The changelog is generated and managed by [sley](https://github.com/indaco/sley).
 
+## v0.20.0 - 2026-12-24
+
+### Highlights
+
+This release lets you ask for coaching in your own words, and makes the dashboard and the year card easier to read.
+
+- **Ask in your own words.** In a client that loads MCP skills, ask about today's training, your last week or a run, and you do not select a prompt.
+- **See more of the dashboard on your phone.** Only the tabs stay at the top while you scroll down, and the full header returns when you scroll up.
+- **See small totals on your year card.** A total of less than half an hour now shows a decimal, for example 0.4 hours.
+
+#### Upgrading
+
+If your client configuration has `@latest`, restart the client to get this release:
+
+- Claude Code: start a new session.
+- Claude Desktop: quit the client, then start it again.
+
+If the configuration has a fixed version after the package name, the client keeps that version. Change the version to `@latest`, then restart the client.
+
+A release can add functions to the dashboard and correct problems in it. These changes also apply to your existing pages. To get them, update the page. Use the `/mcp__garmin-personal__training-dashboard-update` prompt or this command:
+
+```bash
+npx -y @indaco/garmin-personal-mcp@latest refresh
+```
+
+This command updates `garmin-dashboard.html` and removes its coach notes. The prompt writes new notes. For another page, add its file name to the command. A scheduled refresh does the same update.
+
+The update keeps your layout, custom widgets, languages and page settings. For more data, see [Update the page code after a release](https://github.com/indaco/garmin-personal-mcp/blob/main/guide/dashboard.md#update-the-page-code-after-a-release).
+
+If you are new to garmin-personal-mcp, see the [quick start](https://github.com/indaco/garmin-personal-mcp#quick-start).
+
+---
+
+### 🚀 Enhancements
+
+- keep only the dashboard tabs on a phone while scrolling down ([5701915](https://github.com/indaco/garmin-personal-mcp/commit/5701915)) ([#372](https://github.com/indaco/garmin-personal-mcp/pull/372))
+- **skills:** serve the coaching skills over MCP ([532d7d9](https://github.com/indaco/garmin-personal-mcp/commit/532d7d9)) ([#369](https://github.com/indaco/garmin-personal-mcp/pull/369))
+
+### 🩹 Fixes
+
+- **dashboard:** tiny hours on the year card ([6a23661](https://github.com/indaco/garmin-personal-mcp/commit/6a23661)) ([#371](https://github.com/indaco/garmin-personal-mcp/pull/371))
+
+### 📖 Documentation
+
+- **remote:** use the published image in the compose files and the guides ([5348aba](https://github.com/indaco/garmin-personal-mcp/commit/5348aba)) ([#368](https://github.com/indaco/garmin-personal-mcp/pull/368))
+
+### 🏡 Chores
+
+- CI time limits, a remote pre-push check and docs fixes ([6da2a92](https://github.com/indaco/garmin-personal-mcp/commit/6da2a92)) ([#370](https://github.com/indaco/garmin-personal-mcp/pull/370))
+
+### ❤️ Contributors
+
+- [@indaco](https://github.com/indaco)
+
 ## v0.19.0 - 2026-12-18
 
 ![A runner goes from a laptop to a phone: it lived on your desk, now it goes out with you](https://raw.githubusercontent.com/indaco/garmin-personal-mcp/v0.19.0/assets/remote-cover.png)
