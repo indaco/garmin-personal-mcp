@@ -54,3 +54,12 @@ entry = "pnpm test"
 pass_filenames = false
 always_run = true
 stages = ["pre-push"]
+
+[[repos.hooks]]
+id = "remote"
+name = "remote package: build, typecheck, test"
+language = "system"
+entry = "sh -c 'pnpm build && cd remote && pnpm build && pnpm typecheck && pnpm test'"
+files = '^(remote/|src/|prompts/|package\.json$|pnpm-lock\.yaml$)'
+pass_filenames = false
+stages = ["pre-push"]

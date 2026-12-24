@@ -33,6 +33,60 @@ const scanner = readFileSync(new URL("../remote/test/scan.sh", import.meta.url),
 const releaseOs = job(release, "os");
 const ciOs = job(ci, "os");
 
+/** Each job under `jobs:`, with its `timeout-minutes` lines at the level of the job. */
+const limits = (lines: string[]) =>
+  lines
+    .slice(lines.indexOf("jobs:") + 1)
+    .flatMap((l) => /^ {2}([\w-]+):\s*$/.exec(l)?.[1] ?? [])
+    .map((name) => ({
+      name,
+      set: job(lines, name).filter((l) => /^ {4}timeout-minutes:/.test(l)),
+    }));
+
+// a hang must not hold a runner for the 6 hours of GitHub's default
+describe("job time limits", () => {
+  it.each([
+    ["ci.yml", ci, 5],
+    ["release.yml", release, 11],
+  ])("gives each job of %s one limit of at most 90 minutes", (_, lines, atLeast) => {
+    const jobs = limits(lines);
+    expect(jobs.length).toBeGreaterThanOrEqual(atLeast);
+    const bad = jobs.filter(({ set }) => {
+      const n = Number(/^ {4}timeout-minutes: (\d+)$/.exec(set[0] ?? "")?.[1]);
+      return !(set.length === 1 && n > 0 && n <= 90);
+    });
+    expect(bad.map((j) => j.name)).toEqual([]);
+  });
+
+  // at least 3 times the slowest run seen; the CI values stay under the 90 minutes of rerun-lost-job.yml
+  it.each([
+    ["ci.yml", ci, { changes: 5, check: 20, os: 30, page: 30, remote: 20 }],
+    [
+      "release.yml",
+      release,
+      {
+        "tag-validate": 10,
+        build: 30,
+        check: 20,
+        os: 30,
+        image: 45,
+        "image-arm64": 45,
+        "image-scan": 20,
+        "publish-image": 20,
+        publish: 15,
+        "release-notes": 10,
+        "install-smoke": 25,
+      },
+    ],
+  ])("has the chosen limits in %s", (_, lines, minutes) => {
+    expect(
+      Object.fromEntries(
+        limits(lines).map(({ name, set }) => [name, Number(set[0]?.split(": ")[1])]),
+      ),
+    ).toEqual(minutes);
+  });
+});
+
 describe("release workflow", () => {
   it("publishes only after every check, and npm does not wait for the image of the preview", () => {
     const checks = "    needs: [build, check, os, image, image-arm64, image-scan]";
@@ -309,5 +363,55 @@ describe("the CI of a pull request", () => {
 
   it("has the two parents of the merge commit, which the selection compares", () => {
     expect(job(ci, "changes")).toContain("          fetch-depth: 2");
+  });
+});
+
+describe("the pre-push hook of remote/", () => {
+  const prek = readFileSync(new URL("../prek.toml", import.meta.url), "utf8").split(/\r?\n/);
+  const start = prek.indexOf('id = "remote"');
+  const end = prek.indexOf("", start);
+  const hook = prek.slice(start, end === -1 ? undefined : end);
+  const value = (key: string) => hook.find((l) => l.startsWith(`${key} = `))?.slice(key.length + 3);
+  const files = () => new RegExp(value("files")?.slice(1, -1) ?? "(?!)");
+
+  it("builds the root, then builds, typechecks and tests remote/, before a push", () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(prek[start - 1]).toBe("[[repos.hooks]]");
+    expect(value("name")).toBe('"remote package: build, typecheck, test"');
+    expect(value("language")).toBe('"system"');
+    expect(value("entry")).toBe(
+      "\"sh -c 'pnpm build && cd remote && pnpm build && pnpm typecheck && pnpm test'\"",
+    );
+    expect(value("pass_filenames")).toBe("false");
+    expect(value("stages")).toBe('["pre-push"]');
+    // always_run would make `files` useless
+    expect(value("always_run")).toBeUndefined();
+  });
+
+  it.each([
+    "remote/src/app.ts",
+    "remote/package.json",
+    "src/remote.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "prompts/week-review.md",
+  ])("runs for %s", (file) => {
+    expect(value("files")).toMatch(/^'.*'$/);
+    expect(file).toMatch(files());
+  });
+
+  it.each([
+    "guide/prompts.md",
+    "site/index.html",
+    "site/src/main.ts",
+    "test/remote.test.ts",
+    "scripts/prompts/x.mjs",
+    "site/package.json",
+    "package.json.bak",
+    "pnpm-lock.yaml.orig",
+    "remote-notes.md",
+  ])("does not run for %s", (file) => {
+    expect(value("files")).toBeDefined();
+    expect(file).not.toMatch(files());
   });
 });

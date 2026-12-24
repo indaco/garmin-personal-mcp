@@ -18,6 +18,7 @@ jobs:
   changes:
     name: Select the jobs
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       os: ${{ steps.jobs.outputs.os }}
       page: ${{ steps.jobs.outputs.page }}
@@ -39,6 +40,7 @@ jobs:
     name: Check (Node ${{ matrix.node }})
     # a fixed image: a move to a new Ubuntu is a change that we watch, not a surprise
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     # CODECOV_TOKEN is an environment secret, not a repository one; no deployment record per run
     environment:
       name: codecov
@@ -120,6 +122,7 @@ jobs:
     if: needs.changes.outputs.os == 'true'
     name: ${{ matrix.os }} (Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -177,6 +180,7 @@ jobs:
     if: needs.changes.outputs.page == 'true'
     name: Page tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -224,6 +228,7 @@ jobs:
     if: needs.changes.outputs.remote == 'true'
     name: Remote server (Node ${{ matrix.node }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     # for CODECOV_TOKEN, as in the check job
     environment:
       name: codecov

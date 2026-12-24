@@ -32,6 +32,7 @@ key is yours only. This needs some technical skill, and the guide shows each ste
   data.
 - **Your dashboard in the chat**: ask for a training dashboard, choose its sports, theme, layout and
   languages, and open it in the chat with new data each time.
+- **Your year in review**: ask for the card of a year, and see it in the chat.
 - **Read-only**: it changes nothing in Garmin.
 - **A login**: an app gets access only after you type your password, and you can end its access at any
   time.
@@ -46,6 +47,7 @@ key is yours only. This needs some technical skill, and the guide shows each ste
 - "Compare my last long run with the one before."
 - "Make a training dashboard with only my runs, in the paper theme."
 - "Show my training dashboard in the chat."
+- "Show my year card."
 
 There are also prompts for a check of today (`train-today`), a review of the week (`week-review`), one
 activity or a training block, and a readiness check before a race. The server also gives

@@ -839,6 +839,20 @@ describe("CONTRIBUTING.md", () => {
     });
   });
 
+  it("says which push also checks the remote package, and the Node it needs", () => {
+    const paths = ["remote/", "src/", "prompts/", "package.json", "pnpm-lock.yaml"];
+    expect(flat("CONTRIBUTING.md")).toContain(
+      "A push that changes `remote/`, `src/`, `prompts/`, `package.json` or `pnpm-lock.yaml` also builds the root package, and then builds, typechecks and tests `remote/`. This needs Node.js 24 or later.",
+    );
+    expect(flat("CONTRIBUTING.md")).toContain(
+      "A push that only deletes files does not run these checks, but CI does.",
+    );
+    // the same paths as the `files` pattern of the hook
+    expect(readFileSync("prek.toml", "utf8")).toContain(
+      `files = '^(${paths.map((f) => f.replace(".", "\\.") + (f.endsWith("/") ? "" : "$")).join("|")})'`,
+    );
+  });
+
   it("names the schedule test that waits in real time", () => {
     expect(readFileSync("test/schedule.test.ts", "utf8")).toContain(
       'it("waits for a command that closes its input and goes on"',
@@ -882,5 +896,79 @@ describe("AGENTS.md", () => {
     const agents = readFileSync("AGENTS.md", "utf8");
     expect(agents).toContain("| node dist/index.js");
     expect(agents).not.toContain("timeout 10");
+  });
+});
+
+describe("remote/README.md", () => {
+  const readme = readFileSync("remote/README.md", "utf8");
+
+  it("names the year card after the dashboard in the feature list", () => {
+    expect(readme).toContain(
+      "  languages, and open it in the chat with new data each time.\n" +
+        "- **Your year in review**: ask for the card of a year, and see it in the chat.\n" +
+        "- **Read-only**:",
+    );
+  });
+
+  it("has a question for the year card after the one for the dashboard", () => {
+    expect(readme).toContain(
+      '- "Show my training dashboard in the chat."\n- "Show my year card."\n\n',
+    );
+  });
+});
+
+describe("remote/guide/native.md", () => {
+  const guide = readFileSync("remote/guide/native.md", "utf8");
+  const settings = guide.slice(guide.indexOf("## Settings"), guide.indexOf("## Update the server"));
+  const rows = settings.replace(/ +/g, " ").split("\n");
+
+  it("has a row for each variable of the help text", () => {
+    const help = readFileSync("remote/src/main.ts", "utf8").match(/^Environment:\n([^`]*)`/m)![1];
+    // the key itself is not here: step 5 of the page says why it must not be set for the first test
+    const names = help
+      .match(/\b(GARMIN_[A-Z_]+|TZ)\b/g)!
+      .filter((n) => n !== "GARMIN_PERSONAL_API_KEY");
+    expect(names).toContain("GARMIN_REMOTE_URL");
+    expect(names.filter((n) => !rows.some((r) => r.startsWith(`| \`${n}\` |`)))).toEqual([]);
+  });
+
+  it("gives the default folder of the data", () => {
+    expect(rows).toContain(
+      "| `GARMIN_DATA_DIR` | The folder of the Garmin data and the dashboard. The default is `data` in the folder of `GARMIN_REMOTE_STATE_DIR`. It is not the folder of the local server. |",
+    );
+    expect(readFileSync("remote/src/main.ts", "utf8")).toContain(': join(dir, "data");');
+  });
+
+  it("gives the default key file", () => {
+    expect(rows).toContain(
+      "| `GARMIN_API_KEY_FILE` | A file with your Garmin API key. The default is `~/.config/garmin-mcp/api-key`. |",
+    );
+    expect(readFileSync("src/config.ts", "utf8")).toContain(
+      'folder(env.GARMIN_API_KEY_FILE, ".config/garmin-mcp/api-key")',
+    );
+  });
+});
+
+describe("the year card in the chat, in README.md", () => {
+  it("says that it is tested in Claude Desktop only", () => {
+    expect(flat("README.md")).toContain(
+      "Clients that show MCP Apps can also show the card in the reply: tested in Claude Desktop, other clients not tested.",
+    );
+  });
+});
+
+describe("guide/year-card.md", () => {
+  it("says that the card in the chat is tested in Claude Desktop only", () => {
+    const rows = readFileSync("guide/year-card.md", "utf8").replace(/ +\|/g, " |");
+    expect(rows).toContain(
+      "| Claude Desktop | also the card in the chat (tested) |\n" +
+        "| Other clients that show MCP Apps | also the card in the chat (not tested) |\n",
+    );
+  });
+
+  it("says that the card has only the built-in languages, after what it leaves out", () => {
+    expect(readFileSync("guide/year-card.md", "utf8").replace(/(?<!\n)\n(?!\n|-)/g, " ")).toContain(
+      "only its theme and languages.\n\nThe card has only the built-in languages: a language that you added to the dashboard page does not show on it.\n\n",
+    );
   });
 });
