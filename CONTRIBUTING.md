@@ -122,6 +122,11 @@ Where each part of the server and the page is.
 | `src/analytics/`                     | the calculations that the page and the digest share. No I/O: the lint refuses it     |
 | `src/page/`                          | the dashboard page: app, layout, widgets, themes and texts                           |
 | `src/prompts.ts`                     | the prompts. The prompt texts are in `prompts/`.                                     |
+| `src/skills.ts`                      | the coaching skills over MCP, built from the files in `prompts/`                     |
+| `src/confirm.ts`                     | asks the user in a form, for example before a write that has no undo                 |
+| `src/dates.ts`                       | the days: today, a day plus some days, and the default year of a review              |
+| `src/key-file.ts`                    | the check of who can read a file, and a path written for a shell                     |
+| `src/private-fields.ts`              | takes the user's ids and profile details out of tool results                         |
 | `src/config.ts`, `src/log.ts`        | the settings and the log                                                             |
 | `scripts/build-template.mjs`         | writes `dist/dashboard.html` and `dist/year-card.html`                               |
 | `scripts/ci-jobs.mjs`                | selects the CI jobs of a pull request from the places of its files                   |
@@ -155,6 +160,8 @@ GARMIN_REMOTE_IMAGE=garmin-personal-mcp-remote docker compose up -d
 | `src/remote.ts`        | the MCP server as one function, with the allowed tools and prompts. No login                                                                       |
 | `remote/src/app.ts`    | the HTTP server, the login (`oidc-provider`), the sign-in page and the token gate                                                                  |
 | `remote/src/body.ts`   | reads the answer of another site, up to a limit                                                                                                    |
+| `remote/src/clock.ts`  | the time zone of the days, and the check of `TZ`                                                                                                   |
+| `remote/src/log.ts`    | the limit of calls in a minute, and the guard that keeps the text of errors and libraries out of the log                                           |
 | `remote/src/page.ts`   | the look of the sign-in page, with the colours and the logo of the website                                                                         |
 | `remote/src/store.ts`  | who has access: one SQLite file, with hashes in place of tokens                                                                                    |
 | `remote/src/state.ts`  | the password and the keys, made by `setup`, and the sign-in that can go on                                                                         |

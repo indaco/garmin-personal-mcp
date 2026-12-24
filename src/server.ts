@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { McpServer } from "@modelcontextprotocol/server";
+import type { SkillCatalog } from "@modelcontextprotocol/server/ext/skills";
 import { version } from "../package.json";
 import { GarminApiClient } from "./api-client";
 import type { Config } from "./config";
@@ -35,10 +36,11 @@ export function createParts(config: Config, insideOnly = false, perMinute?: numb
   return { api, tools, dashboard, writer, auto, cards };
 }
 
-/** The garmin-personal MCP server with its tools and prompts. */
-export function createServer(config: Config): McpServer {
+/** The garmin-personal MCP server with its tools and prompts, and with the skills of `skills`. */
+export function createServer(config: Config, skills?: SkillCatalog): McpServer {
   const server = new McpServer({ name: "garmin-personal", version });
   registerAll(server, createParts(config));
+  skills?.attach(server);
   return server;
 }
 

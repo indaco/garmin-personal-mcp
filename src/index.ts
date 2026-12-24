@@ -4,6 +4,7 @@ import { cli, styled } from "./cli";
 import { loadConfig } from "./config";
 import { AutoRefresh } from "./schedule";
 import { createParts, createServer } from "./server";
+import { coachingSkills } from "./skills";
 
 const [command, ...args] = process.argv.slice(2);
 
@@ -29,5 +30,6 @@ if (command !== undefined) {
   process.exitCode = r.code;
 } else {
   // stdio transport: stdout carries MCP messages only, never write anything else to it.
-  serveStdio(() => createServer(loadConfig()));
+  const skills = await coachingSkills();
+  serveStdio(() => createServer(loadConfig(), skills));
 }

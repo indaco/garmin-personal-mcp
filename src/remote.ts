@@ -8,6 +8,7 @@ import { type Config, loadConfig } from "./config";
 import { log } from "./log";
 import type { DashboardWriter } from "./dashboard-page";
 import { createParts, registerAll } from "./server";
+import { coachingSkills } from "./skills";
 import { MODEL_ONLY } from "./tools";
 
 /** The tools that a remote client gets. A tool that is in neither list fails a test: decide for each new tool. */
@@ -303,11 +304,19 @@ export function createRemoteHandler(options: Partial<Config> = {}): RemoteHandle
   const config = { ...loadConfig(), ...options };
   const parts = createParts(config, true, CALLS_PER_MINUTE);
   const clean = withoutFolders(config);
+  // one for all requests, loaded at the first one: a failure then answers a request, and does not
+  // stop the program
+  let skills: ReturnType<typeof coachingSkills> | undefined;
   const handler = createMcpHandler(
-    () => {
+    async () => {
       const server = new McpServer({ name: "garmin-personal", version });
       registerAll(remoteOnly(server, clean), parts);
       registerPreview(server, parts.writer, clean);
+      skills ??= coachingSkills(remotePrompt).catch((e: unknown) => {
+        skills = undefined; // the next request tries again
+        throw e;
+      });
+      (await skills).attach(server);
       return server;
     },
     // no list of this server changes, and a stream that is open would outlive a revoke

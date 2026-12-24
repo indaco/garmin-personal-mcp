@@ -14,6 +14,8 @@ import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport, type McpServer } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardFile } from "./card-file";
 import { version } from "../package.json";
@@ -2539,6 +2541,15 @@ describe("the entry point", () => {
     const s = await start([]);
     expect(s.serveStdio).toHaveBeenCalledOnce();
     expect(s.serveStdio.mock.results[0].value).toHaveProperty("server");
+    const server = s.serveStdio.mock.results[0].value as McpServer;
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await server.connect(b);
+    const client = new Client({ name: "t", version: "1" });
+    await client.connect(a);
+    expect(client.getServerCapabilities()?.extensions).toHaveProperty([
+      "io.modelcontextprotocol/skills",
+    ]);
+    await client.close();
     expect(s.run).not.toHaveBeenCalled();
     expect(s.stdout).not.toHaveBeenCalled();
   });

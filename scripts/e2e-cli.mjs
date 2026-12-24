@@ -373,6 +373,43 @@ if (WINDOWS) {
     JSON.parse(line).id === 1 && line.trim().split("\n").length === 1,
     line,
   );
+  const listed = await new Promise((done, fail) => {
+    const p = spawn(process.execPath, [ENTRY], { env });
+    let stdout = "";
+    const timer = setTimeout(() => {
+      p.kill();
+      fail(new Error("timeout: skills/list"));
+    }, TIMEOUT_MS);
+    const send = (message) => p.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+    let asked = false;
+    p.stdout.on("data", (d) => {
+      stdout += d;
+      const lines = stdout.split("\n");
+      if (lines.length > 1 && !asked) {
+        asked = true;
+        send({ method: "notifications/initialized" });
+        send({ id: 2, method: "skills/list", params: {} });
+      }
+      if (lines.length < 3) return;
+      clearTimeout(timer);
+      p.kill();
+      done(lines[1]);
+    });
+    send({
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "e2e", version: "1" },
+      },
+    });
+  });
+  check(
+    "server: skills/list gives the three skills",
+    JSON.parse(listed).result?.skills?.length === 3,
+    listed,
+  );
 }
 
 // ---- on Windows, as a second user who is not an administrator

@@ -26,7 +26,8 @@ const BLOCK_MAX_WEEKS = 12;
 export const DASHBOARD_VERSION = 3;
 
 /** prompts/ sits next to dist/ in the package and next to src/ in the repo. */
-const load = (name: string) => readFileSync(new URL(`../prompts/${name}`, import.meta.url), "utf8");
+export const load = (name: string) =>
+  readFileSync(new URL(`../prompts/${name}`, import.meta.url), "utf8");
 
 /** `cache` gives the dashboard cache: the review prompts suggest activity names from it, never from Garmin. */
 export function registerPrompts(server: McpServer, cache: () => Promise<unknown>): void {
@@ -484,7 +485,7 @@ function cssLine(times: string[]): string {
  * The step that finds the activity of a review: by id, by words of its name (the slash command can pass
  * only the first word, so the name may be cut), or the latest one of its kind.
  */
-function findActivity(activity: string, one: string, many: string, type: string): string {
+export function findActivity(activity: string, one: string, many: string, type: string): string {
   if (/^\d+$/.test(activity))
     return `The ${one} is the activity with \`activityId\` = ${activity}.`;
   return activity
@@ -517,7 +518,7 @@ function result(description: string, text: string) {
 }
 
 /** Fills each {{key}} of `values` once; a value goes in as it is, and other markers stay for a later call. */
-function render(template: string, values: Record<string, string>): string {
+export function render(template: string, values: Record<string, string>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (marker, key: string) =>
     Object.hasOwn(values, key) ? values[key] : marker,
   );
