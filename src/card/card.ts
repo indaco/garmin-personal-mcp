@@ -104,7 +104,11 @@ const badge = (name: string) => h("span", { class: "badge" }, icon(name));
 const head = (name: string, text: string) =>
   h("div", { class: "head" }, badge(name), h("h2", {}, text));
 const sportStyle = (sport: string) => `--sc:var(--${colourToken(sport)})`;
-const hoursOf = (v: View, hours: number | null | undefined) => v.fmt.num(hours ?? undefined, 0);
+/** The decimals of a number of hours: one under half an hour, else it shows as 0 and looks like no data. */
+const hourDigits = (hours: number | null | undefined) =>
+  (hours ?? 0) > 0 && (hours ?? 0) < 0.5 ? 1 : 0;
+const hoursOf = (v: View, hours: number | null | undefined) =>
+  v.fmt.num(hours ?? undefined, hourDigits(hours));
 
 function coverage(v: View): HTMLElement | false {
   const c = v.card.covered;
@@ -160,7 +164,7 @@ export function slidesOf(v: View): Slide[] {
       h(
         "div",
         { class: "grid2" },
-        figure(counter(tot.hours, v), t("card.hours")),
+        figure(counter(tot.hours, v, hourDigits(tot.hours)), t("card.hours")),
         figure(counter(tot.sessions, v), t("card.sessions")),
         figure(counter(tot.activeDays, v), t("card.activeDays")),
         figure(counter(km, v), fmt.unit.dist),
@@ -343,7 +347,7 @@ export function slidesOf(v: View): Slide[] {
       h(
         "div",
         { class: "grid2" },
-        figure(document.createTextNode(fmt.num(tot.hours ?? undefined)), t("card.hours")),
+        figure(document.createTextNode(hoursOf(v, tot.hours)), t("card.hours")),
         figure(document.createTextNode(fmt.num(tot.sessions ?? undefined)), t("card.sessions")),
         figure(document.createTextNode(fmt.num(tot.activeDays ?? undefined)), t("card.activeDays")),
         figure(document.createTextNode(fmt.num(km ?? undefined)), fmt.unit.dist),
