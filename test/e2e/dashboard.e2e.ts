@@ -15,6 +15,7 @@ import {
   startEdit,
   stopsUnder,
   stickyOffset,
+  windowScrollListeners,
   MET,
   ALL_PRESET,
   shownUnits,
@@ -1465,6 +1466,84 @@ async function problems(page: Page): Promise<string[]> {
   });
 }
 
+const scrollPage = async (page: Page, y: number) => {
+  await page.evaluate((top) => window.scrollTo(0, top), y);
+  await frames(page);
+};
+/** What of the dashboard header a reader sees: all of it, or only the tab row with 6px above it. */
+const headerShows = (page: Page) =>
+  page.evaluate(() => {
+    const header = document.querySelector(".top")!.getBoundingClientRect();
+    const tabRow = document.querySelector(".top .tabs")!.getBoundingClientRect();
+    if (Math.abs(header.top) <= 1) return "all";
+    const tabsOnly =
+      Math.abs(tabRow.top - 6) <= 1 && Math.abs(header.bottom - tabRow.height - 6) <= 1;
+    return tabsOnly ? "tabs" : `header ${header.top}, tabs ${tabRow.top}`;
+  });
+/** A phone with a finger: a click of the test tool would first scroll the control into view. */
+const openTouch = async (file = pageFile()) => {
+  const opened = await open(browser, file, {
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const cdp = await opened.page.context().newCDPSession(opened.page);
+  const tap = async (selector: string) => {
+    // a tab in the middle of its slide is not where the finger would go
+    await opened.page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+    const box = (await opened.page.locator(selector).boundingBox())!;
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  return { ...opened, tap };
+};
+/** The header's bottom and the scroll position of each frame while `act` runs: a flash is short. */
+const framesDuring = async (page: Page, act: () => Promise<unknown>) => {
+  // the slide that a scroll before this started is over
+  await frames(page);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  await page.evaluate(() => {
+    const seen: string[] = ((window as any).seen = []);
+    const tick = () => {
+      const header = document.querySelector(".top")!.getBoundingClientRect();
+      seen.push(`${Math.round(header.bottom)} at ${Math.round(window.scrollY)}`);
+      if (seen.length < 60) requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await act();
+  await page.waitForFunction(() => (window as any).seen.length === 60);
+  return [...new Set(await page.evaluate(() => (window as any).seen as string[]))];
+};
+/** The header's height, and the bottom that its tabs alone leave. Both follow the fonts. */
+const headerSizes = (page: Page) =>
+  page.evaluate(() => {
+    const header = document.querySelector<HTMLElement>(".top")!;
+    const tabRow = header.querySelector<HTMLElement>(".tabs")!;
+    return { whole: header.offsetHeight, tabs: tabRow.offsetHeight + 6 };
+  });
+/** Makes the window so tall that the empty Recovery board scrolls `end` px, from another board. */
+const endEmptyBoardAt = async (page: Page, tap: (selector: string) => unknown, end: number) => {
+  const { width } = page.viewportSize()!;
+  // shorter than the board, but the tabs are still in it to be tapped
+  await page.setViewportSize({ width, height: 400 });
+  await tap("[data-tab=recovery]");
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await tap("[data-tab=running]");
+  await page.setViewportSize({ width, height: height - end });
+};
+/** --tabs-h as the style sheet reads it, and the height of the tab row. */
+const tabsHeight = (page: Page) =>
+  page.evaluate(() => {
+    const header = document.querySelector<HTMLElement>(".top")!;
+    const tabRow = header.querySelector<HTMLElement>(".tabs")!;
+    return [header.style.getPropertyValue("--tabs-h"), `${tabRow.offsetHeight}px`];
+  });
+const headerStyle = (
+  page: Page,
+  property: "translate" | `transition${"Duration" | "Property" | "TimingFunction"}`,
+) => page.locator(".top").evaluate((el, name) => getComputedStyle(el)[name], property);
+
 describe("sticky header", () => {
   const phone = { width: 390, height: 844 };
   const desktop = { width: 1280, height: 900 };
@@ -1544,6 +1623,327 @@ describe("sticky header", () => {
     await page.selectOption("#lang", "en");
     await frames(page);
     expect(await page.evaluate(() => (window as any).watchedBars.size)).toBe(1);
+  });
+
+  // no transition, so a position is final as soon as it is read
+  const openStill = (viewport = phone) =>
+    open(browser, pageFile(), { viewport, reducedMotion: "reduce" });
+
+  it("sticky: hides on a phone while the page scrolls down, and shows on a scroll up", async () => {
+    const { page } = await openStill();
+    await scrollPage(page, 1500);
+    expect(await headerShows(page)).toBe("tabs");
+    await scrollPage(page, 1400);
+    expect(await headerShows(page)).toBe("all");
+  });
+
+  it("sticky: stays shown at a scroll position within its own height", async () => {
+    const { page } = await openStill();
+    await scrollPage(page, 20);
+    expect(await headerShows(page)).toBe("all");
+  });
+
+  it("sticky: ignores a move of 4px or less, down and up, but adds such moves up", async () => {
+    const { page } = await openStill();
+    await scrollPage(page, 1500);
+    await scrollPage(page, 1400);
+    for (const [y, shown] of [
+      [1402, true],
+      [1404, true],
+      [1405, false],
+      [1403, false],
+      [1401, false],
+      [1400, true],
+    ] as const) {
+      await scrollPage(page, y);
+      expect([y, await headerShows(page)]).toEqual([y, shown ? "all" : "tabs"]);
+    }
+  });
+
+  it("sticky: hides only past its own height", async () => {
+    const { page } = await openStill();
+    const height = await page.evaluate(
+      () => (document.querySelector(".top") as HTMLElement).offsetHeight,
+    );
+    await scrollPage(page, height);
+    expect(await headerShows(page)).toBe("all");
+    await scrollPage(page, 0);
+    await scrollPage(page, height + 5);
+    expect(await headerShows(page)).toBe("tabs");
+    // the title and the filters are above the window
+    const above = await page.$$eval(".top > :not(.tabs)", (rows) =>
+      rows.map((el) => el.getBoundingClientRect().bottom),
+    );
+    expect(above.length).toBeGreaterThan(1);
+    expect(Math.max(...above)).toBeLessThanOrEqual(0);
+  });
+
+  /** A board with nothing on it: shorter than the window. */
+  const empty = { rev: "r1", base: "preset", seen: MET, boards: { recovery: [] } };
+
+  it("sticky: switches the board from a tapped tab with no sight of the whole header", async () => {
+    const { page, tap } = await openTouch();
+    await scrollPage(page, 1500);
+    const collapsed = `${(await headerSizes(page)).tabs} at 1500`;
+    expect(await framesDuring(page, async () => {})).toEqual([collapsed]);
+    expect(await framesDuring(page, () => tap("[data-tab=recovery]"))).toEqual([collapsed]);
+    expect(await page.getAttribute("[data-tab=recovery]", "aria-selected")).toBe("true");
+  });
+
+  it("sticky: keeps only the tabs when the new board ends before the old position", async () => {
+    const { page, tap } = await openTouch();
+    await scrollPage(page, 4500);
+    await tap("[data-tab=recovery]");
+    await framesDuring(page, async () => {});
+    expect(await page.getAttribute("[data-tab=recovery]", "aria-selected")).toBe("true");
+    expect(await page.evaluate(() => window.scrollY)).toBeLessThan(4500);
+    expect(await headerShows(page)).toBe("tabs");
+  });
+
+  it("sticky: shows the whole header on a board too short to scroll it away", async () => {
+    const { page, tap } = await openTouch(pageFile({ layout: empty }));
+    await endEmptyBoardAt(page, tap, 100);
+    await scrollPage(page, 1500);
+    await tap("[data-tab=recovery]");
+    await framesDuring(page, async () => {});
+    expect(await headerShows(page)).toBe("all");
+    expect(await page.$eval(".top", (top) => top.classList.contains("scrolled-away"))).toBe(false);
+  });
+
+  it("sticky: keeps a shown header through a tapped tab, without moving the page", async () => {
+    const { page, tap } = await openTouch();
+    await scrollPage(page, 1500);
+    await scrollPage(page, 1400);
+    const shown = `${(await headerSizes(page)).whole} at 1400`;
+    expect(await framesDuring(page, () => tap("[data-tab=recovery]"))).toEqual([shown]);
+    expect(await page.getAttribute("[data-tab=recovery]", "aria-selected")).toBe("true");
+  });
+
+  it.each([
+    [0, "the whole header", "whole"],
+    [1, "only the tabs", "tabs"],
+  ] as const)(
+    "sticky: a board that ends %i px past the header height shows %s",
+    async (past, _, left) => {
+      const { page, tap } = await openTouch(pageFile({ layout: empty }));
+      const sizes = await headerSizes(page);
+      const end = sizes.whole + past;
+      await endEmptyBoardAt(page, tap, end);
+      await scrollPage(page, 1500);
+      // at the header's height it slides open again: only where it ends counts
+      expect((await framesDuring(page, () => tap("[data-tab=recovery]"))).at(-1)).toBe(
+        `${sizes[left]} at ${end}`,
+      );
+    },
+  );
+
+  it("sticky: does not move the header that edit mode draws after it was away", async () => {
+    const { page } = await openStill();
+    await page.click(".account summary");
+    await scrollPage(page, 1500);
+    await page.click(".account-panel >> text=Edit layout");
+    // with the menu closed and no focus, only its own state could move the header
+    await page.$$eval(".account", (menus) => menus.forEach((m) => m.removeAttribute("open")));
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    // edit mode scrolls up to its board; scroll down again
+    await scrollPage(page, 1500);
+    expect(await headerStyle(page, "translate")).toBe("none");
+  });
+
+  it("sticky: keeps the space above the Show more button of a tile", async () => {
+    const { page } = await openStill();
+    await page.click("[data-tab=running]");
+    expect(await page.$eval(".btn.more", (b) => getComputedStyle(b).marginTop)).toBe("10px");
+  });
+
+  it("sticky: measures the tab row again after a language or size change", async () => {
+    const file = pageFile({ settings: { languages: ["en", "it"] } });
+    const { page } = await open(browser, file, { viewport: phone, locale: "it-IT" });
+    const measured = async () => {
+      await frames(page);
+      const [set, height] = await tabsHeight(page);
+      expect(set).toBe(height);
+      return set;
+    };
+    await measured();
+    await page.click(".account summary");
+    await page.selectOption("#lang", "en");
+    const before = await measured();
+    await page.setViewportSize(desktop);
+    await measured();
+    await page.setViewportSize(phone);
+    await measured();
+    // a larger text size makes a taller row in the same header
+    await page.addStyleTag({ content: ".tab { padding-block: 30px; }" });
+    expect(await measured()).not.toBe(before);
+  });
+
+  it("sticky: measures no tab row on the edit bar", async () => {
+    const { page, errors } = await open(browser, pageFile(), { viewport: phone });
+    await startEdit(page);
+    await frames(page);
+    expect(errors).toEqual([]);
+    expect(
+      await page.$eval(".page > .edit-bar", (bar) => bar.style.getPropertyValue("--tabs-h")),
+    ).toBe("");
+  });
+
+  it("sticky: listens for scroll without blocking it", async () => {
+    const { page } = await openStill();
+    expect((await windowScrollListeners(page)).map((l) => l.passive)).toEqual([true]);
+  });
+
+  it("sticky: keeps only the tabs on a new draw, which then follows the scroll", async () => {
+    const { page } = await openStill();
+    await scrollPage(page, 1500);
+    await page.evaluate(() => (location.hash = "recovery"));
+    await page.waitForSelector("[data-tab=recovery][aria-selected=true]");
+    await frames(page);
+    expect(await headerShows(page)).toBe("tabs");
+    await scrollPage(page, 700);
+    expect(await headerShows(page)).toBe("all");
+    await scrollPage(page, 800);
+    expect(await headerShows(page)).toBe("tabs");
+  });
+
+  it("sticky: hides again once the settings menu is closed", async () => {
+    const { page } = await openStill();
+    await page.click(".account summary");
+    await scrollPage(page, 1500);
+    await page.click(".account summary");
+    await scrollPage(page, 1600);
+    expect(await headerShows(page)).toBe("tabs");
+  });
+
+  it("sticky: hides again once the week window is folded", async () => {
+    const { page } = await openStill();
+    await page.click(".window-toggle");
+    await page.click(".window-toggle");
+    await scrollPage(page, 1500);
+    expect(await headerShows(page)).toBe("tabs");
+  });
+
+  it("sticky: hides again after edit mode", async () => {
+    const { page } = await openStill();
+    await startEdit(page);
+    await page.click(".edit-bar >> text=Done");
+    await scrollPage(page, 1500);
+    expect(await headerShows(page)).toBe("tabs");
+  });
+
+  it("sticky: shows a hidden header when Shift+Tab moves focus into it", async () => {
+    const { page } = await openStill();
+    await page.evaluate(() =>
+      document.querySelector<HTMLElement>(".grid button")!.focus({ preventScroll: true }),
+    );
+    await scrollPage(page, 1500);
+    expect(await headerShows(page)).toBe("tabs");
+    await page.keyboard.press("Shift+Tab");
+    await frames(page);
+    expect(await page.evaluate(() => !!document.activeElement!.closest(".top"))).toBe(true);
+    expect(await headerShows(page)).toBe("all");
+  });
+
+  it("sticky: does not move on the rubber-band overscroll of a phone", async () => {
+    const { page } = await openStill();
+    // scrollTo cannot leave the range of the page, so a fake position does
+    const scrollAt = async (y: number) => {
+      await page.evaluate((v) => {
+        Object.defineProperty(window, "scrollY", { configurable: true, get: () => v });
+        window.dispatchEvent(new Event("scroll"));
+      }, y);
+      await frames(page);
+    };
+    const max = await page.evaluate(
+      () => document.documentElement.scrollHeight - window.innerHeight,
+    );
+    await scrollPage(page, max);
+    expect(await headerShows(page)).toBe("tabs");
+    await scrollAt(max + 80);
+    await scrollAt(max);
+    expect(await headerShows(page)).toBe("tabs");
+    await scrollAt(0);
+    await scrollAt(-80);
+    expect(await headerShows(page)).toBe("all");
+    await scrollAt(0);
+    expect(await headerShows(page)).toBe("all");
+  });
+
+  it("sticky: shows while keyboard focus is in the header", async () => {
+    const { page } = await openStill();
+    await page.keyboard.press("Tab");
+    await scrollPage(page, 1500);
+    expect(await headerShows(page)).toBe("tabs");
+    await page.evaluate(() =>
+      document.querySelector<HTMLElement>("[data-tab=running]")!.focus({ preventScroll: true }),
+    );
+    await frames(page);
+    expect(await headerShows(page)).toBe("all");
+  });
+
+  it("sticky: hides after a tab was tapped", async () => {
+    const { page } = await openStill();
+    await page.click("[data-tab=recovery]");
+    await scrollPage(page, 1500);
+    expect(await headerShows(page)).toBe("tabs");
+  });
+
+  it("sticky: stays shown while the settings menu is open", async () => {
+    const { page } = await openStill();
+    await page.click(".account summary");
+    await scrollPage(page, 1500);
+    expect(await headerShows(page)).toBe("all");
+  });
+
+  it("sticky: stays shown while the week window is unfolded", async () => {
+    const { page } = await openStill();
+    await page.click(".window-toggle");
+    await scrollPage(page, 1500);
+    expect(await headerShows(page)).toBe("all");
+  });
+
+  it("sticky: follows a scroll without errors on a page with no header", async () => {
+    const { page, errors } = await open(browser, pageFile({ data: null }), {
+      viewport: { width: 390, height: 100 },
+    });
+    await scrollPage(page, 50);
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(4);
+    expect(errors).toEqual([]);
+  });
+
+  it("sticky: brings a hidden header back when the width grows to a desktop", async () => {
+    const { page } = await openStill();
+    await scrollPage(page, 1500);
+    expect(await headerShows(page)).toBe("tabs");
+    await page.setViewportSize(desktop);
+    await frames(page);
+    expect(await headerStyle(page, "translate")).toBe("none");
+  });
+
+  it("sticky: does not move the header on a desktop", async () => {
+    const { page } = await openStill(desktop);
+    await scrollPage(page, 1500);
+    expect(await headerStyle(page, "translate")).toBe("none");
+  });
+
+  it("sticky: does not move the header in edit mode on a phone", async () => {
+    const { page } = await openStill();
+    await startEdit(page);
+    await scrollPage(page, 1500);
+    expect(await headerStyle(page, "translate")).toBe("none");
+  });
+
+  it("sticky: slides only when the reader accepts motion", async () => {
+    for (const [reducedMotion, duration] of [
+      ["no-preference", "0.2s"],
+      ["reduce", "0s"],
+    ] as const) {
+      const { page } = await open(browser, pageFile(), { viewport: phone, reducedMotion });
+      expect(await headerStyle(page, "transitionDuration")).toBe(duration);
+      if (duration === "0s") continue;
+      expect(await headerStyle(page, "transitionProperty")).toBe("translate");
+      expect(await headerStyle(page, "transitionTimingFunction")).toBe("ease");
+    }
   });
 });
 

@@ -96,15 +96,17 @@ export async function stopsUnder(
 }
 
 /** The scroll listeners on the window, read through the browser's debugger. */
-export const scrollListeners = async (page: Page) => {
+export const windowScrollListeners = async (page: Page) => {
   const cdp = await page.context().newCDPSession(page);
   const { result } = await cdp.send("Runtime.evaluate", { expression: "window" });
   const { listeners } = await cdp.send("DOMDebugger.getEventListeners", {
     objectId: result.objectId!,
   });
   await cdp.detach();
-  return listeners.filter((l) => l.type === "scroll").length;
+  return listeners.filter((l) => l.type === "scroll");
 };
+
+export const scrollListeners = async (page: Page) => (await windowScrollListeners(page)).length;
 
 /** The sticky offset the page sets for keyboard focus. */
 export const stickyOffset = (page: Page) =>

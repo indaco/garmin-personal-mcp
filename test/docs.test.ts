@@ -214,6 +214,9 @@ describe("guide", () => {
         "from the chat.",
     );
     expect(flat("guide/dashboard.md")).toContain(
+      "While you scroll down there, only the tabs stay at the top; scroll up to bring the whole header back.",
+    );
+    expect(flat("guide/dashboard.md")).toContain(
       "Esc during a drag cancels the drag and keeps the zoom you had.",
     );
     expect(flat("guide/dashboard.md")).toContain(
